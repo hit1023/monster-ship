@@ -2981,41 +2981,68 @@ function poseChoir(dt, t) {
    ========================================================================= */
 const wr = { g: new THREE.Group(), st: 'fight', t: 0, cd: 1.2, ph: 0, side: 1, sideT: 1, wpn: 'rifle', burst: 0, burstT: 0, retreats: 0, dodge: 0, dodgeDir: 1, spd: 0, aim: 0, kick: 0, sink: 0, fleeT: 0, tgt: null, field: new Int16Array(MW * MH), legs: [], arms: [], tails: [], guns: {}, hit: 0, healT: 0, shotT: 0 };
 {
-  const M = (geo, mat, x, y, z, sx = 1, sy = 1, sz = 1) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.scale.set(sx, sy, sz); return m; };
-  const emis = (c, i) => new THREE.MeshStandardMaterial({ color: 0x100004, emissive: c, emissiveIntensity: i, roughness: 0.5 });
-  const limb = (parent, len, r0, r1, mat, x, y, z) => { const p = new THREE.Group(); p.position.set(x, y, z); parent.add(p); p.add(taperTube([V3(0, 0, 0), V3(0, -len * 0.5, 0.04), V3(0, -len, 0)], r0, r1, mat, { seg: 10, rad: 8 })); const e = new THREE.Group(); e.position.y = -len; p.add(e); return { p, e }; };
-  const skin = paleSkin(0x7a5f72, 0xd4c4cc), dark = paleSkin(0x2e1c2c, 0x8a6a7a), red = emis(0x9a1230, 1.3), eye = emis(0xff2a1a, 3.2), metal = new THREE.MeshStandardMaterial({ color: 0x15171c, roughness: 0.5, metalness: 0.6 }), metal2 = new THREE.MeshStandardMaterial({ color: 0x3a3e48, roughness: 0.45, metalness: 0.6 });
-  const g = wr.g, hips = new THREE.Group(); hips.position.y = 1.0; g.add(hips); wr.hips = hips;
-  hips.add(M(new THREE.SphereGeometry(1, 14, 10), skin, 0, 0, 0, 0.23, 0.15, 0.17));
-  const torso = new THREE.Group(); torso.position.y = 0.1; hips.add(torso); wr.torso = torso;
-  torso.add(M(new THREE.SphereGeometry(1, 18, 14), skin, 0, 0.32, 0, 0.3, 0.36, 0.2));
-  for (const s of [-1, 1]) { torso.add(M(new THREE.SphereGeometry(1, 10, 8), dark, s * 0.3, 0.55, -0.02, 0.12, 0.14, 0.12)); const sp = cone(0.035, 0.34, toothMat, 5); sp.position.set(s * 0.36, 0.6, -0.08); sp.rotation.z = -s * 0.9; sp.rotation.x = -0.4; torso.add(sp); }
-  for (let k = 0; k < 6; k++) torso.add(M(new THREE.SphereGeometry(0.035, 6, 5), eye, (k % 2 ? 0.1 : -0.12), 0.12 + k * 0.1, 0.18, 1, 1, 0.5));      // glowing sockets down the chest
-  const head = new THREE.Group(); head.position.set(0, 0.8, 0.05); torso.add(head); wr.head = head;
-  head.add(M(new THREE.SphereGeometry(1, 16, 12), skin, 0, 0, 0, 0.16, 0.2, 0.22));
-  for (const s of [-1, 1]) { head.add(M(new THREE.SphereGeometry(0.035, 8, 6), eye, s * 0.075, 0.05, 0.17)); head.add(M(new THREE.SphereGeometry(0.022, 8, 6), eye, s * 0.11, -0.02, 0.14)); }
-  const jaw = new THREE.Group(); jaw.position.set(0, -0.1, 0.06); head.add(jaw); wr.jaw = jaw; jaw.add(M(new THREE.SphereGeometry(1, 10, 8), dark, 0, -0.03, 0.06, 0.09, 0.04, 0.1));
-  for (let k = -2; k <= 2; k++) { const t1 = cone(0.012, 0.07, toothMat, 4); t1.position.set(k * 0.03, -0.02, 0.12); t1.rotation.x = Math.PI; jaw.add(t1); const t2 = cone(0.012, 0.06, toothMat, 4); t2.position.set(k * 0.03, 0.0, 0.12); head.add(t2); }
-  for (let k = 0; k < 4; k++) { const h1 = cone(0.03, 0.3, toothMat, 5); h1.position.set((k - 1.5) * 0.06, 0.16, -0.06); h1.rotation.x = -0.9 - k * 0.1; head.add(h1); }          // crest
-  for (const s of [-1, 1]) {                                                                                                  // legs: thigh, knee, shin, ankle, claws
-    const th = limb(hips, 0.5, 0.105, 0.075, skin, s * 0.13, -0.03, 0); th.e.add(M(new THREE.SphereGeometry(0.075, 8, 6), dark, 0, 0, 0)); const ft = new THREE.Group(); const sh = limb(th.e, 0.5, 0.075, 0.05, skin, 0, 0, 0); sh.e.add(ft);
-    ft.add(M(new THREE.SphereGeometry(1, 8, 6), skin, 0, 0.0, 0.06, 0.05, 0.04, 0.12)); const to = new THREE.Group(); to.position.z = 0.13; ft.add(to);
-    for (let k = -1; k <= 1; k++) { const c = cone(0.018, 0.14, toothMat, 5); c.position.set(k * 0.045, 0, 0.0); c.rotation.x = Math.PI / 2 + 0.2; to.add(c); } const hl = cone(0.02, 0.1, toothMat, 5); hl.position.set(0, 0.02, -0.04); hl.rotation.x = -Math.PI / 2 - 0.5; ft.add(hl);
-    wr.legs.push({ th, sh, ft, to });
-  }
-  for (const s of [-1, 1]) {                                                                                                  // arms: shoulder, elbow, wrist, fingers
-    const up = limb(torso, 0.34, 0.06, 0.045, skin, s * 0.33, 0.62, 0), hd = new THREE.Group(), fo = limb(up.e, 0.34, 0.045, 0.036, skin, 0, 0, 0); fo.e.add(hd); up.e.add(M(new THREE.SphereGeometry(0.05, 8, 6), dark, 0, 0, 0));
-    hd.add(M(new THREE.SphereGeometry(1, 8, 6), skin, 0, -0.02, 0.0, 0.04, 0.05, 0.05)); for (let k = -1; k <= 1; k++) { const f1 = cone(0.011, 0.11, toothMat, 4); f1.position.set(k * 0.022, -0.05, 0.0); f1.rotation.x = Math.PI + 0.2; hd.add(f1); }
-    wr.arms.push({ up, fo, hd, s });
-  }
-  for (let k = 0; k < 4; k++) {                                                                                               // trailing membrane tentacles
-    const s = k % 2 ? 1 : -1, tg = new THREE.Group(); tg.position.set(s * 0.12, 0.5 + (k >> 1) * 0.12, -0.18); torso.add(tg);
-    tg.add(taperTube([V3(0, 0, 0), V3(s * 0.25, 0.1, -0.4), V3(s * 0.5, -0.05, -0.85), V3(s * 0.55, -0.25, -1.2)], 0.05, 0.01, red, { seg: 14, rad: 6 })); wr.tails.push({ g: tg, s, ph: k * 1.7 });
-  }
-  const gun = new THREE.Group(); gun.position.set(0, 0.42, 0.4); torso.add(gun); wr.gun = gun;                                  // the three weapons, one shown at a time
-  const rifle = new THREE.Group(); rifle.add(M(new THREE.BoxGeometry(0.06, 0.09, 0.5), metal, 0, 0, 0.1), M(new THREE.BoxGeometry(0.045, 0.06, 0.16), metal2, 0, -0.01, -0.22), M(new THREE.CylinderGeometry(0.012, 0.012, 0.3, 8), metal2, 0, 0.015, 0.5), M(new THREE.BoxGeometry(0.04, 0.12, 0.06), metal2, 0, -0.1, 0.12), M(new THREE.BoxGeometry(0.03, 0.03, 0.14), metal2, 0, 0.065, 0.1)); rifle.children[2].rotation.x = Math.PI / 2;
-  const shot = new THREE.Group(); shot.add(M(new THREE.BoxGeometry(0.07, 0.09, 0.4), metal, 0, 0, 0.05), M(new THREE.CylinderGeometry(0.022, 0.022, 0.4, 8), metal2, 0, 0.03, 0.42), M(new THREE.CylinderGeometry(0.02, 0.02, 0.34, 8), metal2, 0, -0.01, 0.42), M(new THREE.BoxGeometry(0.05, 0.07, 0.2), metal2, 0, -0.02, -0.2)); shot.children[1].rotation.x = shot.children[2].rotation.x = Math.PI / 2;
-  const plas = new THREE.Group(); plas.add(M(new THREE.BoxGeometry(0.08, 0.1, 0.5), metal2, 0, 0, 0.1), M(new THREE.CylinderGeometry(0.05, 0.05, 0.26, 12), emis(0x40e0ff, 2.6), 0, 0.0, 0.46), M(new THREE.BoxGeometry(0.05, 0.08, 0.18), metal, 0, -0.01, -0.2)); plas.children[1].rotation.x = Math.PI / 2;
+  const skin = makeSkin({ flesh: 0x6a4a68, bone: 0xe8dce6, scale: 5.5, bias: 0.04, width: 0.045, glow: 0.5, glowColor: 0xff2030, rough: 0.5 });
+  skin.emissive = new THREE.Color(0x3a2440); skin.emissiveIntensity = 0.8;                                   // self-lit, like BRUTE
+  const dk = makeSkin({ flesh: 0x2c1a30, bone: 0x8a6a7a, scale: 5, bias: 0.05, width: 0.05, glow: 0.4, rough: 0.55 });
+  const red = makeSkin({ flesh: 0x8a0f22, bone: 0xe07a88, scale: 8, bias: 0.05, width: 0.05, glow: 1.4, glowColor: 0xff3040 });
+  const maw = new THREE.MeshStandardMaterial({ color: 0x180005, emissive: 0x8a0a14, emissiveIntensity: 1.2, roughness: 0.6 });
+  const g = wr.g; wr.mats = { skin, dk, red, maw };
+  const hips = new THREE.Group(); g.add(hips); wr.hips = hips;
+  const pelvis = blob(0.26, 0.2, 0.22, dk, { amp: 0.09 }); pelvis.position.set(0, -0.02, -0.02); hips.add(pelvis); wr.pelvis = pelvis;
+  const torso = new THREE.Group(); torso.rotation.order = 'YXZ'; hips.add(torso); wr.torso = torso;
+  const chest = blob(0.3, 0.4, 0.22, skin, { amp: 0.08, freq: 1.8 }); chest.position.set(0, 0.48, 0); torso.add(chest); wr.chest = chest;
+  const waist = taperTube([V3(0, 0.0, 0), V3(0, 0.12, 0.0), V3(0, 0.3, 0.0)], 0.15, 0.2, dk); torso.add(waist);
+  const hollow = blob(0.2, 0.3, 0.1, dk, { amp: 0.05 }); hollow.position.set(0, 0.5, 0.17); torso.add(hollow);                 // torn open chest
+  for (let i = 0; i < 6; i++) { const y = 0.3 + i * 0.09, w = 0.27 - i * 0.012; torso.add(taperTube([V3(-w, y, 0.02), V3(-w * 0.8, y + 0.02, 0.17), V3(0, y + 0.035, 0.24), V3(w * 0.8, y + 0.02, 0.17), V3(w, y, 0.02)], 0.017, 0.017, boneMat, { seg: 22, rad: 6 })); }   // ribs standing out of the flesh
+  const sp = taperTube([V3(0, 0.05, -0.22), V3(0, 0.45, -0.28), V3(0, 0.85, -0.22), V3(0, 1.0, -0.1)], 0.04, 0.03, boneMat); torso.add(sp);
+  for (let i = 0; i < 7; i++) { const c = cone(0.03 - i * 0.002, 0.16, boneMat); c.position.set(0, 0.12 + i * 0.12, -0.28 + Math.sin(i * 0.5) * -0.02); c.rotation.x = -1.2; torso.add(c); }
+  for (let i = 0; i < 16; i++) { const a2 = (i * 2.39) % 6.28, y = 0.12 + (i % 8) * 0.095; eyeSpot(torso, V3(Math.sin(a2) * 0.28, y, Math.cos(a2) * 0.19), 0.017 + (i % 3) * 0.007, V3(Math.sin(a2), 0.1, Math.cos(a2)), i % 2 ? glowA : glowB); }   // red eye-orbs all over the body
+  const SH = [V3(0.36, 0.9, 0.0), V3(-0.36, 0.9, 0.0)]; wr.shoulders = SH;
+  SH.forEach((p, i) => { const s2 = i ? -1 : 1; const pad = blob(0.16, 0.13, 0.15, skin, { amp: 0.14, freq: 2.6 }); pad.position.copy(p); torso.add(pad);
+    for (let k = 0; k < 3; k++) torso.add(claw(V3(p.x + s2 * 0.06, p.y + 0.06, p.z - 0.02 - k * 0.05), V3(s2 * (0.5 + k * 0.2), 0.9, -0.3 - k * 0.3), 0.3 + k * 0.1, 0.03, V3(0, 0, -1), boneMat)); });
+  const head = new THREE.Group(); head.rotation.order = 'YXZ'; head.position.set(0, 1.0, 0.03); torso.add(head); wr.head = head;
+  torso.add(taperTube([V3(0, 0.84, 0), V3(0, 0.96, 0.03), V3(0, 1.04, 0.05)], 0.09, 0.07, skin));                                       // neck
+  const skull = blob(0.17, 0.2, 0.22, skin, { amp: 0.09 }); skull.position.set(0, 0.12, 0); head.add(skull); wr.skull = skull;
+  const snout = blob(0.12, 0.09, 0.17, skin, { amp: 0.07 }); snout.position.set(0, 0.04, 0.2); head.add(snout);
+  const jaw = new THREE.Group(); jaw.position.set(0, 0.0, 0.08); head.add(jaw); wr.jaw = jaw;
+  const jb = blob(0.11, 0.05, 0.17, dk, { amp: 0.05 }); jb.position.set(0, -0.04, 0.12); jaw.add(jb);
+  const gape = blob(0.1, 0.05, 0.15, maw, { amp: 0.02 }); gape.position.set(0, 0.0, 0.14); jaw.add(gape);
+  for (let k = -3; k <= 3; k++) { const L = 0.13 - Math.abs(k) * 0.013, t1 = cone(0.017, L, toothMat, 5); t1.position.set(k * 0.036, 0.0, 0.1 + 0.09 * (1 - Math.abs(k) / 4)); t1.rotation.x = 0; jaw.add(t1); const t2 = cone(0.016, L * 0.9, toothMat, 5); t2.position.set(k * 0.036, 0.02, 0.2 + 0.07 * (1 - Math.abs(k) / 4)); t2.rotation.x = Math.PI; head.add(t2); }
+  for (const s2 of [-1, 1]) { head.add(taperTube([V3(s2 * 0.1, 0.22, -0.02), V3(s2 * 0.2, 0.38, -0.1), V3(s2 * 0.34, 0.48, -0.3), V3(s2 * 0.36, 0.42, -0.56)], 0.05, 0.008, boneMat, { seg: 20, rad: 7 })); }   // swept horns
+  for (let k = 0; k < 5; k++) head.add(claw(V3(0, 0.3 - k * 0.012, -0.05 - k * 0.07), V3(0, 1, -0.7 - k * 0.2), 0.32 - k * 0.03, 0.028, V3(0, 0, -1), boneMat));
+  for (let k = 0; k < 9; k++) { const a2 = k / 9 * 6.28; eyeSpot(head, V3(Math.sin(a2) * 0.15, 0.14 + Math.cos(a2) * 0.14, 0.06 + Math.cos(a2) * 0.1), 0.02 + (k % 3) * 0.007, V3(Math.sin(a2), Math.cos(a2) * 0.4, 0.7 + Math.cos(a2) * 0.3), glowC); }
+  eyeSpot(head, V3(0, 0.21, 0.19), 0.03, V3(0, 0.3, 1), glowC);
+  // arms and legs: two-bone IK, built from the same parts as CREATURE-01
+  wr.arms = [1, -1].map(s2 => {
+    const up = new Limb(0.075, 0.055, skin, 12), fo = new Limb(0.055, 0.042, skin, 12), elbow = blob(0.07, 0.07, 0.07, dk, { amp: 0.12 });
+    const hand = new THREE.Group(); const palm = blob(0.05, 0.03, 0.07, skin, { amp: 0.08 }); palm.position.z = 0.05; hand.add(palm);
+    for (let f = 0; f < 4; f++) { const x = (f - 1.5) * 0.026, pts = [V3(x, 0, 0.08), V3(x, -0.005, 0.17), V3(x, -0.04, 0.24)]; hand.add(taperTube(pts, 0.014, 0.01, skin, { seg: 8, rad: 6 })); hand.add(claw(pts[2], V3(0, -0.4, 0.9), 0.1, 0.011, V3(0, -1, 0), clawMat)); }
+    g.add(up.g, fo.g, elbow, hand);
+    const anchor = new THREE.Object3D(); anchor.position.set(s2 * 0.36, 0.9, 0.0); torso.add(anchor);
+    return { s: s2, up, fo, elbow, hand, el: V3(), end: V3(), anchor, wd: V3(0, 0, 1), pole: V3(s2 * 0.35, -1, -0.5) };
+  });
+  wr.legs = [1, -1].map(s2 => {
+    const th = new Limb(0.13, 0.085, skin, 14), sh = new Limb(0.085, 0.045, skin, 12), knee = blob(0.09, 0.085, 0.09, dk, { amp: 0.14 }), foot = makeFoot(); foot.scale.setScalar(0.85); foot.rotation.order = 'YXZ';
+    g.add(th.g, sh.g, knee, foot);
+    const anchor = new THREE.Object3D(); anchor.position.set(s2 * 0.2, -0.04, 0); hips.add(anchor);
+    return { s: s2, th, sh, knee, foot, el: V3(), end: V3(), anchor, pole: V3(s2 * 0.2, 0.15, 1), base: V3(s2 * 0.22, 0, 0.08) };
+  });
+  // crimson tentacle blades, animated by the same Tentacle class as CREATURE-01
+  wr.tents = [
+    new Tentacle({ n: 24, len: 2.4, r0: 0.08, r1: 0.012, mat: red, curl: -0.03, curlEnd: -0.22, wave: 0.08, speed: 1.1, dir: V3(0.45, -0.1, -1), pos: V3(0.12, 0.55, -0.2), orbs: [10, 16] }),
+    new Tentacle({ n: 24, len: 2.4, r0: 0.08, r1: 0.012, mat: red, curl: -0.03, curlEnd: -0.22, wave: 0.08, speed: 1.3, dir: V3(-0.45, -0.1, -1), pos: V3(-0.12, 0.55, -0.2), phase: 2, side: -1, orbs: [11, 17] }),
+    new Tentacle({ n: 20, len: 1.8, r0: 0.06, r1: 0.01, mat: red, curl: -0.05, curlEnd: -0.25, wave: 0.1, speed: 1.5, dir: V3(0.9, 0.3, -0.7), pos: V3(0.3, 0.8, -0.2), phase: 4 }),
+    new Tentacle({ n: 20, len: 1.8, r0: 0.06, r1: 0.01, mat: red, curl: -0.05, curlEnd: -0.25, wave: 0.1, speed: 1.4, dir: V3(-0.9, 0.3, -0.7), pos: V3(-0.3, 0.8, -0.2), phase: 5, side: -1 }),
+  ];
+  wr.tents.forEach(t => { t.wave0 = t.wave; torso.add(t.root); });
+  // the weapons, one shown at a time (the hands grip it with IK)
+  const gun = new THREE.Group(); gun.position.set(-0.19, 0.84, 0.1); torso.add(gun); wr.gun = gun;
+  const B = (x, y, z, m, px, py, pz) => { const o = new THREE.Mesh(new THREE.BoxGeometry(x, y, z), m); o.position.set(px, py, pz); o.castShadow = true; return o; };
+  const Cy = (r, l, m, px, py, pz) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(r, r, l, 10), m); o.rotation.x = Math.PI / 2; o.position.set(px, py, pz); return o; };
+  const gm = new THREE.MeshStandardMaterial({ color: 0x4a4e5a, roughness: 0.45, metalness: 0.25, emissive: 0x2a2a38, emissiveIntensity: 0.9 }), gm2 = new THREE.MeshStandardMaterial({ color: 0x8a8e9c, roughness: 0.4, metalness: 0.25, emissive: 0x3a3a48, emissiveIntensity: 0.9 });
+  const rifle = new THREE.Group(); rifle.add(B(0.07, 0.11, 0.62, gm, 0, 0, 0.12), B(0.05, 0.08, 0.2, gm2, 0, -0.01, -0.28), Cy(0.014, 0.34, gm2, 0, 0.02, 0.6), B(0.045, 0.14, 0.07, gm2, 0, -0.12, 0.14), B(0.035, 0.05, 0.2, gm2, 0, 0.09, 0.12), B(0.05, 0.1, 0.07, gm, 0, -0.1, 0.34));
+  const shot = new THREE.Group(); shot.add(B(0.08, 0.1, 0.5, gm, 0, 0, 0.1), Cy(0.024, 0.46, gm2, 0, 0.03, 0.48), Cy(0.02, 0.4, gm2, 0, -0.015, 0.48), B(0.055, 0.08, 0.24, gm2, 0, -0.02, -0.26), B(0.05, 0.12, 0.07, gm, 0, -0.1, 0.14));
+  const plas = new THREE.Group(); plas.add(B(0.09, 0.12, 0.56, gm2, 0, 0, 0.12), Cy(0.055, 0.3, new THREE.MeshStandardMaterial({ color: 0x100004, emissive: 0x40e0ff, emissiveIntensity: 2.6 }), 0, 0, 0.52), B(0.055, 0.1, 0.2, gm, 0, -0.01, -0.26), B(0.05, 0.12, 0.07, gm, 0, -0.1, 0.14));
   wr.guns = { rifle, shotgun: shot, plasma: plas }; for (const k in wr.guns) { gun.add(wr.guns[k]); wr.guns[k].visible = k === 'rifle'; }
   g.visible = false; scene.add(g);
   wr.warn = new THREE.Mesh(new THREE.RingGeometry(0.4, 0.5, 20), new THREE.MeshBasicMaterial({ color: 0x60ff90, transparent: true, opacity: 0.0, side: THREE.DoubleSide })); wr.warn.rotation.x = -Math.PI / 2; wr.warn.position.y = 0.05; scene.add(wr.warn);
@@ -3026,9 +3053,10 @@ function wardenInit() {
   const c = cellCenter(CX, REACT.z1 > 5 ? 4 : 3); boss.pos.set(c.x, 0, c.z + 2); boss.p2 = false; boss.fin = false; boss.boomT = 0; boss.yaw = Math.PI;
 }
 function wardenSpheres() {
-  const out = []; if (boss.dormant || boss.dead) return out; const W = o => o.getWorldPosition(V3());
-  out.push({ c: W(wr.head), r: 0.24, dmg: 30, head: true }); out.push({ c: W(wr.torso).add(V3(0, 0.3, 0)), r: 0.36, dmg: 14, head: false }); out.push({ c: W(wr.hips), r: 0.26, dmg: 10, head: false });
-  for (const l of wr.legs) { out.push({ c: W(l.th.e), r: 0.17, dmg: 8, head: false }); out.push({ c: W(l.sh.e), r: 0.15, dmg: 7, head: false }); }
+  const out = []; if (boss.dormant || boss.dead) return out; const W = (o, y = 0, z = 0) => o.localToWorld(V3(0, y, z));
+  out.push({ c: W(wr.skull), r: 0.3, dmg: 30, head: true }); out.push({ c: W(wr.chest), r: 0.42, dmg: 14, head: false }); out.push({ c: W(wr.pelvis), r: 0.3, dmg: 10, head: false });
+  for (const l of wr.legs) { out.push({ c: W(l.knee), r: 0.2, dmg: 8, head: false }); out.push({ c: W(l.foot, 0.4), r: 0.22, dmg: 7, head: false }); }
+  for (const a of wr.arms) out.push({ c: W(a.hand, 0, 0.1), r: 0.16, dmg: 7, head: false });
   return out;
 }
 function wardenFire(kind) {
@@ -3090,28 +3118,41 @@ function updateWarden(dt) {
     if (b.hp >= b.max * 0.92 || W0.fleeT > 45) { W0.st = 'fight'; W0.cd = 0.6; W0.warn.material.opacity = 0; toast('WARDEN RETURNS', 1600); sfx.roar && sfx.roar(true); }
   }
 }
+const _wp = V3(), _wq = V3();
 function poseWarden(dt, t) {
   wr.g.visible = !boss.dormant; if (boss.dormant) return;
-  const b = boss, k = wr, mv = Math.min(1, k.spd / 4.5), fl = k.st === 'flee';
-  k.g.position.set(b.pos.x, 0, b.pos.z); k.g.rotation.y = b.yaw; k.g.rotation.x = -k.sink * 1.45; k.g.position.y = -k.sink * 0.55;
-  k.walk = (k.walk || 0) + dt * (3 + k.spd * 1.15);
-  const ph = k.walk, bob = Math.abs(Math.sin(ph)) * 0.05 * mv; k.hips.position.y = 1.0 - bob - (k.dodge > 0 ? 0.15 : 0) - (fl ? 0.05 : 0);
-  k.hips.rotation.y = Math.sin(ph) * 0.1 * mv; k.hips.rotation.x = (fl ? 0.28 : 0.1) * mv + (k.dodge > 0 ? 0.3 : 0);
-  k.torso.rotation.y = -Math.sin(ph) * 0.12 * mv; k.torso.rotation.x = (fl ? 0.1 : -0.04) - k.kick * 0.08;
-  k.legs.forEach((l, i) => {
-    const s = i ? 1 : -1, f = Math.sin(ph + (i ? Math.PI : 0)), th = -f * 0.75 * mv, kn = 0.12 + Math.max(0, f) * 1.0 * mv + (k.dodge > 0 ? 0.5 : 0);
-    l.th.p.rotation.x = th + (k.dodge > 0 ? -0.4 : 0); l.sh.p.rotation.x = kn; l.th.p.rotation.z = s * 0.04;
-    const tot = k.hips.rotation.x + l.th.p.rotation.x + l.sh.p.rotation.x; l.ft.rotation.x = -tot * 0.9 + Math.max(0, f) * 0.45 - Math.max(0, -f) * 0.15; l.to.rotation.x = Math.max(0, f) * 0.5 - Math.max(0, -f) * 0.3 * mv;
-  });
-  const aimP = Math.max(-0.5, Math.min(0.5, Math.atan2(0.0, 1)));
+  const b = boss, k = wr, mv = Math.min(1, k.spd / 4.5), fl = k.st === 'flee', ease = (1 - Math.exp(-dt * 8));
+  k.g.position.set(b.pos.x, -k.sink * 0.5, b.pos.z); k.g.rotation.set(-k.sink * 1.45, b.yaw, 0, 'YXZ');
+  k.walk = (k.walk || 0) + dt * (2.0 + k.spd * 0.95); const ph = k.walk;
+  const hipY = 1.08 - (k.dodge > 0 ? 0.2 : 0) - (fl ? 0.06 : 0);
+  k.hipY = lerp(k.hipY === undefined ? hipY : k.hipY, hipY, ease);
+  k.hips.position.set(0, k.hipY + Math.abs(Math.sin(ph)) * 0.06 * mv - 0.1 * (1 - 0.55 * mv), 0);
+  const st = 1 - 0.55 * mv;                                                                                 // firing stance: blade-on to the target, weight forward, cheek on the stock
+  k.hips.rotation.set(0, -0.5 * st - Math.sin(ph) * 0.05 * mv, 0);
+  k.torso.rotation.set(0.16 * st + (fl ? 0.12 : 0) + (k.dodge > 0 ? 0.25 : 0) - k.kick * 0.07 + Math.sin(t * 1.5) * 0.012, -0.12 * st + Math.sin(ph) * 0.06 * mv, 0);
+  k.head.rotation.set(0.1 + Math.sin(t * 1.1) * 0.01, 0.62 * st, 0.3 * st); k.head.position.set(-0.07 * st, 1.0, 0.03);
+  k.jaw.rotation.x = (fl ? 0.1 : 0.22) + Math.sin(t * 3) * 0.04 + k.kick * 0.25;
+  k.g.updateMatrixWorld(true);
+  k.gun.rotation.set(-k.kick * 0.1, 0.5 * st, 0); k.gun.position.set(-0.19, 0.84, 0.1 - k.kick * 0.05);   // always shouldered, even while running
+  k.g.updateMatrixWorld(true);
+  const grip = [[0.0, -0.075, 0.46], [0.0, -0.14, 0.14]];                                  // support hand on the fore-end, firing hand on the grip
   k.arms.forEach((a, i) => {
-    const s = a.s; if (fl) { a.up.p.rotation.x = Math.sin(ph + i * Math.PI) * 0.8 * mv + 0.1; a.up.p.rotation.z = s * 0.15; a.fo.p.rotation.x = -0.9 - Math.max(0, Math.sin(ph + i * Math.PI)) * 0.4; a.hd.rotation.x = 0.3; return; }
-    const lead = i === 0;   // right hand (s = -1 here) steadies the grip, the other carries the fore-end
-    a.up.p.rotation.x = -1.25 - k.kick * 0.18 + Math.sin(k.ph * 1.3 + i) * 0.015; a.up.p.rotation.z = -s * (lead ? 0.42 : 0.5); a.fo.p.rotation.x = lead ? -0.5 : -0.75; a.hd.rotation.x = 0.4 + k.kick * 0.2;
+    _bs.setFromMatrixPosition(a.anchor.matrixWorld); k.g.worldToLocal(_bs);
+    const tgt = i === 0 ? grip[0] : grip[1]; _wp.set(tgt[0], tgt[1], tgt[2]); k.gun.localToWorld(_wp); k.g.worldToLocal(_wp);
+    ik2(_bs, _wp, 0.4, 0.42, a.pole, a.el, a.end);
+    a.up.set(_bs, a.el); a.fo.set(a.el, a.end); a.elbow.position.copy(a.el); a.hand.position.copy(a.end);
+    wristAim(a.hand, a.el, a.end, 0.1, a.wd, dt);
   });
-  k.gun.rotation.x = -k.kick * 0.1; k.gun.position.z = 0.4 - k.kick * 0.06; k.gun.visible = !fl || k.shotT > 0 || true;
-  k.head.rotation.y = Math.max(-0.5, Math.min(0.5, Math.sin(k.ph * 0.7) * 0.12)); k.head.rotation.x = fl ? 0.1 : -0.04; k.jaw.rotation.x = fl ? 0.1 : 0.25 + Math.sin(k.ph * 3) * 0.04 + k.kick * 0.2;
-  k.tails.forEach(tl => { tl.g.rotation.y = tl.s * (0.15 + 0.12 * mv) + Math.sin(k.ph * 2.2 + tl.ph) * 0.12; tl.g.rotation.x = -0.05 + Math.sin(k.ph * 1.7 + tl.ph) * 0.1 - mv * 0.18; });
+  k.legs.forEach((l, i) => {
+    const lp = ph + (i === 0 ? Math.PI : 0);
+    _bh.setFromMatrixPosition(l.anchor.matrixWorld); k.g.worldToLocal(_bh);
+    const stz = (l.s > 0 ? 0.34 : -0.3) * (1 - mv), dz = Math.cos(lp) * 0.42 * mv + stz, lift = Math.max(0, -Math.sin(lp)) * 0.26 * mv + (k.dodge > 0 ? 0.12 : 0);
+    const ap = anklePitch(lp, mv); l.foot.rotation.set(ap, -0.45 * st, 0); l.foot.position.set(l.base.x * (1 + 0.4 * (1 - mv)), lift + Math.max(0, ap) * 0.36, l.base.z * mv + dz);
+    _bt.set(0, 0.26, -0.02).applyEuler(l.foot.rotation).add(l.foot.position);
+    ik2(_bh, _bt, 0.52, 0.52, l.pole, l.el, l.end);
+    l.th.set(_bh, l.el); l.sh.set(l.el, _bt); l.knee.position.copy(l.el);
+  });
+  const ts = 1 + mv * 0.6; for (const tt of k.tents) { tt.wave = tt.wave0 * (1 - Math.min(1, k.sink) * 0.85); tt.update(t * ts); }
 }
 
 /* -------------------------------------------------------------------- AI */
