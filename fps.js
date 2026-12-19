@@ -2330,6 +2330,21 @@ function makeBigHand() {
   h.add(taperTube(th, 0.05, 0.03, brMat, { seg: 6, rad: 6 })); h.add(claw(th[1], V3(-0.4, -0.3, 0.8), 0.4, 0.035, V3(0, -1, 0), clawMat));
   return h;
 }
+
+// ankle: the foot rolls heel-strike -> flat -> toe-off -> swing, and the shin ends at the ankle wherever the foot has rolled to
+function anklePitch(ph, mv) {
+  const sn = Math.sin(ph), cs = Math.cos(ph), lift = Math.max(0, -sn);
+  const p = lift > 0 ? -cs * 0.5 * Math.min(1, lift * 5) : Math.max(0, -cs) * 0.45;   // swing: toe drops, then lifts before it lands; late stance: heel rises
+  return p * mv;
+}
+const _wz = V3(), _wx = V3(), _wy = V3(), _wm = new THREE.Matrix4(), _wUp = V3(0, 1, 0);
+// wrist: the hand follows the forearm but lags it, so a swinging arm snaps the hand and a hanging arm lets it droop
+function wristAim(hand, el, end, pitchFwd, store, dt) {
+  _wz.subVectors(end, el).normalize().multiplyScalar(0.55).add(V3(0, -Math.sin(pitchFwd), Math.cos(pitchFwd)).multiplyScalar(0.45)).normalize();
+  store.lerp(_wz, 1 - Math.exp(-dt * 14)).normalize();
+  _wx.crossVectors(_wUp, store); if (_wx.lengthSq() < 1e-4) _wx.set(1, 0, 0); _wx.normalize(); _wy.crossVectors(store, _wx);
+  hand.quaternion.setFromRotationMatrix(_wm.makeBasis(_wx, _wy, store));
+}
 const BARM = 1.05;
 const bArms = [1, -1].map(s => {
   const up = new Limb(0.17, 0.12, brMat, 14), fo = new Limb(0.13, 0.1, brMat, 14);
@@ -2390,7 +2405,7 @@ if (MK) {
     const fat = paleSkin(0x5a4038, 0x9a8478), dark = makeSkin({ flesh: 0x2c1214, bone: 0x8a6a60, scale: 5, bias: 0.1, width: 0.06, glow: 1.0, glowColor: 0xff3a28, bump: 1.0 });
     const raw = emis(0x9a1230, 1.5), gut = emis(0xc4304c, 1.2), pit = emis(0xff7a30, 2.0), wound = emis(0x3a0008, 1.8);
     bruteGlow.color.setHex(0xff4a30); mid.hands = [];
-    for (const s of [-1, 1]) { const l = limb(mid.g, 0.62, 0.55, 0.44, fat, s * 0.8, 1.2, 0); l.e.add(M(new THREE.SphereGeometry(0.47, 12, 9), dark, 0, 0, 0.05)); const sh = limb(l.e, 0.6, 0.42, 0.3, fat, 0, 0, 0); sh.e.add(M(new THREE.SphereGeometry(0.4, 10, 8), dark, 0, 0, 0.2, 1.2, 0.45, 1.5)); mid.legs.push({ p: l.p, e: l.e, sh }); }
+    for (const s of [-1, 1]) { const l = limb(mid.g, 0.62, 0.55, 0.44, fat, s * 0.8, 1.2, 0); l.e.add(M(new THREE.SphereGeometry(0.47, 12, 9), dark, 0, 0, 0.05)); const ft = new THREE.Group(); const sh = limb(l.e, 0.6, 0.42, 0.3, fat, 0, 0, 0); sh.e.add(ft); { const to = new THREE.Group(); to.position.z = 0.22; ft.add(to); ft.userData.to = to; for (let k = -1; k <= 1; k++) { const c = cone(0.04, 0.22, toothMat, 5); c.position.set(k * 0.08, 0, 0.1); c.rotation.x = Math.PI / 2; to.add(c); } } ft.add(M(new THREE.SphereGeometry(0.4, 10, 8), dark, 0, 0, 0.2, 1.2, 0.45, 1.5)); mid.legs.push({ p: l.p, e: l.e, sh, ft }); }
     const body = new THREE.Group(); body.position.y = 1.1; mid.g.add(body); mid.body = body;
     body.add(M(new THREE.SphereGeometry(1, 30, 22), fat, 0, 0.55, 0.2, 1.45, 1.2, 1.25));            // the belly
     body.add(M(new THREE.SphereGeometry(1, 22, 16), fat, 0, -0.35, 0.55, 1.1, 0.7, 0.95));            // sagging fold over the hips
@@ -2412,26 +2427,26 @@ if (MK) {
     for (let k = 0; k < 7; k++) { const t = cone(0.018, 0.14, toothMat, 4); t.position.set((k - 3) * 0.06, -0.12, 0.16); jaw.add(t); const t2 = cone(0.018, 0.12, toothMat, 4); t2.position.set((k - 3) * 0.06, 0.02, 0.17); t2.rotation.x = Math.PI; head.add(t2).position.y += 0; }
     head.add(M(new THREE.SphereGeometry(1, 12, 8), mouthMat, 0, -0.14, 0.26, 0.2, 0.08, 0.06)); mid.jaw = jaw;
     for (const s of [-1, 1]) head.add(M(new THREE.SphereGeometry(0.05, 6, 5), pit, s * 0.14, 0.08, 0.28));
-    { const up = limb(body, 1.0, 0.5, 0.42, fat, -1.45, 1.45, 0); up.p.add(M(new THREE.SphereGeometry(0.55, 12, 9), dark, 0, 0.05, 0)); const fo = limb(up.e, 1.0, 0.42, 0.34, fat, 0, 0, 0); up.e.add(M(new THREE.SphereGeometry(0.42, 10, 8), dark, 0, 0, 0)); fo.e.add(M(new THREE.SphereGeometry(0.58, 12, 9), dark, 0, -0.1, 0.05)); for (let k = 0; k < 5; k++) { const sp = cone(0.07, 0.3, toothMat, 5); sp.position.set((k - 2) * 0.17, -0.15, 0.5); sp.rotation.x = Math.PI / 2; fo.e.add(sp); } mid.arms.push({ p: up.p, e: up.e, fore: fo }); mark('hand-1', fo.e); }   // swollen club of a fist
-    { const up = limb(body, 1.3, 0.2, 0.15, fat, 1.45, 1.5, 0); up.p.add(M(new THREE.SphereGeometry(0.26, 10, 8), dark, 0, 0, 0)); const fo = limb(up.e, 1.3, 0.14, 0.09, fat, 0, 0, 0); up.e.add(M(new THREE.SphereGeometry(0.17, 8, 6), dark, 0, 0, 0)); for (let f = 0; f < 5; f++) { const c = cone(0.025, 0.55, toothMat, 4); c.position.set((f - 2) * 0.07, -0.2, 0.04); c.rotation.x = Math.PI; fo.e.add(c); } mid.arms.push({ p: up.p, e: up.e, fore: fo }); mark('hand1', fo.e); }   // long thin arm with long fingers
+    { const up = limb(body, 1.0, 0.5, 0.42, fat, -1.45, 1.45, 0); up.p.add(M(new THREE.SphereGeometry(0.55, 12, 9), dark, 0, 0.05, 0)); const hd = new THREE.Group(); const fo = limb(up.e, 1.0, 0.42, 0.34, fat, 0, 0, 0); fo.e.add(hd); up.e.add(M(new THREE.SphereGeometry(0.42, 10, 8), dark, 0, 0, 0)); hd.add(M(new THREE.SphereGeometry(0.58, 12, 9), dark, 0, -0.1, 0.05)); for (let k = 0; k < 5; k++) { const sp = cone(0.07, 0.3, toothMat, 5); sp.position.set((k - 2) * 0.17, -0.15, 0.5); sp.rotation.x = Math.PI / 2; hd.add(sp); } mid.arms.push({ p: up.p, e: up.e, fore: fo, hd }); mark('hand-1', fo.e); }   // swollen club of a fist
+    { const up = limb(body, 1.3, 0.2, 0.15, fat, 1.45, 1.5, 0); up.p.add(M(new THREE.SphereGeometry(0.26, 10, 8), dark, 0, 0, 0)); const hd = new THREE.Group(); const fo = limb(up.e, 1.3, 0.14, 0.09, fat, 0, 0, 0); fo.e.add(hd); up.e.add(M(new THREE.SphereGeometry(0.17, 8, 6), dark, 0, 0, 0)); for (let f = 0; f < 5; f++) { const c = cone(0.025, 0.55, toothMat, 4); c.position.set((f - 2) * 0.07, -0.2, 0.04); c.rotation.x = Math.PI; hd.add(c); } mid.arms.push({ p: up.p, e: up.e, fore: fo, hd }); mark('hand1', fo.e); }   // long thin arm with long fingers
     mark('belly', body);
     mid.spheres = (W) => [{ c: W(head), r: 0.5, dmg: 24, head: true }, { c: mid.body.localToWorld(V3(0, 0.5, 1.1)), r: 0.6, dmg: 20, head: true }, { c: mid.body.localToWorld(V3(0, 0.45, 0.2)), r: 1.35, dmg: 10, head: false }, { c: mid.body.localToWorld(V3(0, 1.5, -0.2)), r: 0.9, dmg: 8, head: false }, { c: W(mid.P.hand1), r: 0.4, dmg: 6, head: false }, { c: W(mid.P['hand-1']), r: 0.55, dmg: 6, head: false }];
   } else if (MK === 2) {     /* ---------------- PALE THING */
     const pale = paleSkin(0x6a666e, 0xa8a4ae), grey = makeSkin({ flesh: 0x8a868e, bone: 0xdad6dc, scale: 6, bias: 0.1, width: 0.04, glow: 0.2, glowColor: 0xaaaaff, bump: 1.0 });
     bruteGlow.color.setHex(0x9aa0ff); bruteHalo.material.color.setHex(0xaab0ff);
-    for (const s of [-1, 1]) { const l = limb(mid.g, 0.8, 0.14, 0.1, pale, s * 0.22, 1.6, 0); l.e.add(M(new THREE.SphereGeometry(0.11, 8, 6), grey, 0, 0, 0)); const sh = limb(l.e, 0.8, 0.1, 0.07, pale, 0, 0, 0); sh.e.add(M(new THREE.SphereGeometry(0.1, 8, 6), pale, 0, 0, 0.12, 1, 0.4, 2.2)); mid.legs.push({ p: l.p, e: l.e, sh }); }
+    for (const s of [-1, 1]) { const l = limb(mid.g, 0.8, 0.14, 0.1, pale, s * 0.22, 1.6, 0); l.e.add(M(new THREE.SphereGeometry(0.11, 8, 6), grey, 0, 0, 0)); const ft = new THREE.Group(); const sh = limb(l.e, 0.8, 0.1, 0.07, pale, 0, 0, 0); sh.e.add(ft); { const to = new THREE.Group(); to.position.z = 0.22; ft.add(to); ft.userData.to = to; for (let k = -1; k <= 1; k++) { const c = cone(0.04, 0.22, toothMat, 5); c.position.set(k * 0.08, 0, 0.1); c.rotation.x = Math.PI / 2; to.add(c); } } ft.add(M(new THREE.SphereGeometry(0.1, 8, 6), pale, 0, 0, 0.12, 1, 0.4, 2.2)); mid.legs.push({ p: l.p, e: l.e, sh, ft }); }
     const body = new THREE.Group(); body.position.y = 1.55; mid.g.add(body); mid.body = body;
     body.add(taperTube([V3(0, 0, 0), V3(0, 0.5, 0.18), V3(0, 1.0, 0.1)], 0.26, 0.17, pale, { seg: 12, rad: 10 }));
     for (let r = 0; r < 6; r++) body.add(M(new THREE.TorusGeometry(0.2 - r * 0.004, 0.012, 5, 14), grey, 0, 0.12 + r * 0.14, 0.05 + r * 0.02, 1, 1, 1)).rotation.x = Math.PI / 2;   // ribs show through
     const head = new THREE.Group(); head.position.set(0, 1.3, 0.28); body.add(head); mark('head', head);
     head.add(blob(0.2, 0.34, 0.22, pale, { amp: 0.02, ws: 14, hs: 12 }));
     head.add(M(new THREE.SphereGeometry(1, 10, 8), emis(0x30000a, 1.2), 0, -0.14, 0.18, 0.04, 0.2, 0.03)); mid.jaw = head.children[head.children.length - 1];
-    for (const s of [-1, 1]) { const up = limb(body, 1.25, 0.1, 0.07, pale, s * 0.3, 0.95, 0); up.e.add(M(new THREE.SphereGeometry(0.085, 8, 6), grey, 0, 0, 0)); const fo = limb(up.e, 1.25, 0.07, 0.045, pale, 0, 0, 0); for (let f = 0; f < 4; f++) { const c = cone(0.012, 0.35, toothMat, 4); c.position.set((f - 1.5) * 0.03, -0.12, 0.02); c.rotation.x = Math.PI; fo.e.add(c); } mid.arms.push({ p: up.p, e: up.e, fore: fo }); mark('hand' + s, fo.e); }
+    for (const s of [-1, 1]) { const up = limb(body, 1.25, 0.1, 0.07, pale, s * 0.3, 0.95, 0); up.e.add(M(new THREE.SphereGeometry(0.085, 8, 6), grey, 0, 0, 0)); const hd = new THREE.Group(); const fo = limb(up.e, 1.25, 0.07, 0.045, pale, 0, 0, 0); fo.e.add(hd); for (let f = 0; f < 4; f++) { const c = cone(0.012, 0.35, toothMat, 4); c.position.set((f - 1.5) * 0.03, -0.12, 0.02); c.rotation.x = Math.PI; hd.add(c); } mid.arms.push({ p: up.p, e: up.e, fore: fo, hd }); mark('hand' + s, fo.e); }
     mid.spheres = (W) => [{ c: W(head), r: 0.36, dmg: 30, head: true }, { c: mid.body.localToWorld(V3(0, 0.55, 0.12)), r: 0.45, dmg: 11, head: false }, { c: mid.body.localToWorld(V3(0, 0.1, 0)), r: 0.4, dmg: 9, head: false }, { c: W(mid.P.hand1), r: 0.3, dmg: 6, head: false }, { c: W(mid.P['hand-1']), r: 0.3, dmg: 6, head: false }, { c: W(mid.legs[0].p).setY(1.0), r: 0.3, dmg: 5, head: false }];
   } else {                   /* ---------------- SKIN-WALKER */
     const skin = paleSkin(0x4a3430, 0x8a7a74), inner = emis(0xc01830, 1.8), rag = makeSkin({ flesh: 0x2a1a1a, bone: 0x8a7468, scale: 5, bias: 0.1, width: 0.06, glow: 0.6, glowColor: 0xff3a3a, bump: 1.0 });
     bruteGlow.color.setHex(0xff4a40);
-    for (const s of [-1, 1]) { const l = limb(mid.g, 0.75, 0.22, 0.16, skin, s * 0.3, 1.5, 0); l.e.add(M(new THREE.SphereGeometry(0.16, 8, 6), skin, 0, 0, 0.02)); const sh = limb(l.e, 0.75, 0.15, 0.1, skin, 0, 0, 0); sh.e.add(M(new THREE.SphereGeometry(0.12, 8, 6), skin, 0, 0, 0.12, 1, 0.45, 2)); mid.legs.push({ p: l.p, e: l.e, sh }); }
+    for (const s of [-1, 1]) { const l = limb(mid.g, 0.75, 0.22, 0.16, skin, s * 0.3, 1.5, 0); l.e.add(M(new THREE.SphereGeometry(0.16, 8, 6), skin, 0, 0, 0.02)); const ft = new THREE.Group(); const sh = limb(l.e, 0.75, 0.15, 0.1, skin, 0, 0, 0); sh.e.add(ft); { const to = new THREE.Group(); to.position.z = 0.22; ft.add(to); ft.userData.to = to; for (let k = -1; k <= 1; k++) { const c = cone(0.04, 0.22, toothMat, 5); c.position.set(k * 0.08, 0, 0.1); c.rotation.x = Math.PI / 2; to.add(c); } } ft.add(M(new THREE.SphereGeometry(0.12, 8, 6), skin, 0, 0, 0.12, 1, 0.45, 2)); mid.legs.push({ p: l.p, e: l.e, sh, ft }); }
     const body = new THREE.Group(); body.position.y = 1.5; mid.g.add(body); mid.body = body;
     body.add(M(new THREE.SphereGeometry(1, 18, 14), skin, 0, 0.55, 0, 0.56, 0.7, 0.36));
     for (let k = 0; k < 5; k++) { const f = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.7, 4), rag); f.position.set((k - 2) * 0.2, 0.0, 0.2); f.rotation.x = Math.PI; body.add(f); }   // loose skin hanging off
@@ -2440,7 +2455,7 @@ if (MK) {
     for (const s of [-1, 1]) head.add(M(new THREE.SphereGeometry(0.025, 6, 5), new THREE.MeshStandardMaterial({ color: 0x110808 }), s * 0.08, 0.06, 0.19));
     head.add(M(new THREE.SphereGeometry(1, 12, 8), inner, 0, -0.09, 0.16, 0.12, 0.02, 0.06)); mid.mouth = head.children[head.children.length - 1];
     for (const s of [-1, 1]) { const j = new THREE.Group(); j.position.set(0, -0.02, 0.12); head.add(j); j.add(M(new THREE.SphereGeometry(1, 10, 8), skin, s * 0.07, -0.09, 0.04, 0.09, 0.2, 0.1)); for (let k = 0; k < 4; k++) { const c = cone(0.014, 0.14, toothMat, 4); c.position.set(s * 0.07, -0.18 + k * 0.01, 0.08 - k * 0.025); c.rotation.x = Math.PI; j.add(c); } mid.jaws.push({ j, s }); }
-    for (const s of [-1, 1]) { const up = limb(body, 0.95, 0.15, 0.11, skin, s * 0.46, 1.0, 0); up.e.add(M(new THREE.SphereGeometry(0.11, 8, 6), skin, 0, 0, 0)); const fo = limb(up.e, 0.95, 0.1, 0.06, skin, 0, 0, 0); for (let f = 0; f < 4; f++) { const c = cone(0.012, 0.32, toothMat, 4); c.position.set((f - 1.5) * 0.03, -0.1, 0.02); c.rotation.x = Math.PI; fo.e.add(c); } mid.arms.push({ p: up.p, e: up.e, fore: fo }); mark('hand' + s, fo.e); }
+    for (const s of [-1, 1]) { const up = limb(body, 0.95, 0.15, 0.11, skin, s * 0.46, 1.0, 0); up.e.add(M(new THREE.SphereGeometry(0.11, 8, 6), skin, 0, 0, 0)); const hd = new THREE.Group(); const fo = limb(up.e, 0.95, 0.1, 0.06, skin, 0, 0, 0); fo.e.add(hd); for (let f = 0; f < 4; f++) { const c = cone(0.012, 0.32, toothMat, 4); c.position.set((f - 1.5) * 0.03, -0.1, 0.02); c.rotation.x = Math.PI; hd.add(c); } mid.arms.push({ p: up.p, e: up.e, fore: fo, hd }); mark('hand' + s, fo.e); }
     mid.spheres = (W) => [{ c: W(head), r: 0.32, dmg: 28, head: true }, { c: mid.body.localToWorld(V3(0, 0.6, 0)), r: 0.55, dmg: 10, head: false }, { c: mid.body.localToWorld(V3(0, 0.1, 0)), r: 0.45, dmg: 8, head: false }, { c: W(mid.P.hand1), r: 0.3, dmg: 6, head: false }, { c: W(mid.P['hand-1']), r: 0.3, dmg: 6, head: false }, { c: W(mid.legs[0].p).setY(0.8), r: 0.3, dmg: 5, head: false }];
   }
   mid.g.traverse(o => { if (o.isMesh && !o.geometry.attributes.aSeed) seedGeo(o.geometry); });
@@ -2456,7 +2471,10 @@ function poseGorger(B, st, de, mv, dt, t) {   // shared two-joint rig for all th
   body.rotation.y = sw * twist * mv + (windup ? -0.2 : 0) + (swipe ? 0.35 * ez(k) - 0.2 : 0);
   body.rotation.x = (G ? 0.12 : P ? 0.28 : 0.1) + Math.sin(t * 1.4) * 0.025 + (hunt ? 0.55 : 0) + (charge ? 0.45 : 0) + (windup ? -0.4 : 0) + (swipe ? -0.4 + 1.0 * ez(k) : 0) + (roar ? -0.35 : 0) + (stun ? 0.65 : 0);
   const stepAmp = (G ? 0.55 : P ? 0.5 : 0.6) * (hunt || charge ? 1.5 : 1);
-  mid.legs.forEach((l, i) => { const ph = i ? -1 : 1, f = sw * ph; l.p.rotation.x = -f * stepAmp * mv + (swipe ? 0.25 : 0) + (windup ? 0.15 : 0); l.e.rotation.x = (0.15 + Math.max(0, f) * (P ? 1.25 : 0.95)) * mv + (swipe ? 0.5 : 0) + (windup ? 0.3 : 0); l.sh.p.rotation.x = Math.max(0, -f) * 0.3 * mv - 0.1; l.p.rotation.z = ph * (0.06 + (windup || swipe ? 0.12 : 0)); });
+  mid.legs.forEach((l, i) => { const ph = i ? -1 : 1, f = sw * ph; l.p.rotation.x = -f * stepAmp * mv + (swipe ? 0.25 : 0) + (windup ? 0.15 : 0); l.e.rotation.x = (0.15 + Math.max(0, f) * (P ? 1.25 : 0.95)) * mv + (swipe ? 0.5 : 0) + (windup ? 0.3 : 0); l.sh.p.rotation.x = Math.max(0, -f) * 0.3 * mv - 0.1; l.p.rotation.z = ph * (0.06 + (windup || swipe ? 0.12 : 0));
+    const swing = Math.max(0, f), tot = body.rotation.x + l.p.rotation.x + l.e.rotation.x + l.sh.p.rotation.x;
+    l.ft.rotation.x = -tot * 0.92 + swing * 0.55 + Math.max(0, -f) * 0.25 * mv;     // ankle: flat when planted, toe drops in the swing, rolls up onto the toes at push-off
+    l.ft.userData.to.rotation.x = swing * 0.5 - Math.max(0, -f) * 0.3 * mv; });
   mid.arms.forEach((a, i) => {
     const s = i ? 1 : -1; let u = -0.15 + sw * s * (P ? 0.55 : 0.4) * mv, fo = (G ? -0.55 : P ? -0.2 : -0.45) - Math.max(0, sw * s) * 0.5 * mv, z = s * (P ? 0.08 : 0.14);
     if (P) { u += Math.sin(t * 1.3 + i * 2) * 0.1; fo += Math.sin(t * 1.7 + i) * 0.12; }      // long arms hang and sway
@@ -2466,6 +2484,9 @@ function poseGorger(B, st, de, mv, dt, t) {   // shared two-joint rig for all th
     else if (roar) { u = -0.8 + Math.sin(t * 26) * 0.22; fo = -2.0; z = s * 0.45; }
     else if (stun) { u = 0.3; fo = -0.1; }
     a.p.rotation.x = u; a.p.rotation.z = z; a.fore.p.rotation.x = fo;
+    let wr = 0.25 + Math.sin(p + i * Math.PI + 1.3) * 0.35 * mv + Math.sin(t * 1.9 + i * 2.1) * 0.08 - fo * 0.25;      // wrist trails the swing
+    if (windup) wr = -0.8; else if (swipe) wr = -0.8 + 1.9 * ez(Math.max(0, Math.min(1, k * 1.4 - 0.15))); else if (roar) wr = 0.9 + Math.sin(t * 26) * 0.2; else if (stun) wr = 0.7;
+    a.hd.rotation.x = wr; a.hd.rotation.z = s * (windup ? 0.3 : 0.08) + Math.sin(t * 2.3 + i) * 0.05;
   });
   head.rotation.x = -0.1 + Math.sin(t * 1.2) * 0.05 + (roar ? -0.55 : 0) + (windup ? -0.25 : 0) + (swipe ? 0.5 * ez(k) : 0) - sw * 0.03 * mv; head.rotation.y = Math.sin(t * 0.8) * (P ? 0.3 : 0.12) + sw * -0.1 * mv; head.rotation.z = sw * 0.08 * mv + (P ? Math.sin(t * 0.6) * 0.25 : 0);
   const open = roar || windup || swipe ? 1 : stun ? 0.5 : 0;
@@ -2777,8 +2798,8 @@ let webT = 0;   // seconds left of being webbed (movement slowed)
   for (const s of [-1, 1]) for (let k = 0; k < 4; k++) {
     const sh = new THREE.Group(); sh.position.set(s * 0.6, 1.75, 0.6 - k * 0.55); sh.rotation.order = 'YXZ'; body.add(sh);
     sh.add(M(new THREE.SphereGeometry(0.22, 8, 6), legM, 0, 0, 0)); sh.add(limb(2.1, 0.17, 0.11));
-    const el = new THREE.Group(); el.position.z = 2.1; sh.add(el); el.add(M(new THREE.SphereGeometry(0.2, 8, 6), legM, 0, 0, 0)); el.add(limb(3.1, 0.11, 0.035));
-    wd.legs.push({ sh, el, s, k, az: s * (Math.PI / 2 + (k - 1.5) * 0.5), ph: (k % 2 + (s > 0 ? 0 : 1)) * Math.PI });
+    const el = new THREE.Group(); el.position.z = 2.1; sh.add(el); el.add(M(new THREE.SphereGeometry(0.2, 8, 6), legM, 0, 0, 0)); el.add(limb(2.0, 0.11, 0.06)); const tp = new THREE.Group(); tp.position.z = 2.0; el.add(tp); tp.add(M(new THREE.SphereGeometry(0.1, 8, 6), legM, 0, 0, 0)); tp.add(limb(1.3, 0.06, 0.02));
+    wd.legs.push({ sh, el, tp, s, k, az: s * (Math.PI / 2 + (k - 1.5) * 0.5), ph: (k % 2 + (s > 0 ? 0 : 1)) * Math.PI });
   }
   const wr = new THREE.Mesh(new THREE.CircleGeometry(2.3, 40), new THREE.MeshBasicMaterial({ color: 0xff3a1a, transparent: true, opacity: 0, side: THREE.DoubleSide, toneMapped: false, blending: THREE.AdditiveBlending, depthWrite: false })); wr.rotation.x = -Math.PI / 2; wr.position.y = 0.05; wr.visible = false; scene.add(wr); wd.warn = wr;
 }
@@ -2854,7 +2875,7 @@ function poseWidow(dt, t) {
     if (wd.crouch > 0) { pitch += 0.35 * wd.crouch; bend += 0.3 * wd.crouch; }
     if (b.dead) { pitch = -1.25 + b.deathT * 0.3; bend = 2.55; }
     else if (l.k === 0 && wd.st === 'stab') { if (wd.stabT > 0) { pitch = 0.1; bend = 0.35; } else { pitch = -1.8; bend = 0.8; } }
-    l.sh.rotation.y = az; l.sh.rotation.x = pitch; l.el.rotation.x = bend;
+    l.sh.rotation.y = az; l.sh.rotation.x = pitch; l.el.rotation.x = bend; l.tp.rotation.x = Math.max(-0.3, Math.min(1.5, 1.45 - (pitch + bend))) + (b.dead ? 0.2 : 0) + Math.max(0, Math.sin(p * 4.5 + l.ph)) * mv * 0.5;   // the foot tip stays pointed at the floor, curls as the leg lifts
   });
 }
 
@@ -3036,14 +3057,14 @@ function poseBrute(dt, t) {
     _bt.set(tx, ty, tz);
     ik2(_bs, _bt, BARM, BARM, a.pole, a.el, a.end);
     a.up.set(_bs, a.el); a.fo.set(a.el, a.end); a.elbow.position.copy(a.el);
-    a.hand.position.copy(a.end); a.hand.rotation.set(pitch, 0, 0);
+    a.hand.position.copy(a.end); if (!a.wd) a.wd = V3(0, 0, 1); wristAim(a.hand, a.el, a.end, pitch, a.wd, dt);
   });
   bLegs.forEach((l, i) => {
     const ph = B.phase + (i === 0 ? Math.PI : 0);
     _bh.setFromMatrixPosition(l.anchor.matrixWorld); bRoot.worldToLocal(_bh);
     const dz = Math.cos(ph) * 0.4 * mv, lift = Math.max(0, -Math.sin(ph)) * 0.25 * mv;
-    l.foot.position.set(l.base.x, lift, l.base.z + dz);
-    _bt.set(l.base.x, lift + 0.26, l.base.z + dz - 0.02);
+    const ap = anklePitch(ph, mv); l.foot.rotation.set(ap, 0, 0); l.foot.position.set(l.base.x, lift + Math.max(0, ap) * 0.36, l.base.z + dz);
+    _bt.set(0, 0.26, -0.02).applyEuler(l.foot.rotation).add(l.foot.position);
     ik2(_bh, _bt, 0.62, 0.62, l.pole, l.el, l.end);
     l.th.set(_bh, l.el); l.sh.set(l.el, _bt); l.knee.position.copy(l.el);
   });

@@ -1,10 +1,12 @@
 {
   "name": "monster-ship",
   "version": "1.0.0",
-  "description": "",
+  "description": "MONSTER SHIP - Three.js first-person monster shooter",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "check": "node scripts/check.mjs",
+    "smoke": "node scripts/smoke.mjs",
+    "start": "npx serve -p 5510"
   },
   "keywords": [],
   "author": "",
