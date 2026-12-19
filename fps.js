@@ -2387,38 +2387,51 @@ if (MK) {
   const limb = (parent, len, r0, r1, mat, x, y, z) => { const p = new THREE.Group(); p.position.set(x, y, z); parent.add(p); p.add(taperTube([V3(0, 0, 0), V3(0, -len * 0.5, 0.05), V3(0, -len, 0)], r0, r1, mat, { seg: 10, rad: 9 })); const e = new THREE.Group(); e.position.y = -len; p.add(e); return { p, e }; };
   const mark = (name, o) => { mid.P[name] = o; return o; };
   if (MK === 1) {            /* ---------------- GORGER */
-    const fat = paleSkin(0x4a3330, 0x8a766e), dark = makeSkin({ flesh: 0x3a1a1c, bone: 0x9a7a70, scale: 5, bias: 0.1, width: 0.06, glow: 0.8, glowColor: 0xff4a30, bump: 1.0 });
-    const org = emis(0xd02a50, 1.4), org2 = emis(0xff6a3a, 1.0);
-    bruteGlow.color.setHex(0xff5a30);
-    for (const s of [-1, 1]) { const l = limb(mid.g, 1.1, 0.42, 0.3, fat, s * 0.55, 1.15, 0); mid.legs.push(l); l.e.add(M(new THREE.SphereGeometry(0.4, 10, 8), fat, 0, 0, 0.15, 1, 0.5, 1.3)); }
+    const fat = paleSkin(0x5a4038, 0x9a8478), dark = makeSkin({ flesh: 0x2c1214, bone: 0x8a6a60, scale: 5, bias: 0.1, width: 0.06, glow: 1.0, glowColor: 0xff3a28, bump: 1.0 });
+    const raw = emis(0x9a1230, 1.5), gut = emis(0xc4304c, 1.2), pit = emis(0xff7a30, 2.0), wound = emis(0x3a0008, 1.8);
+    bruteGlow.color.setHex(0xff4a30); mid.hands = [];
+    for (const s of [-1, 1]) { const l = limb(mid.g, 0.62, 0.55, 0.44, fat, s * 0.8, 1.2, 0); l.e.add(M(new THREE.SphereGeometry(0.47, 12, 9), dark, 0, 0, 0.05)); const sh = limb(l.e, 0.6, 0.42, 0.3, fat, 0, 0, 0); sh.e.add(M(new THREE.SphereGeometry(0.4, 10, 8), dark, 0, 0, 0.2, 1.2, 0.45, 1.5)); mid.legs.push({ p: l.p, e: l.e, sh }); }
     const body = new THREE.Group(); body.position.y = 1.1; mid.g.add(body); mid.body = body;
-    body.add(M(new THREE.SphereGeometry(1, 28, 20), fat, 0, 0.55, 0.15, 1.25, 1.05, 1.05));            // the belly
-    body.add(M(new THREE.SphereGeometry(1, 20, 14), fat, 0, 1.35, -0.05, 0.95, 0.65, 0.8));            // chest
-    body.add(M(new THREE.SphereGeometry(1, 12, 8), emis(0x2a0006, 1.6), 0, 0.5, 1.07, 0.12, 0.7, 0.08)); // split in the belly
-    for (let k = 0; k < 5; k++) body.add(M(new THREE.SphereGeometry(0.16, 8, 6), k % 2 ? org : org2, (k - 2) * 0.05, 0.12 + k * 0.24, 1.1, 1.4, 1, 0.8));
-    for (let k = 0; k < 4; k++) { const hand = new THREE.Group(); hand.position.set(k % 2 ? 0.12 : -0.12, 0.2 + k * 0.28, 1.12); body.add(hand); hand.add(taperTube([V3(0, 0, 0), V3(0.08 * (k % 2 ? 1 : -1), 0, 0.3), V3(0.04, 0.06, 0.55)], 0.05, 0.035, fat, { seg: 8, rad: 6 })); hand.add(M(new THREE.SphereGeometry(0.07, 8, 6), fat, 0.04, 0.06, 0.57)); for (let f = 0; f < 3; f++) { const c = cone(0.014, 0.12, toothMat, 4); c.position.set(0.04 + (f - 1) * 0.04, 0.1, 0.62); c.rotation.x = 1.2; hand.add(c); } }
-    const head = new THREE.Group(); head.position.set(0, 1.85, 0.55); body.add(head); mark('head', head);
-    head.add(blob(0.36, 0.38, 0.34, fat, { amp: 0.05, ws: 16, hs: 12 }));
-    head.add(M(new THREE.SphereGeometry(1, 12, 8), mouthMat, 0, -0.1, 0.28, 0.22, 0.12, 0.1)); mid.jaw = head.children[head.children.length - 1];
-    for (const s of [-1, 1]) head.add(M(new THREE.SphereGeometry(0.04, 6, 5), emis(0xff6a3a, 1.6), s * 0.14, 0.1, 0.3));
-    for (const s of [-1, 1]) { const a = limb(body, 1.7, 0.3, 0.25, fat, s * 1.15, 1.3, 0); a.e.add(M(new THREE.SphereGeometry(0.4, 10, 8), dark, 0, -0.1, 0.05)); mid.arms.push(a); mark('hand' + s, a.e); }
-    mark('belly', body); mid.spheres = (W) => [{ c: W(head), r: 0.5, dmg: 24, head: true }, { c: mid.body.localToWorld(V3(0, 0.55, 0.3)), r: 1.2, dmg: 11, head: false }, { c: mid.body.localToWorld(V3(0, 1.35, 0)), r: 0.8, dmg: 9, head: false }, { c: W(mid.P.hand1), r: 0.45, dmg: 6, head: false }, { c: W(mid.P['hand-1']), r: 0.45, dmg: 6, head: false }];
+    body.add(M(new THREE.SphereGeometry(1, 30, 22), fat, 0, 0.55, 0.2, 1.45, 1.2, 1.25));            // the belly
+    body.add(M(new THREE.SphereGeometry(1, 22, 16), fat, 0, -0.35, 0.55, 1.1, 0.7, 0.95));            // sagging fold over the hips
+    body.add(M(new THREE.SphereGeometry(1, 22, 16), dark, 0, 1.55, -0.25, 1.1, 0.8, 0.9));            // huge diseased hump
+    for (let k = 0; k < 16; k++) { const a = Math.random() * 6.28, b = (Math.random() - 0.2) * 1.8; body.add(M(new THREE.SphereGeometry(0.07 + Math.random() * 0.08, 6, 5), raw, Math.sin(a) * 1.35, 0.4 + b * 0.6, Math.cos(a) * 1.1 + 0.2, 1, 1, 0.5)); }   // sores
+    body.add(M(new THREE.SphereGeometry(1, 14, 10), wound, 0, 0.5, 1.22, 0.2, 1.05, 0.18));         // the split
+    for (const s of [-1, 1]) { body.add(M(new THREE.SphereGeometry(1, 10, 8), gut, s * 0.3, 0.5, 1.2, 0.12, 0.95, 0.14)); }  // raw lips
+    for (let k = 0; k < 7; k++) for (const s of [-1, 1]) { const rb = cone(0.035, 0.42, toothMat, 5); rb.position.set(s * 0.26, -0.3 + k * 0.28, 1.22); rb.rotation.z = -s * Math.PI / 2 + s * 0.15; body.add(rb); }   // ribs bite across it like teeth
+    for (let k = 0; k < 4; k++) { const xs = (k - 1.5) * 0.14; body.add(taperTube([V3(xs, 0.3, 1.2), V3(xs * 2 + 0.05, -0.1, 1.55), V3(xs * 1.5, -0.55, 1.5), V3(xs, -0.9 - k * 0.1, 1.3)], 0.07, 0.05, k % 2 ? gut : raw, { seg: 12, rad: 6 })); }   // guts hang out
+    for (let k = 0; k < 6; k++) {
+      const hd = new THREE.Group(); hd.position.set((k % 2 ? 0.1 : -0.1), 0.0 + k * 0.17, 1.2); body.add(hd); mid.hands.push(hd);
+      hd.add(taperTube([V3(0, 0, 0), V3((k % 2 ? 1 : -1) * 0.12, 0.03, 0.4), V3((k % 2 ? 1 : -1) * 0.2, 0.08, 0.75)], 0.06, 0.04, fat, { seg: 8, rad: 6 }));
+      hd.add(M(new THREE.SphereGeometry(0.085, 8, 6), fat, (k % 2 ? 1 : -1) * 0.2, 0.08, 0.78, 1, 0.5, 1));
+      for (let f = 0; f < 4; f++) { const c = cone(0.013, 0.16, toothMat, 4); c.position.set((k % 2 ? 1 : -1) * 0.2 + (f - 1.5) * 0.035, 0.1, 0.88); c.rotation.x = Math.PI / 2 + 0.3; hd.add(c); }
+    }
+    const head = new THREE.Group(); head.position.set(0, 1.7, 0.85); body.add(head); mark('head', head);
+    head.add(blob(0.34, 0.36, 0.32, fat, { amp: 0.06, ws: 16, hs: 12 }));
+    const jaw = new THREE.Group(); jaw.position.set(0, -0.12, 0.12); head.add(jaw); jaw.add(M(new THREE.SphereGeometry(1, 12, 8), fat, 0, -0.2, 0.05, 0.26, 0.2, 0.24));
+    for (let k = 0; k < 7; k++) { const t = cone(0.018, 0.14, toothMat, 4); t.position.set((k - 3) * 0.06, -0.12, 0.16); jaw.add(t); const t2 = cone(0.018, 0.12, toothMat, 4); t2.position.set((k - 3) * 0.06, 0.02, 0.17); t2.rotation.x = Math.PI; head.add(t2).position.y += 0; }
+    head.add(M(new THREE.SphereGeometry(1, 12, 8), mouthMat, 0, -0.14, 0.26, 0.2, 0.08, 0.06)); mid.jaw = jaw;
+    for (const s of [-1, 1]) head.add(M(new THREE.SphereGeometry(0.05, 6, 5), pit, s * 0.14, 0.08, 0.28));
+    { const up = limb(body, 1.0, 0.5, 0.42, fat, -1.45, 1.45, 0); up.p.add(M(new THREE.SphereGeometry(0.55, 12, 9), dark, 0, 0.05, 0)); const fo = limb(up.e, 1.0, 0.42, 0.34, fat, 0, 0, 0); up.e.add(M(new THREE.SphereGeometry(0.42, 10, 8), dark, 0, 0, 0)); fo.e.add(M(new THREE.SphereGeometry(0.58, 12, 9), dark, 0, -0.1, 0.05)); for (let k = 0; k < 5; k++) { const sp = cone(0.07, 0.3, toothMat, 5); sp.position.set((k - 2) * 0.17, -0.15, 0.5); sp.rotation.x = Math.PI / 2; fo.e.add(sp); } mid.arms.push({ p: up.p, e: up.e, fore: fo }); mark('hand-1', fo.e); }   // swollen club of a fist
+    { const up = limb(body, 1.3, 0.2, 0.15, fat, 1.45, 1.5, 0); up.p.add(M(new THREE.SphereGeometry(0.26, 10, 8), dark, 0, 0, 0)); const fo = limb(up.e, 1.3, 0.14, 0.09, fat, 0, 0, 0); up.e.add(M(new THREE.SphereGeometry(0.17, 8, 6), dark, 0, 0, 0)); for (let f = 0; f < 5; f++) { const c = cone(0.025, 0.55, toothMat, 4); c.position.set((f - 2) * 0.07, -0.2, 0.04); c.rotation.x = Math.PI; fo.e.add(c); } mid.arms.push({ p: up.p, e: up.e, fore: fo }); mark('hand1', fo.e); }   // long thin arm with long fingers
+    mark('belly', body);
+    mid.spheres = (W) => [{ c: W(head), r: 0.5, dmg: 24, head: true }, { c: mid.body.localToWorld(V3(0, 0.5, 1.1)), r: 0.6, dmg: 20, head: true }, { c: mid.body.localToWorld(V3(0, 0.45, 0.2)), r: 1.35, dmg: 10, head: false }, { c: mid.body.localToWorld(V3(0, 1.5, -0.2)), r: 0.9, dmg: 8, head: false }, { c: W(mid.P.hand1), r: 0.4, dmg: 6, head: false }, { c: W(mid.P['hand-1']), r: 0.55, dmg: 6, head: false }];
   } else if (MK === 2) {     /* ---------------- PALE THING */
     const pale = paleSkin(0x6a666e, 0xa8a4ae), grey = makeSkin({ flesh: 0x8a868e, bone: 0xdad6dc, scale: 6, bias: 0.1, width: 0.04, glow: 0.2, glowColor: 0xaaaaff, bump: 1.0 });
     bruteGlow.color.setHex(0x9aa0ff); bruteHalo.material.color.setHex(0xaab0ff);
-    for (const s of [-1, 1]) { const l = limb(mid.g, 1.6, 0.13, 0.09, pale, s * 0.22, 1.6, 0); mid.legs.push(l); }
+    for (const s of [-1, 1]) { const l = limb(mid.g, 0.8, 0.14, 0.1, pale, s * 0.22, 1.6, 0); l.e.add(M(new THREE.SphereGeometry(0.11, 8, 6), grey, 0, 0, 0)); const sh = limb(l.e, 0.8, 0.1, 0.07, pale, 0, 0, 0); sh.e.add(M(new THREE.SphereGeometry(0.1, 8, 6), pale, 0, 0, 0.12, 1, 0.4, 2.2)); mid.legs.push({ p: l.p, e: l.e, sh }); }
     const body = new THREE.Group(); body.position.y = 1.55; mid.g.add(body); mid.body = body;
     body.add(taperTube([V3(0, 0, 0), V3(0, 0.5, 0.18), V3(0, 1.0, 0.1)], 0.26, 0.17, pale, { seg: 12, rad: 10 }));
     for (let r = 0; r < 6; r++) body.add(M(new THREE.TorusGeometry(0.2 - r * 0.004, 0.012, 5, 14), grey, 0, 0.12 + r * 0.14, 0.05 + r * 0.02, 1, 1, 1)).rotation.x = Math.PI / 2;   // ribs show through
     const head = new THREE.Group(); head.position.set(0, 1.3, 0.28); body.add(head); mark('head', head);
     head.add(blob(0.2, 0.34, 0.22, pale, { amp: 0.02, ws: 14, hs: 12 }));
     head.add(M(new THREE.SphereGeometry(1, 10, 8), emis(0x30000a, 1.2), 0, -0.14, 0.18, 0.04, 0.2, 0.03)); mid.jaw = head.children[head.children.length - 1];
-    for (const s of [-1, 1]) { const a = limb(body, 2.5, 0.09, 0.05, pale, s * 0.3, 0.95, 0); for (let f = 0; f < 4; f++) { const c = cone(0.012, 0.35, toothMat, 4); c.position.set((f - 1.5) * 0.03, -0.12, 0.02); c.rotation.x = Math.PI; a.e.add(c); } mid.arms.push(a); mark('hand' + s, a.e); }
+    for (const s of [-1, 1]) { const up = limb(body, 1.25, 0.1, 0.07, pale, s * 0.3, 0.95, 0); up.e.add(M(new THREE.SphereGeometry(0.085, 8, 6), grey, 0, 0, 0)); const fo = limb(up.e, 1.25, 0.07, 0.045, pale, 0, 0, 0); for (let f = 0; f < 4; f++) { const c = cone(0.012, 0.35, toothMat, 4); c.position.set((f - 1.5) * 0.03, -0.12, 0.02); c.rotation.x = Math.PI; fo.e.add(c); } mid.arms.push({ p: up.p, e: up.e, fore: fo }); mark('hand' + s, fo.e); }
     mid.spheres = (W) => [{ c: W(head), r: 0.36, dmg: 30, head: true }, { c: mid.body.localToWorld(V3(0, 0.55, 0.12)), r: 0.45, dmg: 11, head: false }, { c: mid.body.localToWorld(V3(0, 0.1, 0)), r: 0.4, dmg: 9, head: false }, { c: W(mid.P.hand1), r: 0.3, dmg: 6, head: false }, { c: W(mid.P['hand-1']), r: 0.3, dmg: 6, head: false }, { c: W(mid.legs[0].p).setY(1.0), r: 0.3, dmg: 5, head: false }];
   } else {                   /* ---------------- SKIN-WALKER */
     const skin = paleSkin(0x4a3430, 0x8a7a74), inner = emis(0xc01830, 1.8), rag = makeSkin({ flesh: 0x2a1a1a, bone: 0x8a7468, scale: 5, bias: 0.1, width: 0.06, glow: 0.6, glowColor: 0xff3a3a, bump: 1.0 });
     bruteGlow.color.setHex(0xff4a40);
-    for (const s of [-1, 1]) { const l = limb(mid.g, 1.5, 0.2, 0.12, skin, s * 0.3, 1.5, 0); mid.legs.push(l); }
+    for (const s of [-1, 1]) { const l = limb(mid.g, 0.75, 0.22, 0.16, skin, s * 0.3, 1.5, 0); l.e.add(M(new THREE.SphereGeometry(0.16, 8, 6), skin, 0, 0, 0.02)); const sh = limb(l.e, 0.75, 0.15, 0.1, skin, 0, 0, 0); sh.e.add(M(new THREE.SphereGeometry(0.12, 8, 6), skin, 0, 0, 0.12, 1, 0.45, 2)); mid.legs.push({ p: l.p, e: l.e, sh }); }
     const body = new THREE.Group(); body.position.y = 1.5; mid.g.add(body); mid.body = body;
     body.add(M(new THREE.SphereGeometry(1, 18, 14), skin, 0, 0.55, 0, 0.56, 0.7, 0.36));
     for (let k = 0; k < 5; k++) { const f = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.7, 4), rag); f.position.set((k - 2) * 0.2, 0.0, 0.2); f.rotation.x = Math.PI; body.add(f); }   // loose skin hanging off
@@ -2427,13 +2440,42 @@ if (MK) {
     for (const s of [-1, 1]) head.add(M(new THREE.SphereGeometry(0.025, 6, 5), new THREE.MeshStandardMaterial({ color: 0x110808 }), s * 0.08, 0.06, 0.19));
     head.add(M(new THREE.SphereGeometry(1, 12, 8), inner, 0, -0.09, 0.16, 0.12, 0.02, 0.06)); mid.mouth = head.children[head.children.length - 1];
     for (const s of [-1, 1]) { const j = new THREE.Group(); j.position.set(0, -0.02, 0.12); head.add(j); j.add(M(new THREE.SphereGeometry(1, 10, 8), skin, s * 0.07, -0.09, 0.04, 0.09, 0.2, 0.1)); for (let k = 0; k < 4; k++) { const c = cone(0.014, 0.14, toothMat, 4); c.position.set(s * 0.07, -0.18 + k * 0.01, 0.08 - k * 0.025); c.rotation.x = Math.PI; j.add(c); } mid.jaws.push({ j, s }); }
-    for (const s of [-1, 1]) { const a = limb(body, 1.9, 0.17, 0.09, skin, s * 0.46, 1.0, 0); for (let f = 0; f < 4; f++) { const c = cone(0.012, 0.32, toothMat, 4); c.position.set((f - 1.5) * 0.03, -0.1, 0.02); c.rotation.x = Math.PI; a.e.add(c); } mid.arms.push(a); mark('hand' + s, a.e); }
+    for (const s of [-1, 1]) { const up = limb(body, 0.95, 0.15, 0.11, skin, s * 0.46, 1.0, 0); up.e.add(M(new THREE.SphereGeometry(0.11, 8, 6), skin, 0, 0, 0)); const fo = limb(up.e, 0.95, 0.1, 0.06, skin, 0, 0, 0); for (let f = 0; f < 4; f++) { const c = cone(0.012, 0.32, toothMat, 4); c.position.set((f - 1.5) * 0.03, -0.1, 0.02); c.rotation.x = Math.PI; fo.e.add(c); } mid.arms.push({ p: up.p, e: up.e, fore: fo }); mark('hand' + s, fo.e); }
     mid.spheres = (W) => [{ c: W(head), r: 0.32, dmg: 28, head: true }, { c: mid.body.localToWorld(V3(0, 0.6, 0)), r: 0.55, dmg: 10, head: false }, { c: mid.body.localToWorld(V3(0, 0.1, 0)), r: 0.45, dmg: 8, head: false }, { c: W(mid.P.hand1), r: 0.3, dmg: 6, head: false }, { c: W(mid.P['hand-1']), r: 0.3, dmg: 6, head: false }, { c: W(mid.legs[0].p).setY(0.8), r: 0.3, dmg: 5, head: false }];
   }
   mid.g.traverse(o => { if (o.isMesh && !o.geometry.attributes.aSeed) seedGeo(o.geometry); });
 }
 function midSpheres() { const W = o => o.getWorldPosition(V3()); return mid.spheres(W); }
+function poseGorger(B, st, de, mv, dt, t) {   // shared two-joint rig for all three mid-boss variants (name kept)
+  const p = B.phase, sw = Math.sin(p), windup = st === 'windup', swipe = st === 'swipe', roar = st === 'roar', stun = st === 'stun', charge = st === 'charge';
+  const k = swipe ? Math.min(1, B.t / 0.22) : 0, ez = (x) => x * x * (3 - 2 * x), body = mid.body, head = mid.P.head;
+  const G = MK === 1, P = MK === 2, W = MK === 3, hunt = P && B.noiseT > 0;     // PALE sprints hunched when it hears you
+  const base = G ? 1.1 : P ? 1.55 : 1.5, bob = G ? 0.2 : P ? 0.05 : 0.07, roll = G ? 0.12 : P ? 0.07 : 0.05, twist = G ? 0.16 : P ? 0.06 : 0.1;
+  body.position.y = base - Math.abs(Math.cos(p)) * bob * mv - (windup ? 0.1 : 0) - (swipe ? 0.25 * ez(k) : 0) - (stun ? 0.3 : 0) - (hunt ? 0.3 : 0) - de * 0.6;
+  body.rotation.z = sw * roll * mv + (windup ? 0.08 : 0) + (P ? Math.sin(t * 0.9) * 0.08 : 0);
+  body.rotation.y = sw * twist * mv + (windup ? -0.2 : 0) + (swipe ? 0.35 * ez(k) - 0.2 : 0);
+  body.rotation.x = (G ? 0.12 : P ? 0.28 : 0.1) + Math.sin(t * 1.4) * 0.025 + (hunt ? 0.55 : 0) + (charge ? 0.45 : 0) + (windup ? -0.4 : 0) + (swipe ? -0.4 + 1.0 * ez(k) : 0) + (roar ? -0.35 : 0) + (stun ? 0.65 : 0);
+  const stepAmp = (G ? 0.55 : P ? 0.5 : 0.6) * (hunt || charge ? 1.5 : 1);
+  mid.legs.forEach((l, i) => { const ph = i ? -1 : 1, f = sw * ph; l.p.rotation.x = -f * stepAmp * mv + (swipe ? 0.25 : 0) + (windup ? 0.15 : 0); l.e.rotation.x = (0.15 + Math.max(0, f) * (P ? 1.25 : 0.95)) * mv + (swipe ? 0.5 : 0) + (windup ? 0.3 : 0); l.sh.p.rotation.x = Math.max(0, -f) * 0.3 * mv - 0.1; l.p.rotation.z = ph * (0.06 + (windup || swipe ? 0.12 : 0)); });
+  mid.arms.forEach((a, i) => {
+    const s = i ? 1 : -1; let u = -0.15 + sw * s * (P ? 0.55 : 0.4) * mv, fo = (G ? -0.55 : P ? -0.2 : -0.45) - Math.max(0, sw * s) * 0.5 * mv, z = s * (P ? 0.08 : 0.14);
+    if (P) { u += Math.sin(t * 1.3 + i * 2) * 0.1; fo += Math.sin(t * 1.7 + i) * 0.12; }      // long arms hang and sway
+    if (hunt || charge) { u = 0.7 + sw * s * 0.5; fo = -0.35; z = s * 0.1; }
+    if (windup) { u = -2.7 + Math.sin(t * 20) * 0.04; fo = -0.7; z = s * (P ? 0.7 : 0.25); }
+    else if (swipe) { u = -2.7 + 2.9 * ez(k); fo = -0.7 + 0.6 * ez(k); z = s * (P ? 0.5 - 0.4 * ez(k) : 0.1); }
+    else if (roar) { u = -0.8 + Math.sin(t * 26) * 0.22; fo = -2.0; z = s * 0.45; }
+    else if (stun) { u = 0.3; fo = -0.1; }
+    a.p.rotation.x = u; a.p.rotation.z = z; a.fore.p.rotation.x = fo;
+  });
+  head.rotation.x = -0.1 + Math.sin(t * 1.2) * 0.05 + (roar ? -0.55 : 0) + (windup ? -0.25 : 0) + (swipe ? 0.5 * ez(k) : 0) - sw * 0.03 * mv; head.rotation.y = Math.sin(t * 0.8) * (P ? 0.3 : 0.12) + sw * -0.1 * mv; head.rotation.z = sw * 0.08 * mv + (P ? Math.sin(t * 0.6) * 0.25 : 0);
+  const open = roar || windup || swipe ? 1 : stun ? 0.5 : 0;
+  if (G) { mid.jaw.rotation.x = 0.25 + open * 0.75 + Math.sin(t * 5) * 0.05; mid.P.belly.scale.setScalar(1 + Math.sin(t * 2.2) * 0.025 + (windup ? 0.06 : 0) + (roar ? Math.abs(Math.sin(t * 26)) * 0.04 : 0)); mid.hands.forEach((h, i) => { h.rotation.y = Math.sin(t * 3 + i * 1.7) * 0.45; h.rotation.x = Math.sin(t * 2.3 + i) * 0.3 - (swipe ? 0.5 : 0); }); }
+  if (P) mid.jaw.scale.y = 0.2 + open * 0.5;
+  if (W) { mid.jaws.forEach(j => { j.j.rotation.z = -j.s * (0.15 + open * 1.0); j.j.rotation.x = open * 0.2; }); mid.mouth.scale.set(0.12 + open * 0.1, 0.02 + open * 0.18, 0.06); }
+  bruteGlow.intensity = bruteGlow.intensity * 0.3 + B.hit * 5;
+}
 function poseMid(B, st, de, mv, dt, t) {
+  poseGorger(B, st, de, mv, dt, t); return;
   const p = B.phase, windup = st === 'windup', swipe = st === 'swipe', charge = st === 'charge', stun = st === 'stun', roar = st === 'roar';
   const sw = Math.sin(p), lean = MK === 2 ? 0.25 : MK === 3 ? 0.12 : 0.05;
   const body = mid.body, base = MK === 1 ? 1.1 : MK === 2 ? 1.55 : 1.5;
@@ -2448,7 +2490,7 @@ function poseMid(B, st, de, mv, dt, t) {
     a.p.rotation.x = rx; a.p.rotation.z = rz; a.e.rotation.x = (windup || roar) ? -0.5 : 0.15;
   });
   const open = roar || windup || swipe ? 1 : stun ? 0.6 : 0;
-  if (MK === 1) { mid.jaw.scale.y = 0.12 + open * 0.14 + (Math.sin(t * 5) * 0.02); mid.P.belly.scale.setScalar(1 + Math.sin(t * 2.2) * 0.02 + (windup ? 0.05 : 0)); }
+  if (MK === 1) { mid.jaw.rotation.x = 0.25 + open * 0.7 + Math.sin(t * 5) * 0.05; mid.P.belly.scale.setScalar(1 + Math.sin(t * 2.2) * 0.025 + (windup ? 0.06 : 0)); mid.hands.forEach((h, i) => { h.rotation.y = Math.sin(t * 3 + i * 1.7) * 0.45; h.rotation.x = Math.sin(t * 2.3 + i) * 0.3 - (swipe ? 0.5 : 0); }); }
   if (MK === 2) mid.jaw.scale.y = 0.2 + open * 0.5;
   if (MK === 3) { mid.jaws.forEach(j => { j.j.rotation.z = -j.s * (0.15 + open * 1.0); j.j.rotation.x = open * 0.2; }); mid.mouth.scale.set(0.12 + open * 0.1, 0.02 + open * 0.18, 0.06); }
   mid.g.rotation.z = 0;
