@@ -43,7 +43,10 @@ function yard() {
 /* LEVEL 1 is wider than it is deep (35 x 19): the reactor at the top, the hall in the middle, the start at the bottom, all centred on column 17 */
 const WIDE_MAP = { w: 35, h: 19, hall: { x0: 14, z0: 8, x1: 20, z1: 12 }, react: { x0: 13, z0: 1, x1: 21, z1: 4 }, spawn: { x0: 15, z0: 14, x1: 19, z1: 16 } };
 
-/* boss: 0 CREATURE-01, 1 DUNE WORM, 2 MANY-ARM, 3 WIDOW, 4 CHOIR (more are appended as they are built) */
+/* STAGE 7 is tall (27 x 31): the start at the bottom, a long climb to the hall, the reactor at the top */
+const TALL_MAP = { w: 27, h: 31, hall: { x0: 10, z0: 12, x1: 16, z1: 16 }, react: { x0: 9, z0: 1, x1: 17, z1: 5 }, spawn: { x0: 11, z0: 25, x1: 15, z1: 27 } };
+
+/* boss: 0 CREATURE-01, 1 DUNE WORM, 2 MANY-ARM, 3 WIDOW, 4 CHOIR, 5 WARDEN (more are appended as they are built) */
 export const STAGES = [
   { id: 'derelict', title: 'DERELICT', sub: 'The ship is overrun.', boss: 0,
     layout: { type: 'maze', seed: 1337, braid: 0.9 }, react: 'small', size: WIDE_MAP,
@@ -63,6 +66,9 @@ export const STAGES = [
   { id: 'hull', mid: 3, title: 'OUTER HULL', sub: 'Open yard. Nowhere to hide.', boss: 2,
     layout: { type: 'ascii', rows: yard() }, react: 'wide',
     theme: { bg: 0x120703, dens: 0.034, hemi: [0xa05a30, 0x200c04, 0.7], wall: 0xeeb088, floor: 0xe0a070, ceil: 0xb88060, exposure: 0.95 }, skin: { h: 0.07, s: 0.7, glow: 0xffe8c0 } },
+  { id: 'deck', title: 'CONTROL DECK', sub: 'It was a soldier once. It still knows how to use a rifle.', boss: 5,
+    layout: { type: 'maze', seed: 4242, braid: 0.6 }, react: 'small', size: TALL_MAP,
+    theme: { bg: 0x04070c, dens: 0.045, hemi: [0x4a6a90, 0x0c121c, 0.6], wall: 0xc4ccdc, floor: 0xaab4c8, ceil: 0x8c98ae, exposure: 0.85 }, skin: { h: 0.78, s: 0.9, glow: 0xff3a30 } },
 ];
 
 export function stageDef(n) {

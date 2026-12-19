@@ -20,7 +20,7 @@ for (const f of ['fps.js', 'fps2d.js', 'stages.js', 'audio.js', 'main.js']) {
 const { STAGES, stageDef } = await import(pathToFileURL(join(tmp, 'stages.mjs')).href);
 if (STAGES.length < 6) fail('expected at least 6 stages, got ' + STAGES.length);
 for (const s of STAGES) {
-  if (!(s.boss >= 0 && s.boss <= 4)) fail(`${s.id}: boss ${s.boss} is not a known boss`);
+  if (!(s.boss >= 0 && s.boss <= 5)) fail(`${s.id}: boss ${s.boss} is not a known boss`);
   if (s.mid !== undefined && !(s.mid >= 0 && s.mid <= 3)) fail(`${s.id}: mid ${s.mid} is not a known mid-boss`);
   if (!s.theme || s.theme.bg === undefined) fail(`${s.id}: missing theme`);
   if (s.layout.type === 'ascii') { const w = new Set(s.layout.rows.map(r => r.length)); if (w.size !== 1) fail(`${s.id}: ascii rows differ in length`); }

@@ -14,7 +14,7 @@ async function run(name, fn) {
   if (uniq.length) { bad++; console.error('FAIL ' + name + '\n  ' + uniq.slice(0, 5).join('\n  ')); } else console.log('ok   ' + name);
   await ctx.close();
 }
-for (const stage of [1, 2, 3, 4, 5, 6]) {
+for (const stage of [1, 2, 3, 4, 5, 6, 7]) {
   await run('3D stage ' + stage, async (page) => {
     await page.addInitScript((n) => localStorage.setItem('c3d.stage', String(n)), stage);
     await page.goto(BASE + '/fps.html'); await page.waitForFunction(() => window.__fps, null, { timeout: 30000 });
@@ -29,7 +29,7 @@ for (const stage of [1, 2, 3, 4, 5, 6]) {
 await run('2D all stages', async (page) => {
   await page.goto(BASE + '/fps2d.html'); await page.waitForFunction(() => window.__g, null, { timeout: 30000 });
   await page.click('#bStart'); await sleep(800);
-  for (const n of [1, 2, 3, 4, 5, 6]) { await page.evaluate((k) => { window.__g.setStage(k); window.__g.begin(); }, n); await sleep(900); }
+  for (const n of [1, 2, 3, 4, 5, 6, 7]) { await page.evaluate((k) => { window.__g.setStage(k); window.__g.begin(); }, n); await sleep(900); }
 });
 await browser.close();
 console.log(bad ? `${bad} scenario(s) failed` : 'smoke test passed'); process.exit(bad ? 1 : 0);
