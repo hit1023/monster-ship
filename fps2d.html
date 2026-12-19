@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MONSTER SHIP / 2D</title>
+<style>
+  :root{ --bg:#0b090c; --card:#17131a; --line:#2a222d; --ink:#e9e1e3; --dim:#8d8189; --red:#ff3a2a; }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);overflow:hidden;
+    font-family:ui-monospace,"SF Mono",Menlo,monospace;-webkit-font-smoothing:antialiased;user-select:none}
+  #view{position:fixed;inset:0;width:100%;height:100%;display:block;image-rendering:pixelated;background:#000;object-fit:cover}
+  .vig{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 50%,transparent 55%,rgba(0,0,0,.5) 100%)}
+.hd{position:fixed;left:50%;top:50%;width:0;height:0;pointer-events:none;opacity:0;transition:opacity .5s ease-out}
+  .hd i{position:absolute;left:-90px;top:-38vh;width:180px;height:70px;background:radial-gradient(ellipse at 50% 0%,rgba(255,40,24,.95),rgba(255,40,24,0) 70%);border-radius:50%}
+  #dmg{position:fixed;inset:0;pointer-events:none;opacity:0;
+    background:radial-gradient(ellipse at 50% 50%,transparent 35%,rgba(255,20,10,.65) 100%)}
+  /* crosshair */
+  #xh{position:fixed;left:50%;top:50%;width:0;height:0;pointer-events:none}
+  #xh i{position:absolute;background:rgba(255,240,235,.9);box-shadow:0 0 3px rgba(0,0,0,.8)}
+  #xh i:nth-child(1){left:-1px;top:-14px;width:2px;height:8px}
+  #xh i:nth-child(2){left:-1px;top:6px;width:2px;height:8px}
+  #xh i:nth-child(3){top:-1px;left:-14px;height:2px;width:8px}
+  #xh i:nth-child(4){top:-1px;left:6px;height:2px;width:8px}
+  #hm{position:fixed;left:50%;top:50%;width:26px;height:26px;margin:-13px 0 0 -13px;pointer-events:none;opacity:0;transition:opacity .25s}
+  #hm::before,#hm::after{content:"";position:absolute;left:12px;top:-2px;width:2px;height:30px;background:#fff;transform:rotate(45deg)}
+  #hm::after{transform:rotate(-45deg)}
+  #hm.on{opacity:1;transition:none}
+  #hm.head::before,#hm.head::after{background:var(--red)}
+  /* bars */
+  .hud{position:fixed;pointer-events:none}
+  #boss{top:22px;left:50%;transform:translateX(-50%);width:min(560px,70vw);text-align:center}
+  #boss h2{margin:0 0 8px;font-size:11px;letter-spacing:.3em;font-weight:600}
+  #boss h2 span{color:var(--red)}
+  .bar{height:9px;background:#1d1720;border:1px solid var(--line);border-radius:999px;overflow:hidden}
+  .bar b{display:block;height:100%;width:100%;background:linear-gradient(90deg,#c01d18,#ff4a30);border-radius:999px;transition:width .12s}
+  #bossBar{position:relative}
+  #bossBar::after{content:'';position:absolute;left:50%;top:-3px;bottom:-3px;width:1px;background:rgba(255,255,255,.35)}
+  #bossBar.enr b{background:linear-gradient(90deg,#ff7a1a,#ffd24a)}
+  #me{left:24px;bottom:24px;width:260px}
+  #me h2{margin:0 0 6px;font-size:10px;letter-spacing:.25em;color:var(--dim);font-weight:600}
+  #me .bar b{background:linear-gradient(90deg,#d9cfd3,#fff)}
+  #me.low .bar b{background:linear-gradient(90deg,#c01d18,#ff4a30)}
+  #stat{right:24px;bottom:24px;font-size:10px;letter-spacing:.2em;color:var(--dim);text-align:right;line-height:1.8}
+  #wep{right:24px;bottom:56px;text-align:right}
+  #wName{font-size:10px;letter-spacing:.28em;color:var(--dim);margin-bottom:6px}
+  #wAmmo b{font-size:34px;letter-spacing:.06em;font-weight:600;color:var(--ink)}
+  #wAmmo span{font-size:11px;letter-spacing:.2em;color:var(--dim);margin-left:8px}
+  #wAmmo.low b{color:var(--red)}
+  #wList{margin-top:8px;display:flex;gap:6px;justify-content:flex-end}
+  #wList span{width:22px;height:22px;border:1px solid var(--line);border-radius:6px;font-size:10px;display:grid;place-items:center;color:var(--ink)}
+  #wList span.lock{color:#4a4147;border-style:dashed}
+  #wList span.on{border-color:var(--red);color:var(--red);background:rgba(255,58,42,.08)}
+  #map{top:22px;right:24px;border:1px solid var(--line);border-radius:10px}
+  #obj{left:50%;bottom:26px;transform:translateX(-50%);font-size:10px;letter-spacing:.28em;color:var(--dim);text-align:center}
+  #toast{left:50%;top:38%;transform:translateX(-50%);font-size:15px;letter-spacing:.34em;color:var(--red);opacity:0;transition:opacity .4s;text-shadow:0 0 14px rgba(255,40,20,.55)}
+  #toast.on{opacity:1}
+  /* overlays */
+  .ov{position:fixed;inset:0;display:none;align-items:center;justify-content:center;
+    background:rgba(8,6,10,.72);backdrop-filter:blur(6px)}
+  .ov.show{display:flex}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:26px 30px;width:min(440px,90vw)}
+  .card h1{margin:0 0 6px;font-size:14px;letter-spacing:.22em}
+  .card h1 span{color:var(--red)}
+  .card p{margin:0 0 16px;font-size:12px;line-height:1.8;color:var(--dim)}
+  #diff{display:flex;gap:8px;margin:0 0 6px}
+  #diff button{flex:1;background:transparent;color:var(--dim);border:1px solid var(--line);font-weight:500;padding:9px 0}
+  #diff button.on{color:var(--red);border-color:var(--red);background:rgba(255,58,42,.08)}
+  #bestTxt{font-size:10px;letter-spacing:.26em;color:var(--dim);margin:0 0 16px;min-height:12px}
+  .rank{font-size:64px;font-weight:700;color:var(--red);letter-spacing:.1em;line-height:1.1}
+  .sub{font-size:11px;color:var(--dim);line-height:1.9}
+  #cineBars i{position:fixed;left:0;right:0;height:0;background:#000;z-index:5;pointer-events:none;transition:height .7s cubic-bezier(.2,.8,.2,1)}
+  #cineBars i:first-child{top:0} #cineBars i:last-child{bottom:0}
+  #cineBars.on i{height:11vh}
+  #bossCard{position:fixed;left:0;right:0;top:73%;text-align:center;pointer-events:none;opacity:0;z-index:6;transition:opacity .9s}
+  #bossCard.on{opacity:1}
+  #bcName{font-size:40px;font-weight:600;letter-spacing:.5em;color:var(--ink);padding-left:.5em;transition:letter-spacing 3s ease-out}
+  #bossCard.on #bcName{letter-spacing:.9em}
+  #bcSub{margin-top:10px;font-size:11px;letter-spacing:.4em;color:var(--red)}
+  #flash{position:fixed;inset:0;pointer-events:none;opacity:0;z-index:4}
+  .hud{transition:opacity .4s}
+  .cine .hud:not(#boss){opacity:0 !important}
+  .keys{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:11px;margin:0 0 20px;color:var(--ink)}
+  .keys kbd{color:var(--red);letter-spacing:.1em}
+  button{font:inherit;font-size:12px;letter-spacing:.2em;color:#1a0705;background:var(--red);font-weight:700;
+    border:0;border-radius:999px;padding:11px 24px;cursor:pointer}
+  button:hover{filter:brightness(1.1)}
+  .big{font-size:26px;letter-spacing:.2em;margin:0 0 8px}
+</style>
+</head>
+<body>
+<canvas id="view" width="480" height="270"></canvas>
+<div class="vig"></div>
+<div id="dmg"></div><div class="hd" id="hd"><i></i></div>
+<div id="xh"><i></i><i></i><i></i><i></i></div>
+<div id="hm"></div>
+
+<div class="hud" id="boss"><h2><span>//</span> <span id="bossName" style="color:inherit">BRUTE</span></h2><div class="bar" id="bossBar"><b id="bossFill"></b></div></div>
+<div class="hud" id="me"><h2>HEALTH</h2><div class="bar"><b id="hpFill"></b></div></div>
+<canvas id="map" class="hud" width="161" height="161"></canvas>
+<div class="hud" id="obj"></div>
+<div class="hud" id="toast"></div>
+<div class="hud" id="wep"><div id="wName">PULSE RIFLE</div><div id="wAmmo"><b id="wMag">30</b><span id="wRes">/ 90</span></div><div id="wList"></div></div>
+<div class="hud" id="stat"><span id="statTxt"></span></div>
+
+<div id="flash"></div>
+<div id="cineBars"><i></i><i></i></div>
+<div id="bossCard"><div id="bcName">CREATURE-01</div><div id="bcSub">// REACTOR HIVE</div></div>
+<div class="ov show" id="start">
+  <div class="card">
+    <h1><span>//</span> <span id="startTitle" style="color:inherit">MONSTER SHIP // 2D</span></h1>
+    <p id="startMsg">The ship is overrun. Find the BRUTE in the central hall, unlock the reactor, and kill CREATURE-01. Medkits sit in dead ends. Head shots hurt more.</p>
+    <div class="keys">
+      <kbd>W A S D</kbd><span>move</span>
+      <kbd>SHIFT</kbd><span>sprint</span>
+      <kbd>MOUSE</kbd><span>look</span>
+      <kbd>CLICK (hold)</kbd><span>fire</span>
+      <kbd>1 2 3 / WHEEL</kbd><span>switch weapon</span>
+      <kbd>R</kbd><span>reload</span>
+      <kbd>ESC</kbd><span>pause</span>
+    </div>
+    <div id="diff"><button data-d="easy">EASY</button><button data-d="normal">NORMAL</button><button data-d="hard">HARD</button></div>
+    <div id="bestTxt"></div>
+    <button id="bStart" disabled>LOADING</button>
+    <p style="margin:14px 0 0;font-size:10px;letter-spacing:.2em"><a href="fps.html" style="color:var(--dim)">// SWITCH TO 3D</a></p>
+  </div>
+</div>
+<div class="ov" id="end">
+  <div class="card">
+    <div class="big" id="endTitle">TARGET ELIMINATED</div>
+    <p id="endMsg"></p>
+    <button id="bRestart">RESTART</button>
+  </div>
+</div>
+
+<script type="module" src="./fps2d.js"></script>
+</body>
+</html>
