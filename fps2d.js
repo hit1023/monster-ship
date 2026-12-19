@@ -6,12 +6,14 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 const TAU = Math.PI * 2;
 
 /* ================================================================= maze (identical to the 3D version) */
-const CS = 3.5, WH = 3.3, N = 23, EYE = 1.65;
-const grid = new Uint8Array(N * N);
+const CS = 3.5, WH = 3.3, EYE = 1.65;
+let MW = 23, MH = 23, CX = 11, SZ = 20, HLZ = 11;   // the map need not be square: set per stage; buffers are allocated at the maximum size
+const MAXC = 64 * 64;
+const grid = new Uint8Array(MAXC);
 const HALL = { x0: 8, z0: 9, x1: 14, z1: 13 }, REACT = { x0: 7, z0: 1, x1: 15, z1: 5 }, SPAWN = { x0: 9, z0: 19, x1: 13, z1: 21 };
 const DOOR = { cx: 11, cz: 6 };
 const dirs4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-const G = (x, z) => (x < 0 || z < 0 || x >= N || z >= N) ? 1 : grid[z * N + x];
+const G = (x, z) => (x < 0 || z < 0 || x >= MW || z >= MH) ? 1 : grid[z * MW + x];
 const cc = (cx, cz) => ({ x: (cx + 0.5) * CS, z: (cz + 0.5) * CS });
 const solidAt = (x, z) => G(Math.floor(x / CS), Math.floor(z / CS)) !== 0;
 let STAGE = 1, SM = 1, BRAID = 0.9, carry = null, carryIn = 0, endWin = false;
@@ -21,107 +23,107 @@ const bossDef = () => BOSSES[SD.boss] || BOSSES[SD.boss % 3];   // bosses beyond
 const FOG = { r: 10, g: 8, b: 14 };
 const setStage = n => {
   STAGE = n; SM = 1 + 0.25 * (n - 1); SD = stageDef(n); BRAID = SD.layout.braid || 0.9;
-  Object.assign(HALL, SD.rects.hall); Object.assign(REACT, SD.rects.react); Object.assign(SPAWN, SD.rects.spawn); DOOR.cz = REACT.z1 + 1;
+  Object.assign(HALL, SD.rects.hall); Object.assign(REACT, SD.rects.react); Object.assign(SPAWN, SD.rects.spawn); DOOR.cz = REACT.z1 + 1; MW = SD.size.w; MH = SD.size.h; CX = (SPAWN.x0 + SPAWN.x1) >> 1; SZ = (SPAWN.z0 + SPAWN.z1) >> 1; HLZ = (HALL.z0 + HALL.z1) >> 1; DOOR.cx = CX;
   const T = SD.theme; FOG.r = Math.min(80, ((T.bg >> 16) & 255) * 2.5); FOG.g = Math.min(80, ((T.bg >> 8) & 255) * 2.5); FOG.b = Math.min(80, (T.bg & 255) * 2.5);
   if (typeof retintWorld === 'function') retintWorld();
 };
 let mseed = 1337; const mr = () => { mseed = (mseed * 16807) % 2147483647; return (mseed - 1) / 2147483646; };
 const deadEnds = [], spawnCells = [], openCells = [];
-const flow = new Int16Array(N * N), startFlow = new Int16Array(N * N);
+const flow = new Int16Array(MAXC), startFlow = new Int16Array(MAXC);
 function bfs(cx, cz, out) {
-  out.fill(9999); const q = [cx + cz * N]; out[q[0]] = 0;
+  out.fill(9999); const q = [cx + cz * MW]; out[q[0]] = 0;
   for (let i = 0; i < q.length; i++) {
-    const c = q[i], x = c % N, z = (c / N) | 0, d = out[c] + 1;
-    for (const [dx, dz] of dirs4) { const a = x + dx, b = z + dz; if (G(a, b) !== 0) continue; const k = b * N + a; if (out[k] > d) { out[k] = d; q.push(k); } }
+    const c = q[i], x = c % MW, z = (c / MW) | 0, d = out[c] + 1;
+    for (const [dx, dz] of dirs4) { const a = x + dx, b = z + dz; if (G(a, b) !== 0) continue; const k = b * MW + a; if (out[k] > d) { out[k] = d; q.push(k); } }
   }
 }
 const secrets = [], secretAt = new Set();   // hidden panels: cracked wall that gives way to a shot or a blast
 function placeSecrets() {
   const b0 = startFlow, near = (r, x, z, m) => x >= r.x0 - m && x <= r.x1 + m && z >= r.z0 - m && z <= r.z1 + m, cand = [];
-  const reach = () => { const seen = new Uint8Array(N * N), q = [11 + 20 * N]; seen[q[0]] = 1; let n = 0; while (q.length) { const k = q.pop(); n++; const x = k % N, z = (k / N) | 0; for (const [dx, dz] of dirs4) { const nx = x + dx, nz = z + dz; if (nx < 0 || nz < 0 || nx >= N || nz >= N) continue; const kk = nz * N + nx; if (!seen[kk] && grid[kk] === 0) { seen[kk] = 1; q.push(kk); } } } return n; };
-  for (let z = 2; z < N - 2; z++) for (let x = 2; x < N - 2; x++) {
-    if (grid[z * N + x] !== 0 || b0[z * N + x] < 8 || b0[z * N + x] > 60) continue;
+  const reach = () => { const seen = new Uint8Array(MW * MH), q = [CX + SZ * MW]; seen[q[0]] = 1; let n = 0; while (q.length) { const k = q.pop(); n++; const x = k % MW, z = (k / MW) | 0; for (const [dx, dz] of dirs4) { const nx = x + dx, nz = z + dz; if (nx < 0 || nz < 0 || nx >= MW || nz >= MH) continue; const kk = nz * MW + nx; if (!seen[kk] && grid[kk] === 0) { seen[kk] = 1; q.push(kk); } } } return n; };
+  for (let z = 2; z < MH - 2; z++) for (let x = 2; x < MW - 2; x++) {
+    if (grid[z * MW + x] !== 0 || b0[z * MW + x] < 8 || b0[z * MW + x] > 60) continue;
     if (near(HALL, x, z, 2) || near(SPAWN, x, z, 3) || near(REACT, x, z, 3)) continue;
     const no = dirs4.filter(([dx, dz]) => G(x + dx, z + dz) === 0).length; if (no >= 1 && no <= 3) cand.push([x, z, no]);
   }
   for (let i = cand.length - 1; i > 0; i--) { const j = Math.floor(mr() * (i + 1)); [cand[i], cand[j]] = [cand[j], cand[i]]; }
   cand.sort((p, q) => p[2] - q[2] + (mr() - 0.5) * 1.5);
   for (const [x, z] of cand) {
-    if (secrets.length >= 2) break; if (secrets.some(q => Math.hypot(q.px - x, q.pz - z) < 8) || grid[z * N + x] !== 0) continue; const base = reach();
+    if (secrets.length >= 2) break; if (secrets.some(q => Math.hypot(q.px - x, q.pz - z) < 8) || grid[z * MW + x] !== 0) continue; const base = reach();
     for (const [dx, dz] of dirs4) {
       const wx = x + dx, wz = z + dz; if (G(wx, wz) !== 0 || near(HALL, wx, wz, 1) || near(SPAWN, wx, wz, 2) || near(REACT, wx, wz, 2)) continue;
-      const conv = []; for (const [ex, ez] of dirs4) { const cx = x + ex, cz = z + ez; if ((ex === dx && ez === dz) || G(cx, cz) !== 0) continue; conv.push(cx + cz * N); }
-      grid[z * N + x] = 2; grid[wz * N + wx] = 2; for (const k of conv) grid[k] = 1;
-      const ok = reach() === base - 2 - conv.length; grid[z * N + x] = 0;
-      if (ok) { secretAt.add(wz * N + wx); secrets.push({ cx: wx, cz: wz, px: x, pz: z, hp: 5, open: false }); break; }
-      grid[wz * N + wx] = 0; for (const k of conv) grid[k] = 0;
+      const conv = []; for (const [ex, ez] of dirs4) { const cx = x + ex, cz = z + ez; if ((ex === dx && ez === dz) || G(cx, cz) !== 0) continue; conv.push(cx + cz * MW); }
+      grid[z * MW + x] = 2; grid[wz * MW + wx] = 2; for (const k of conv) grid[k] = 1;
+      const ok = reach() === base - 2 - conv.length; grid[z * MW + x] = 0;
+      if (ok) { secretAt.add(wz * MW + wx); secrets.push({ cx: wx, cz: wz, px: x, pz: z, hp: 5, open: false }); break; }
+      grid[wz * MW + wx] = 0; for (const k of conv) grid[k] = 0;
     }
   }
 }
 function openSecret(sc) {
-  if (sc.open) return; sc.open = true; grid[sc.cz * N + sc.cx] = 0; secretAt.delete(sc.cz * N + sc.cx); const c = cc(sc.cx, sc.cz);
+  if (sc.open) return; sc.open = true; grid[sc.cz * MW + sc.cx] = 0; secretAt.delete(sc.cz * MW + sc.cx); const c = cc(sc.cx, sc.cz);
   for (let i = 0; i < 26; i++) parts.push({ x: c.x + rnd(-1, 1), z: c.z + rnd(-1, 1), y: rnd(0.2, 2.6), vx: rnd(-2, 2), vz: rnd(-2, 2), vy: rnd(0, 3), life: rnd(0.6, 1.3), tex: FX_.spark, mpp: 0.06 });
   sfx.boom(); flashA = Math.max(flashA, 0.25); flashRGB = '255,170,60'; addScore(500); toast('SECRET FOUND', 2200);
 }
-function secretShot(x, z) { const k = Math.floor(z / CS) * N + Math.floor(x / CS); if (!secretAt.has(k)) return; const sc = secrets.find(q => q.cz * N + q.cx === k); if (sc && !sc.open && --sc.hp <= 0) openSecret(sc); }
+function secretShot(x, z) { const k = Math.floor(z / CS) * MW + Math.floor(x / CS); if (!secretAt.has(k)) return; const sc = secrets.find(q => q.cz * MW + q.cx === k); if (sc && !sc.open && --sc.hp <= 0) openSecret(sc); }
 function secretBlast(x, z) { for (const sc of secrets) { const c = cc(sc.cx, sc.cz); if (!sc.open && Math.hypot(c.x - x, c.z - z) < 6) openSecret(sc); } }
 function buildMaze() {
   grid.fill(1); mseed = SD.layout.seed || 1337; deadEnds.length = spawnCells.length = openCells.length = 0; secrets.length = 0; secretAt.clear();
-  if (SD.layout.type === 'ascii') { SD.layout.rows.forEach((r, z) => { for (let x = 0; x < N; x++) grid[z * N + x] = r[x] === '#' ? 1 : r[x] === 'D' ? 2 : 0; }); } else {
-  const nn = (N - 1) / 2, vis = new Uint8Array(nn * nn), open = (x, z) => { grid[z * N + x] = 0; };
-  const stack = [[5, 10]]; vis[10 * nn + 5] = 1; open(11, 21);
+  if (SD.layout.type === 'ascii') { SD.layout.rows.forEach((r, z) => { for (let x = 0; x < MW; x++) grid[z * MW + x] = r[x] === '#' ? 1 : r[x] === 'D' ? 2 : 0; }); } else {
+  const nnx = (MW - 1) / 2, nnz = (MH - 1) / 2, vis = new Uint8Array(nnx * nnz), open = (x, z) => { grid[z * MW + x] = 0; };
+  const sx0 = nnx >> 1, stack = [[sx0, nnz - 1]]; vis[(nnz - 1) * nnx + sx0] = 1; open(2 * sx0 + 1, MH - 2);
   while (stack.length) {
     const [x, z] = stack[stack.length - 1], nb = [];
-    for (const [dx, dz] of dirs4) { const a = x + dx, b = z + dz; if (a >= 0 && b >= 0 && a < nn && b < nn && !vis[b * nn + a]) nb.push([a, b, dx, dz]); }
+    for (const [dx, dz] of dirs4) { const a = x + dx, b = z + dz; if (a >= 0 && b >= 0 && a < nnx && b < nnz && !vis[b * nnx + a]) nb.push([a, b, dx, dz]); }
     if (!nb.length) { stack.pop(); continue; }
     const [a, b, dx, dz] = nb[Math.floor(mr() * nb.length)];
-    vis[b * nn + a] = 1; open(2 * a + 1, 2 * b + 1); open(2 * x + 1 + dx, 2 * z + 1 + dz); stack.push([a, b]);
+    vis[b * nnx + a] = 1; open(2 * a + 1, 2 * b + 1); open(2 * x + 1 + dx, 2 * z + 1 + dz); stack.push([a, b]);
   }
-  for (let z = 1; z < N - 1; z++) for (let x = 1; x < N - 1; x++) {
-    if (grid[z * N + x] === 1 && ((x % 2 === 0) !== (z % 2 === 0))) {
+  for (let z = 1; z < MH - 1; z++) for (let x = 1; x < MW - 1; x++) {
+    if (grid[z * MW + x] === 1 && ((x % 2 === 0) !== (z % 2 === 0))) {
       const a = x % 2 === 0 ? [x - 1, z, x + 1, z] : [x, z - 1, x, z + 1];
       if (G(a[0], a[1]) === 0 && G(a[2], a[3]) === 0 && mr() < BRAID) open(x, z);
     }
   }
   const carve = r => { for (let z = r.z0; z <= r.z1; z++) for (let x = r.x0; x <= r.x1; x++) open(x, z); };
   carve(HALL); carve(SPAWN); carve(REACT);
-  for (const [x, z] of [[9, 10], [13, 10], [9, 12], [13, 12], [9, 2], [13, 2], [9, 4], [13, 4]]) grid[z * N + x] = 1;
-  for (let x = REACT.x0 - 1; x <= REACT.x1 + 1; x++) grid[(REACT.z1 + 1) * N + x] = 1;
-  for (let z = 0; z <= REACT.z1 + 1; z++) { grid[z * N + REACT.x0 - 1] = 1; grid[z * N + REACT.x1 + 1] = 1; }
-  grid[DOOR.cz * N + DOOR.cx] = 2; for (let z = DOOR.cz + 1; z < HALL.z0; z++) open(DOOR.cx, z);
+  { const hm = HLZ, rm = (REACT.z0 + REACT.z1) >> 1; for (const [x, z] of [[CX - 2, hm - 1], [CX + 2, hm - 1], [CX - 2, hm + 1], [CX + 2, hm + 1], [CX - 2, rm - 1], [CX + 2, rm - 1], [CX - 2, rm + 1], [CX + 2, rm + 1]]) grid[z * MW + x] = 1; }
+  for (let x = REACT.x0 - 1; x <= REACT.x1 + 1; x++) grid[(REACT.z1 + 1) * MW + x] = 1;
+  for (let z = 0; z <= REACT.z1 + 1; z++) { grid[z * MW + REACT.x0 - 1] = 1; grid[z * MW + REACT.x1 + 1] = 1; }
+  grid[DOOR.cz * MW + DOOR.cx] = 2; for (let z = DOOR.cz + 1; z < HALL.z0; z++) open(DOOR.cx, z);
   /* no dead ends: knock a wall through wherever a corridor would stop (the door stub is the only exception) */
-  for (let pass = 0; pass < 3; pass++) for (let z = 1; z < N - 1; z++) for (let x = 1; x < N - 1; x++) {
-    if (grid[z * N + x] !== 0) continue; let n = 0, door = false; for (const [dx, dz] of dirs4) { const v = G(x + dx, z + dz); if (v === 0) n++; if (v === 2) door = true; }
+  for (let pass = 0; pass < 3; pass++) for (let z = 1; z < MH - 1; z++) for (let x = 1; x < MW - 1; x++) {
+    if (grid[z * MW + x] !== 0) continue; let n = 0, door = false; for (const [dx, dz] of dirs4) { const v = G(x + dx, z + dz); if (v === 0) n++; if (v === 2) door = true; }
     if (n !== 1 || door || (x >= REACT.x0 - 1 && x <= REACT.x1 + 1 && z <= REACT.z1 + 1)) continue;
-    const opts = dirs4.filter(([dx, dz]) => { const wx = x + dx, wz = z + dz, bx = x + 2 * dx, bz = z + 2 * dz; return G(wx, wz) === 1 && wx > 0 && wz > 0 && wx < N - 1 && wz < N - 1 && bx > 0 && bz > 0 && bx < N - 1 && bz < N - 1 && G(bx, bz) === 0 && !(bx >= REACT.x0 - 1 && bx <= REACT.x1 + 1 && bz <= REACT.z1 + 1); });
-    if (opts.length) { const [dx, dz] = opts[Math.floor(mr() * opts.length)]; grid[(z + dz) * N + x + dx] = 0; }
+    const opts = dirs4.filter(([dx, dz]) => { const wx = x + dx, wz = z + dz, bx = x + 2 * dx, bz = z + 2 * dz; return G(wx, wz) === 1 && wx > 0 && wz > 0 && wx < MW - 1 && wz < MH - 1 && bx > 0 && bz > 0 && bx < MW - 1 && bz < MH - 1 && G(bx, bz) === 0 && !(bx >= REACT.x0 - 1 && bx <= REACT.x1 + 1 && bz <= REACT.z1 + 1); });
+    if (opts.length) { const [dx, dz] = opts[Math.floor(mr() * opts.length)]; grid[(z + dz) * MW + x + dx] = 0; }
   }
   }
-  const seen = new Uint8Array(N * N), q = [[11, 20]]; seen[20 * N + 11] = 1;
-  while (q.length) { const [x, z] = q.pop(); for (const [dx, dz] of dirs4) { const a = x + dx, b = z + dz; if (a < 0 || b < 0 || a >= N || b >= N) continue; if (grid[b * N + a] === 1 || seen[b * N + a]) continue; seen[b * N + a] = 1; q.push([a, b]); } }
-  for (let i = 0; i < N * N; i++) if (grid[i] === 0 && !seen[i]) grid[i] = 1;
-  bfs(11, 20, startFlow); placeSecrets();
+  const seen = new Uint8Array(MW * MH), q = [[CX, SZ]]; seen[SZ * MW + CX] = 1;
+  while (q.length) { const [x, z] = q.pop(); for (const [dx, dz] of dirs4) { const a = x + dx, b = z + dz; if (a < 0 || b < 0 || a >= MW || b >= MH) continue; if (grid[b * MW + a] === 1 || seen[b * MW + a]) continue; seen[b * MW + a] = 1; q.push([a, b]); } }
+  for (let i = 0; i < MW * MH; i++) if (grid[i] === 0 && !seen[i]) grid[i] = 1;
+  bfs(CX, SZ, startFlow); placeSecrets();
   const inR = (r, x, z) => x >= r.x0 - 1 && x <= r.x1 + 1 && z >= r.z0 - 1 && z <= r.z1 + 1;
-  for (let z = 1; z < N - 1; z++) for (let x = 1; x < N - 1; x++) {
-    if (grid[z * N + x] !== 0) continue; openCells.push([x, z]);
+  for (let z = 1; z < MH - 1; z++) for (let x = 1; x < MW - 1; x++) {
+    if (grid[z * MW + x] !== 0) continue; openCells.push([x, z]);
     let n = 0; for (const [dx, dz] of dirs4) if (G(x + dx, z + dz) === 0) n++;
     if (n === 1 && !inR(REACT, x, z) && !inR(SPAWN, x, z)) deadEnds.push([x, z]);
-    if (startFlow[z * N + x] >= 9 && startFlow[z * N + x] < 9999 && !inR(REACT, x, z) && !inR(SPAWN, x, z) && !inR(HALL, x, z)) spawnCells.push([x, z]);
+    if (startFlow[z * MW + x] >= 9 && startFlow[z * MW + x] < 9999 && !inR(REACT, x, z) && !inR(SPAWN, x, z) && !inR(HALL, x, z)) spawnCells.push([x, z]);
   }
   if (deadEnds.length < 10) { const extra = openCells.filter(([x, z]) => { if (inR(REACT, x, z) || inR(SPAWN, x, z) || inR(HALL, x, z)) return false; let n = 0; for (const [dx, dz] of dirs4) if (G(x + dx, z + dz) === 0) n++; return n <= 2 && !deadEnds.some(d => d[0] === x && d[1] === z); }); while (deadEnds.length < 10 && extra.length) deadEnds.push(extra.splice((mr() * extra.length) | 0, 1)[0]); }
   placeHatches();
 }
 /* sliding bulkhead hatches: walkable cells with a door plane at the centre; the raycaster draws the plane, leaves slide apart on approach */
-const hatchAx = new Uint8Array(N * N), hatchK = new Float32Array(N * N), hatches = [];
+const hatchAx = new Uint8Array(MAXC), hatchK = new Float32Array(MAXC), hatches = [];
 function placeHatches() {
   hatchAx.fill(0); hatchK.fill(0); hatches.length = 0; const inR = (r, x, z, m) => x >= r.x0 - m && x <= r.x1 + m && z >= r.z0 - m && z <= r.z1 + m;
-  for (let z = 2; z < N - 2; z++) for (let x = 2; x < N - 2; x++) {
-    if (grid[z * N + x] !== 0 || ((x * 7 + z * 13 + STAGE) % 6) !== 0) continue;
+  for (let z = 2; z < MH - 2; z++) for (let x = 2; x < MW - 2; x++) {
+    if (grid[z * MW + x] !== 0 || ((x * 7 + z * 13 + STAGE) % 6) !== 0) continue;
     if (inR(HALL, x, z, 1) || inR(SPAWN, x, z, 1) || inR(REACT, x, z, 2) || (x === DOOR.cx && z <= DOOR.cz + 4)) continue;
     const ax = G(x - 1, z) === 0 && G(x + 1, z) === 0 && G(x, z - 1) === 1 && G(x, z + 1) === 1, az = G(x, z - 1) === 0 && G(x, z + 1) === 0 && G(x - 1, z) === 1 && G(x + 1, z) === 1;
     if (!ax && !az) continue;
-    let near = false; for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) if (hatchAx[(z + dz) * N + x + dx]) near = true; if (near) continue;
-    hatchAx[z * N + x] = ax ? 1 : 2; hatches.push({ i: z * N + x, x: (x + 0.5) * CS, z: (z + 0.5) * CS, was: false });
+    let near = false; for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) if (hatchAx[(z + dz) * MW + x + dx]) near = true; if (near) continue;
+    hatchAx[z * MW + x] = ax ? 1 : 2; hatches.push({ i: z * MW + x, x: (x + 0.5) * CS, z: (z + 0.5) * CS, was: false });
   }
 }
 function updateHatches(dt) {
@@ -163,14 +165,14 @@ function resolve(p, rad) {
 function steer(pos, out) {
   const px = P.x, pz = P.z;
   if (losClear(pos.x, pos.z, px, pz)) { const l = Math.hypot(px - pos.x, pz - pos.z) || 1; out.x = (px - pos.x) / l; out.z = (pz - pos.z) / l; return true; }
-  const cx = Math.floor(pos.x / CS), cz = Math.floor(pos.z / CS); let best = flow[cz * N + cx], bx = -1, bz = -1;
-  for (const [dx, dz] of dirs4) { const a = cx + dx, b = cz + dz; if (G(a, b) !== 0) continue; const d = flow[b * N + a]; if (d < best) { best = d; bx = a; bz = b; } }
+  const cx = Math.floor(pos.x / CS), cz = Math.floor(pos.z / CS); let best = flow[cz * MW + cx], bx = -1, bz = -1;
+  for (const [dx, dz] of dirs4) { const a = cx + dx, b = cz + dz; if (G(a, b) !== 0) continue; const d = flow[b * MW + a]; if (d < best) { best = d; bx = a; bz = b; } }
   if (bx < 0) { const l = Math.hypot(px - pos.x, pz - pos.z) || 1; out.x = (px - pos.x) / l; out.z = (pz - pos.z) / l; return false; }
   const tx = (bx + 0.5) * CS - pos.x, tz = (bz + 0.5) * CS - pos.z, l = Math.hypot(tx, tz) || 1; out.x = tx / l; out.z = tz / l; return true;
 }
 function pickFarCell(minD, maxD, hidden = true) {
   for (let i = 0; i < 40; i++) {
-    const [x, z] = openCells[(Math.random() * openCells.length) | 0], d = flow[z * N + x];
+    const [x, z] = openCells[(Math.random() * openCells.length) | 0], d = flow[z * MW + x];
     if (d < minD || d > maxD) continue;
     const c = cc(x, z); if (hidden && losClear(c.x, c.z, P.x, P.z)) continue;
     if (x >= REACT.x0 - 1 && x <= REACT.x1 + 1 && z <= REACT.z1 + 1) continue; return c;
@@ -213,7 +215,7 @@ function retintSkin() {
   }
 }
 const wallTexOf = (cx, cz) => {
-  if (G(cx, cz) === 2) return secretAt.has(cz * N + cx) ? 6 : 4;
+  if (G(cx, cz) === 2) return secretAt.has(cz * MW + cx) ? 6 : 4;
   if (cx >= REACT.x0 - 1 && cx <= REACT.x1 + 1 && cz <= REACT.z1 + 1) return 5;
   const h = ((cx * 73856093) ^ (cz * 19349663)) >>> 0, k = h % 100, inH = cx >= HALL.x0 - 1 && cx <= HALL.x1 + 1 && cz >= HALL.z0 - 1 && cz <= HALL.z1 + 1;
   if (inH) return k < 40 ? 3 : k < 70 ? 2 : 0;
@@ -257,9 +259,9 @@ function renderWorld() {
     for (let n = 0; n < 48; n++) {
       if (sdx < sdz) { sdx += ddx; mx += sx; side = 0; } else { sdz += ddz; mz += sz; side = 1; }
       const gv = G(mx, mz); if (gv !== 0) break;
-      const ha = hatchAx[mz * N + mx];
+      const ha = hatchAx[mz * MW + mx];
       if (ha && !dT) {
-        const k = hatchK[mz * N + mx];
+        const k = hatchK[mz * MW + mx];
         if (ha === 1 && rdx !== 0) { const t = (mx + 0.5 - pcx) / rdx, u = pcz + t * rdz - mz; if (t > 0.02 && u >= 0 && u < 1 && (Math.abs(u - 0.5) * 2 >= k || Math.abs(u - 0.5) > 0.44)) { dT = t; dU = u; dK = k; } }
         else if (ha === 2 && rdz !== 0) { const t = (mz + 0.5 - pcz) / rdz, u = pcx + t * rdx - mx; if (t > 0.02 && u >= 0 && u < 1 && (Math.abs(u - 0.5) * 2 >= k || Math.abs(u - 0.5) > 0.44)) { dT = t; dU = u; dK = k; } }
         if (dT) break;
@@ -360,7 +362,7 @@ const DIFFS = { easy: { dmg: 0.6, cap: 0.7, drop: 0.6, mult: 0.7 }, normal: { dm
 let diffKey = localStorage.getItem('c3d.diff') || 'normal'; if (!DIFFS[diffKey]) diffKey = 'normal';
 const P = { x: 0, z: 0, yaw: 0, hp: 100, bob: 0, kick: 0, cd: 0 };
 let state = 'menu', gStage = 'mid', score = 0, combo = 0, comboT = 0, kills = 0, shotsF = 0, shotsH = 0, playTime = 0, spawnT = 5, t = 0, slow = 1;
-let cineT = 0, flashA = 0, flashRGB = '255,255,255', dmgA = 0, hadLock = false, door = { open: false, t: 0 }, explored = new Uint8Array(N * N);
+let cineT = 0, flashA = 0, flashRGB = '255,255,255', dmgA = 0, hadLock = false, door = { open: false, t: 0 }, explored = new Uint8Array(MAXC);
 const CINE = 4.8;
 const BINTRO2 = { boss: { sub: '// REACTOR HIVE', f1: '255,255,255', f2: '255,90,40' }, worm: { sub: '// THE SAND BENEATH', f1: '255,200,110', f2: '255,150,60' }, many: { sub: '// TOO MANY HANDS', f1: '255,60,70', f2: '150,20,40' } };
 let liz = [], sks = [], pickups = [], projs = [], parts = [], barrels = [];
@@ -529,7 +531,7 @@ function sprBrute() {
 
 /* ---- boss */
 function startMain() {
-  gStage = 'main'; grid[DOOR.cz * N + DOOR.cx] = 2; door.open = false; toast('DOOR SEALED // NO ESCAPE', 2200); const c = cc(11, 2); boss.x = c.x; boss.z = c.z; boss.yaw = Math.PI; boss.state = 'cine'; cineT = CINE; $('bossName').textContent = bossDef().name; $('bossBar').classList.remove('enr'); { const d = bossDef(); boss.hp = boss.max = Math.round(800 * SM * d.hp); boss.kind = d.k; }
+  gStage = 'main'; grid[DOOR.cz * MW + DOOR.cx] = 2; door.open = false; toast('DOOR SEALED // NO ESCAPE', 2200); const c = cc(CX, 2); boss.x = c.x; boss.z = c.z; boss.yaw = Math.PI; boss.state = 'cine'; cineT = CINE; $('bossName').textContent = bossDef().name; $('bossBar').classList.remove('enr'); { const d = bossDef(); boss.hp = boss.max = Math.round(800 * SM * d.hp); boss.kind = d.k; }
   document.body.classList.add('cine'); $('cineBars').classList.add('on'); $('bcName').textContent = bossDef().name; $('bcSub').textContent = BINTRO2[bossDef().k].sub; boss.c1 = boss.c2 = false; $('bossCard').classList.add('on'); sfx.roar();
 }
 function bossHpCheck() {
@@ -737,12 +739,12 @@ function vmCanvas(id, fire) {
 /* ================================================================= game flow */
 let moveAmt = 0;
 function begin() {
-  buildMaze(); setDiff(diffKey); const s = cc(11, 20); P.x = s.x; P.z = s.z; P.yaw = 0; P.hp = 100; P.cd = 0; P.kick = 0; PL = PLB();
-  const f = cc(11, 20); bfs(11, 20, flow); explored.fill(0);
+  buildMaze(); setDiff(diffKey); const s = cc(CX, SZ); P.x = s.x; P.z = s.z; P.yaw = 0; P.hp = 100; P.cd = 0; P.kick = 0; PL = PLB();
+  const f = cc(CX, SZ); bfs(CX, SZ, flow); explored.fill(0);
   Object.assign(wst, { cur: 'rifle', pend: null, owned: { rifle: true, shotgun: false, plasma: false, twin: false, rocket: false, nail: false }, mag: MAG, ammo: { bullets: 90, shells: 0, cells: 0, rockets: 0, nails: 0 }, reloadT: 0, swT: 0, fireT: 0 });
   liz = []; sks = []; pickups = []; projs = []; parts = []; barrels = [];
   score = combo = 0; comboT = 0; kills = shotsF = shotsH = 0; playTime = 0; spawnT = 6; t = 0; cineT = 0; flashA = 0; dmgA = 0; slow = 1; gStage = 'mid'; door = { open: false, t: 0 };
-  const hc = cc(11, 11); Object.assign(brute, { x: hc.x, z: hc.z, yaw: 0, hp: Math.round(420 * SM), max: Math.round(420 * SM), state: 'sleep', t: 0, cd: 2, wp: 0, deadT: 0, flash: 0, charge: null });
+  const hc = cc(CX, HLZ); Object.assign(brute, { x: hc.x, z: hc.z, yaw: 0, hp: Math.round(420 * SM), max: Math.round(420 * SM), state: 'sleep', t: 0, cd: 2, wp: 0, deadT: 0, flash: 0, charge: null });
   Object.assign(boss, { wst: null, emerge: 1, kind: 'boss', x: 0, z: 0, hp: Math.round(800 * SM), max: Math.round(800 * SM), state: 'dormant', t: 0, deadT: 0, flash: 0, p2: false, strafeT: 2, shootT: 2.5, burst: 0, chargeT: 8, charge: null, novaT: 9, nova: 0, stagger: 0, recoil: 0, roarOn: false });
   document.body.classList.remove('cine'); $('cineBars').classList.remove('on'); $('bossCard').classList.remove('on'); $('flash').style.opacity = 0;
   $('bossName').textContent = 'BRUTE'; $('bossBar').classList.remove('enr'); $('boss').style.display = 'none';
@@ -750,11 +752,11 @@ function begin() {
   const nL = Math.min(12, 6 + STAGE * 2), nS = Math.min(4, 2 + STAGE);
   for (let i = 0; i < nL && i < cells.length; i++) { const c = cc(cells[i][0], cells[i][1]), r = Math.random(); spawnLiz(r < 0.5 ? 'walker' : r < 0.8 ? 'runner' : 'spitter', c.x, c.z); }
   for (let i = nL; i < nL + nS && i < cells.length; i++) { const c = cc(cells[i][0], cells[i][1]); spawnSk(c.x, c.z, Math.random() < 0.6); }
-  const de = deadEnds.slice().sort((a, b) => startFlow[b[1] * N + b[0]] - startFlow[a[1] * N + a[0]]);
+  const de = deadEnds.slice().sort((a, b) => startFlow[b[1] * MW + b[0]] - startFlow[a[1] * MW + a[0]]);
   const take = (i, type) => { if (de[i]) { const c = cc(de[i][0], de[i][1]); pickups.push({ type, x: c.x, z: c.z, t: Math.random() * 6 }); } };
   { const bc = spawnCells.slice().sort(() => Math.random() - 0.5); for (const [cx, cz] of bc) { if (barrels.length >= 9) break; const c = cc(cx, cz), bx = c.x + rnd(-0.9, 0.9), bz = c.z + rnd(-0.9, 0.9); if (G(Math.floor(bx / CS), Math.floor(bz / CS)) !== 0 || barrels.some(o => Math.hypot(o.x - bx, o.z - bz) < 7)) continue; barrels.push({ t: 'barrel', x: bx, z: bz, hp: 30, alive: true, flash: 0 }); } }
   for (const sc of secrets) { const c = cc(sc.px, sc.pz); pickups.push({ type: 'medkit', x: c.x - 0.6, z: c.z, t: 0 }, { type: 'rockets', x: c.x + 0.6, z: c.z, t: 1 }, { type: 'shells', x: c.x, z: c.z + 0.6, t: 2 }); }
-  take(1, 'shotgun'); take(3, 'plasma'); take(5, 'twin'); { const a = cc(9, 19), b = cc(13, 19); pickups.push({ type: 'rocket', x: a.x, z: a.z, t: 0 }, { type: 'nail', x: b.x, z: b.z, t: 1 }); } for (let i = 0; i < de.length; i++) if (i !== 1 && i !== 3 && i !== 5) take(i, i % 3 === 0 ? 'bullets' : i % 3 === 1 ? 'medkit' : (i % 2 ? 'nails' : 'rockets'));
+  take(1, 'shotgun'); take(3, 'plasma'); take(5, 'twin'); { const a = cc(SPAWN.x0, SPAWN.z0), b = cc(SPAWN.x1, SPAWN.z0); pickups.push({ type: 'rocket', x: a.x, z: a.z, t: 0 }, { type: 'nail', x: b.x, z: b.z, t: 1 }); } for (let i = 0; i < de.length; i++) if (i !== 1 && i !== 3 && i !== 5) take(i, i % 3 === 0 ? 'bullets' : i % 3 === 1 ? 'medkit' : (i % 2 ? 'nails' : 'rockets'));
   for (let i = 0; i < 5; i++) { const [cx, cz] = openCells[(Math.random() * openCells.length) | 0], c = cc(cx, cz); pickups.push({ type: ['bullets', 'shells', 'cells', 'nails', 'rockets'][i % 5], x: c.x, z: c.z, t: 0 }); }
   carryIn = 0; if (carry) { score = carryIn = carry.score; Object.assign(wst.owned, carry.owned); Object.assign(wst.ammo, carry.ammo); wst.mag = carry.mag; }
   applyHud(); show('start', false); show('end', false); state = 'play'; lockPtr(); music.start('derelict');
@@ -796,12 +798,12 @@ function update(dt) {
     P.x += (FX * fwd + RX * str) / l * sp * dt * (moveAmt); P.z += (FZ * fwd + RZ * str) / l * sp * dt * (moveAmt); resolve(P, 0.45); for (const b of barrels) if (b.alive) { const ex = P.x - b.x, ez = P.z - b.z, d = Math.hypot(ex, ez); if (d < 0.8 && d > 1e-3) { P.x = b.x + ex / d * 0.8; P.z = b.z + ez / d * 0.8; } } P.bob += dt * sp * 1.7 * moveAmt;
   }
   const pc = Math.floor(P.x / CS), pz = Math.floor(P.z / CS);
-  for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) { const a = pc + dx, b = pz + dz; if (a >= 0 && b >= 0 && a < N && b < N) explored[b * N + a] = 1; }
+  for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) { const a = pc + dx, b = pz + dz; if (a >= 0 && b >= 0 && a < MW && b < MH) explored[b * MW + a] = 1; }
   comboT = Math.max(0, comboT - dt); updateWeapons(dt);
   if ((musicT -= dt) <= 0) { musicT = 0.4; let near = 0; for (const e of liz) if (!e.dead && e.state === 'chase' && Math.hypot(e.x - P.x, e.z - P.z) < 18) near++; music.setTheme(gStage === 'main' ? 'boss' : 'derelict'); music.setIntensity(Math.min(1, 0.2 + near * 0.18 + (gStage === 'main' ? 0.4 : 0))); }
   if (!updateWeapons.fl || (updateWeapons.fl -= dt) <= 0) { updateWeapons.fl = 0.3; bfs(pc, pz, flow); }
   updateHatches(dt); for (const e of liz) updateLiz(e, dt); for (const e of sks) updateSk(e, dt);
-  if (gStage === 'mid') { updateBrute(dt); if (brute.state === 'dead' && brute.deadT > 1.2 && !door.open) { door.open = true; grid[DOOR.cz * N + DOOR.cx] = 0; addScore(2000); toast('REACTOR UNLOCKED', 2200); sfx.boom(); $('obj').textContent = 'ENTER THE REACTOR'; } if (door.open && pz <= REACT.z1 && cineT <= 0) startMain(); }
+  if (gStage === 'mid') { updateBrute(dt); if (brute.state === 'dead' && brute.deadT > 1.2 && !door.open) { door.open = true; grid[DOOR.cz * MW + DOOR.cx] = 0; addScore(2000); toast('REACTOR UNLOCKED', 2200); sfx.boom(); $('obj').textContent = 'ENTER THE REACTOR'; } if (door.open && pz <= REACT.z1 && cineT <= 0) startMain(); }
   updateBoss(dt);
   if (gStage === 'mid') { $('boss').style.display = brute.state === 'sleep' || brute.state === 'dead' && brute.deadT > 2 ? 'none' : ''; $('bossFill').style.width = Math.max(0, brute.hp / brute.max * 100) + '%'; }
   else if (cineT <= 0) $('bossFill').style.width = Math.max(0, boss.hp / boss.max * 100) + '%';
@@ -875,8 +877,8 @@ function render() {
 }
 const hudSig = () => wst.cur + wst.mag + wst.ammo.bullets + wst.ammo.shells + wst.ammo.cells + wst.ammo.rockets + wst.ammo.nails + (wst.pend || '') + Object.values(wst.owned).join();
 function drawMap() {
-  const m = $('map'), x = m.getContext('2d'), S = 7; x.clearRect(0, 0, 161, 161); x.fillStyle = 'rgba(11,9,12,.7)'; x.fillRect(0, 0, 161, 161);
-  for (let z = 0; z < N; z++) for (let c = 0; c < N; c++) { if (!explored[z * N + c]) continue; const v = grid[z * N + c]; x.fillStyle = v === 1 ? '#3a3040' : v === 2 && !secretAt.has(z * N + c) ? '#ff3a2a' : '#17131a'; x.fillRect(c * S, z * S, S, S); }
+  const m = $('map'), x = m.getContext('2d'), S = 7; if (m.width !== MW * S || m.height !== MH * S) { m.width = MW * S; m.height = MH * S; } x.clearRect(0, 0, m.width, m.height); x.fillStyle = 'rgba(11,9,12,.7)'; x.fillRect(0, 0, m.width, m.height);
+  for (let z = 0; z < MH; z++) for (let c = 0; c < MW; c++) { if (!explored[z * MW + c]) continue; const v = grid[z * MW + c]; x.fillStyle = v === 1 ? '#3a3040' : v === 2 && !secretAt.has(z * MW + c) ? '#ff3a2a' : '#17131a'; x.fillRect(c * S, z * S, S, S); }
   const px = P.x / CS * S, pz = P.z / CS * S; x.fillStyle = '#ff3a2a'; x.beginPath(); x.moveTo(px + FX * 6, pz + FZ * 6); x.lineTo(px - FX * 3 + RX * 3.5, pz - FZ * 3 + RZ * 3.5); x.lineTo(px - FX * 3 - RX * 3.5, pz - FZ * 3 - RZ * 3.5); x.fill();
 }
 
@@ -900,7 +902,7 @@ addEventListener('resize', resize); resize();
 let last = performance.now();
 function frame(ts) { requestAnimationFrame(frame); const dt = Math.min(0.05, (ts - last) / 1000); last = ts; update(dt * slow); render(); }
 Promise.all(['walker', 'runner', 'spitter', 'skitter', 'brute', 'boss', 'worm', 'many', 'weapons'].map(async n => { A[n] = await loadAtlas(n); })).then(() => {
-  setStage(1); retintSkin(); buildMaze(); bfs(11, 20, flow); const s = cc(11, 20); P.x = s.x; P.z = s.z; $('bStart').disabled = false; $('bStart').textContent = 'START'; window.__ready = true; requestAnimationFrame(frame);
+  setStage(1); retintSkin(); buildMaze(); bfs(CX, SZ, flow); const s = cc(CX, SZ); P.x = s.x; P.z = s.z; $('bStart').disabled = false; $('bStart').textContent = 'START'; window.__ready = true; requestAnimationFrame(frame);
 }).catch(e => { $('startMsg').textContent = 'Failed to load sprites: ' + e; });
 /* surface hidden errors on screen so a missing monster can be diagnosed */
 window.addEventListener('error', e => { try { toast('ERROR: ' + String(e.message).slice(0, 90), 8000); } catch (_) {} });

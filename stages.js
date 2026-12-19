@@ -40,10 +40,13 @@ function yard() {
   return finish(m, WIDE_REACT);
 }
 
+/* LEVEL 1 is wider than it is deep (35 x 19): the reactor at the top, the hall in the middle, the start at the bottom, all centred on column 17 */
+const WIDE_MAP = { w: 35, h: 19, hall: { x0: 14, z0: 8, x1: 20, z1: 12 }, react: { x0: 13, z0: 1, x1: 21, z1: 4 }, spawn: { x0: 15, z0: 14, x1: 19, z1: 16 } };
+
 /* boss: 0 CREATURE-01, 1 DUNE WORM, 2 MANY-ARM, 3 WIDOW, 4 CHOIR (more are appended as they are built) */
 export const STAGES = [
   { id: 'derelict', title: 'DERELICT', sub: 'The ship is overrun.', boss: 0,
-    layout: { type: 'maze', seed: 1337, braid: 0.9 }, react: 'small',
+    layout: { type: 'maze', seed: 1337, braid: 0.9 }, react: 'small', size: WIDE_MAP,
     theme: { bg: 0x040206, dens: 0.052, hemi: [0x2b3558, 0x180b16, 0.55], wall: 0xffffff, floor: 0xffffff, ceil: 0xffffff, exposure: 0.78 } },
   { id: 'sands', mid: 1, title: 'SAND DECK', sub: 'Dust blows through a breached hold.', boss: 1,
     layout: { type: 'maze', seed: 9256, braid: 0.8 }, react: 'wide',
@@ -66,5 +69,6 @@ export function stageDef(n) {
   const base = STAGES[(n - 1) % STAGES.length], lap = Math.floor((n - 1) / STAGES.length);
   const react = base.react === 'wide' ? WIDE_REACT : SMALL_REACT;
   const layout = base.layout.type === 'maze' ? { ...base.layout, seed: base.layout.seed + lap * 7919, braid: Math.max(0.5, base.layout.braid - lap * 0.05) } : base.layout;
-  return { ...base, n, layout, rects: { hall: { ...HALL }, react: { ...react }, spawn: { ...SPAWN } } };
+  const m = base.size;
+  return { ...base, n, layout, size: m ? { w: m.w, h: m.h } : { w: N, h: N }, rects: m ? { hall: { ...m.hall }, react: { ...m.react }, spawn: { ...m.spawn } } : { hall: { ...HALL }, react: { ...react }, spawn: { ...SPAWN } } };
 }

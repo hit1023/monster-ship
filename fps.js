@@ -579,14 +579,16 @@ const pillars = [];
 /* =========================================================================
    DERELICT SHIP: maze, collision, line of sight, flow field, geometry, dressing
    ========================================================================= */
-const CS = 3.5, WH = 3.3, N = 23;
-const grid = new Uint8Array(N * N);                         // 0 open, 1 wall, 2 locked door
+const CS = 3.5, WH = 3.3;
 const STAGE = Math.max(1, (+localStorage.getItem('c3d.stage') || 1) | 0), SD = stageDef(STAGE);
 if (SD.theme.skin) { const K = SD.theme.skin; SKIN.h = K.h; SKIN.s = K.s; SKIN.glow = K.glow; for (const g of [glowA, glowB, glowC]) g.emissive.setHex(K.glow); }   // everything stage-specific comes from stages.js
+const MW = SD.size.w, MH = SD.size.h;                          // the map need not be square
+const grid = new Uint8Array(MW * MH);                         // 0 open, 1 wall, 2 locked door
 const HALL = SD.rects.hall, REACT = SD.rects.react, SPAWN = SD.rects.spawn;
-const DOOR = { cx: 11, cz: REACT.z1 + 1 };
+const CX = (SPAWN.x0 + SPAWN.x1) >> 1, SZ = (SPAWN.z0 + SPAWN.z1) >> 1, HZ = (HALL.z0 + HALL.z1) >> 1;   // centre column of the key rooms, start row, hall centre row
+const DOOR = { cx: CX, cz: REACT.z1 + 1 };
 const dirs4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-const G = (x, z) => (x < 0 || z < 0 || x >= N || z >= N) ? 1 : grid[z * N + x];
+const G = (x, z) => (x < 0 || z < 0 || x >= MW || z >= MH) ? 1 : grid[z * MW + x];
 const cellCenter = (cx, cz) => V3((cx + 0.5) * CS, 0, (cz + 0.5) * CS);
 const solidAt = (x, z) => G(Math.floor(x / CS), Math.floor(z / CS)) !== 0;
 const inRectW = (p, r) => { const cx = Math.floor(p.x / CS), cz = Math.floor(p.z / CS); return cx >= r.x0 && cx <= r.x1 && cz >= r.z0 && cz <= r.z1; };
@@ -598,15 +600,15 @@ const secrets = [], secretAt = new Set();   // hidden panels: a cracked wall sla
 
 function loadAscii() {   // a hand-authored map from stages.js
   const rows = SD.layout.rows;
-  for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) { const c = rows[z][x]; grid[z * N + x] = c === '#' ? 1 : c === 'D' ? 2 : 0; }
+  for (let z = 0; z < MH; z++) for (let x = 0; x < MW; x++) { const c = rows[z][x]; grid[z * MW + x] = c === '#' ? 1 : c === 'D' ? 2 : 0; }
 }
 function placeSecrets() {
-  secrets.length = 0; secretAt.clear(); const b0 = new Int16Array(N * N); bfs(11, 20, b0);
+  secrets.length = 0; secretAt.clear(); const b0 = new Int16Array(MW * MH); bfs(CX, SZ, b0);
   const near = (r, x, z, m) => x >= r.x0 - m && x <= r.x1 + m && z >= r.z0 - m && z <= r.z1 + m, cand = [];
-  const reach = () => { const seen = new Uint8Array(N * N), q = [11 + 20 * N]; seen[q[0]] = 1; let n = 0; while (q.length) { const k = q.pop(); n++; const x = k % N, z = (k / N) | 0; for (const [dx, dz] of dirs4) { const nx = x + dx, nz = z + dz; if (nx < 0 || nz < 0 || nx >= N || nz >= N) continue; const kk = nz * N + nx; if (!seen[kk] && grid[kk] === 0) { seen[kk] = 1; q.push(kk); } } } return n; };
+  const reach = () => { const seen = new Uint8Array(MW * MH), q = [CX + SZ * MW]; seen[q[0]] = 1; let n = 0; while (q.length) { const k = q.pop(); n++; const x = k % MW, z = (k / MW) | 0; for (const [dx, dz] of dirs4) { const nx = x + dx, nz = z + dz; if (nx < 0 || nz < 0 || nx >= MW || nz >= MH) continue; const kk = nz * MW + nx; if (!seen[kk] && grid[kk] === 0) { seen[kk] = 1; q.push(kk); } } } return n; };
   let open0 = 0;
-  for (let z = 2; z < N - 2; z++) for (let x = 2; x < N - 2; x++) {
-    if (grid[z * N + x] !== 0 || b0[z * N + x] < 8 || b0[z * N + x] > 60) continue;
+  for (let z = 2; z < MH - 2; z++) for (let x = 2; x < MW - 2; x++) {
+    if (grid[z * MW + x] !== 0 || b0[z * MW + x] < 8 || b0[z * MW + x] > 60) continue;
     if (near(HALL, x, z, 2) || near(SPAWN, x, z, 3) || near(REACT, x, z, 3)) continue;
     const opens = dirs4.filter(([dx, dz]) => G(x + dx, z + dz) === 0); if (opens.length < 1 || opens.length > 3) continue;
     for (const [dx, dz] of opens) { const d = { x: x - dx, z: z - dz }; /* door cell is the neighbour opposite to direction */ }
@@ -615,71 +617,71 @@ function placeSecrets() {
   for (let i = cand.length - 1; i > 0; i--) { const j = Math.floor(mr() * (i + 1)); [cand[i], cand[j]] = [cand[j], cand[i]]; }
   cand.sort((p, q) => p[2] - q[2] + (mr() - 0.5) * 1.5);
   for (const [x, z] of cand) {
-    if (secrets.length >= 2) break; if (secrets.some(q => Math.hypot(q.px - x, q.pz - z) < 8)) continue; if (grid[z * N + x] !== 0) continue; open0 = reach();
+    if (secrets.length >= 2) break; if (secrets.some(q => Math.hypot(q.px - x, q.pz - z) < 8)) continue; if (grid[z * MW + x] !== 0) continue; open0 = reach();
     for (const [dx, dz] of dirs4) {
       const wx = x + dx, wz = z + dz; if (G(wx, wz) !== 0 || near(HALL, wx, wz, 1) || near(SPAWN, wx, wz, 2) || near(REACT, wx, wz, 2)) continue;
-      const conv = []; for (const [ex, ez] of dirs4) { const cx = x + ex, cz = z + ez; if ((ex === dx && ez === dz) || G(cx, cz) !== 0) continue; conv.push(cx + cz * N); }
-      grid[z * N + x] = 2; grid[wz * N + wx] = 2; for (const k of conv) grid[k] = 1;
+      const conv = []; for (const [ex, ez] of dirs4) { const cx = x + ex, cz = z + ez; if ((ex === dx && ez === dz) || G(cx, cz) !== 0) continue; conv.push(cx + cz * MW); }
+      grid[z * MW + x] = 2; grid[wz * MW + wx] = 2; for (const k of conv) grid[k] = 1;
       const ok = reach() === open0 - 2 - conv.length; 
-      if (ok) { grid[z * N + x] = 0; secretAt.add(wz * N + wx); secrets.push({ cx: wx, cz: wz, px: x, pz: z, dx: -dx, dz: -dz, hp: 5, open: false, t: 0, mesh: null }); break; }
-      grid[z * N + x] = 0; grid[wz * N + wx] = 0; for (const k of conv) grid[k] = 0;
+      if (ok) { grid[z * MW + x] = 0; secretAt.add(wz * MW + wx); secrets.push({ cx: wx, cz: wz, px: x, pz: z, dx: -dx, dz: -dz, hp: 5, open: false, t: 0, mesh: null }); break; }
+      grid[z * MW + x] = 0; grid[wz * MW + wx] = 0; for (const k of conv) grid[k] = 0;
     }
   }
-  const bad = (c) => grid[c[1] * N + c[0]] !== 0 || secrets.some(q => q.px === c[0] && q.pz === c[1]);
+  const bad = (c) => grid[c[1] * MW + c[0]] !== 0 || secrets.some(q => q.px === c[0] && q.pz === c[1]);
   for (const arr of [spawnCells, openCells, deadEnds]) for (let i = arr.length - 1; i >= 0; i--) if (bad(arr[i])) arr.splice(i, 1);
 }
 function buildMaze() {
   grid.fill(1); mseed = SD.layout.seed || 1337;
   if (SD.layout.type === 'ascii') { loadAscii(); } else {
-  const nn = (N - 1) / 2, vis = new Uint8Array(nn * nn), open = (x, z) => { grid[z * N + x] = 0; };
-  const stack = [[5, 10]]; vis[10 * nn + 5] = 1; open(11, 21);
+  const nnx = (MW - 1) / 2, nnz = (MH - 1) / 2, vis = new Uint8Array(nnx * nnz), open = (x, z) => { grid[z * MW + x] = 0; };
+  const sx0 = nnx >> 1, stack = [[sx0, nnz - 1]]; vis[(nnz - 1) * nnx + sx0] = 1; open(2 * sx0 + 1, MH - 2);
   while (stack.length) {
     const [x, z] = stack[stack.length - 1], nb = [];
-    for (const [dx, dz] of dirs4) { const a = x + dx, b = z + dz; if (a >= 0 && b >= 0 && a < nn && b < nn && !vis[b * nn + a]) nb.push([a, b, dx, dz]); }
+    for (const [dx, dz] of dirs4) { const a = x + dx, b = z + dz; if (a >= 0 && b >= 0 && a < nnx && b < nnz && !vis[b * nnx + a]) nb.push([a, b, dx, dz]); }
     if (!nb.length) { stack.pop(); continue; }
     const [a, b, dx, dz] = nb[Math.floor(mr() * nb.length)];
-    vis[b * nn + a] = 1; open(2 * a + 1, 2 * b + 1); open(2 * x + 1 + dx, 2 * z + 1 + dz); stack.push([a, b]);
+    vis[b * nnx + a] = 1; open(2 * a + 1, 2 * b + 1); open(2 * x + 1 + dx, 2 * z + 1 + dz); stack.push([a, b]);
   }
-  for (let z = 1; z < N - 1; z++) for (let x = 1; x < N - 1; x++) {            // braid: add loops
-    if (grid[z * N + x] === 1 && ((x % 2 === 0) !== (z % 2 === 0))) {
+  for (let z = 1; z < MH - 1; z++) for (let x = 1; x < MW - 1; x++) {            // braid: add loops
+    if (grid[z * MW + x] === 1 && ((x % 2 === 0) !== (z % 2 === 0))) {
       const a = x % 2 === 0 ? [x - 1, z, x + 1, z] : [x, z - 1, x, z + 1];
       if (G(a[0], a[1]) === 0 && G(a[2], a[3]) === 0 && mr() < BRAID) open(x, z);
     }
   }
   const carve = r => { for (let z = r.z0; z <= r.z1; z++) for (let x = r.x0; x <= r.x1; x++) open(x, z); };
   carve(HALL); carve(SPAWN); carve(REACT);
-  for (const [x, z] of [[9, 10], [13, 10], [9, 12], [13, 12], [9, 2], [13, 2], [9, 4], [13, 4]]) if (!(REACT.x0 < 7 && z < 8)) grid[z * N + x] = 1;   // pillars
-  for (let x = REACT.x0 - 1; x <= REACT.x1 + 1; x++) grid[(REACT.z1 + 1) * N + x] = 1;                              // seal the reactor
-  for (let z = 0; z <= REACT.z1 + 1; z++) { grid[z * N + REACT.x0 - 1] = 1; grid[z * N + REACT.x1 + 1] = 1; }
-  grid[DOOR.cz * N + DOOR.cx] = 2; for (let z = DOOR.cz + 1; z < HALL.z0; z++) open(DOOR.cx, z);   // always link the door to the central hall
+  { const hm = HZ, rm = (REACT.z0 + REACT.z1) >> 1; for (const [x, z] of [[CX - 2, hm - 1], [CX + 2, hm - 1], [CX - 2, hm + 1], [CX + 2, hm + 1], [CX - 2, rm - 1], [CX + 2, rm - 1], [CX - 2, rm + 1], [CX + 2, rm + 1]]) if (!(REACT.x0 < CX - 4 && z < HALL.z0)) grid[z * MW + x] = 1; }   // pillars
+  for (let x = REACT.x0 - 1; x <= REACT.x1 + 1; x++) grid[(REACT.z1 + 1) * MW + x] = 1;                              // seal the reactor
+  for (let z = 0; z <= REACT.z1 + 1; z++) { grid[z * MW + REACT.x0 - 1] = 1; grid[z * MW + REACT.x1 + 1] = 1; }
+  grid[DOOR.cz * MW + DOOR.cx] = 2; for (let z = DOOR.cz + 1; z < HALL.z0; z++) open(DOOR.cx, z);   // always link the door to the central hall
   /* no dead ends: knock a wall through wherever a corridor would stop (the door stub is the only exception) */
-  for (let pass = 0; pass < 3; pass++) for (let z = 1; z < N - 1; z++) for (let x = 1; x < N - 1; x++) {
-    if (grid[z * N + x] !== 0) continue; let n = 0, door = false; for (const [dx, dz] of dirs4) { const v = G(x + dx, z + dz); if (v === 0) n++; if (v === 2) door = true; }
+  for (let pass = 0; pass < 3; pass++) for (let z = 1; z < MH - 1; z++) for (let x = 1; x < MW - 1; x++) {
+    if (grid[z * MW + x] !== 0) continue; let n = 0, door = false; for (const [dx, dz] of dirs4) { const v = G(x + dx, z + dz); if (v === 0) n++; if (v === 2) door = true; }
     if (n !== 1 || door || (x >= REACT.x0 - 1 && x <= REACT.x1 + 1 && z <= REACT.z1 + 1)) continue;
-    const opts = dirs4.filter(([dx, dz]) => { const wx = x + dx, wz = z + dz, bx = x + 2 * dx, bz = z + 2 * dz; return G(wx, wz) === 1 && wx > 0 && wz > 0 && wx < N - 1 && wz < N - 1 && bx > 0 && bz > 0 && bx < N - 1 && bz < N - 1 && G(bx, bz) === 0 && !(bx >= REACT.x0 - 1 && bx <= REACT.x1 + 1 && bz <= REACT.z1 + 1); });
-    if (opts.length) { const [dx, dz] = opts[Math.floor(mr() * opts.length)]; grid[(z + dz) * N + x + dx] = 0; }
+    const opts = dirs4.filter(([dx, dz]) => { const wx = x + dx, wz = z + dz, bx = x + 2 * dx, bz = z + 2 * dz; return G(wx, wz) === 1 && wx > 0 && wz > 0 && wx < MW - 1 && wz < MH - 1 && bx > 0 && bz > 0 && bx < MW - 1 && bz < MH - 1 && G(bx, bz) === 0 && !(bx >= REACT.x0 - 1 && bx <= REACT.x1 + 1 && bz <= REACT.z1 + 1); });
+    if (opts.length) { const [dx, dz] = opts[Math.floor(mr() * opts.length)]; grid[(z + dz) * MW + x + dx] = 0; }
   }
-  const seen = new Uint8Array(N * N), q = [[11, 20]]; seen[20 * N + 11] = 1;       // drop unreachable pockets
-  while (q.length) { const [x, z] = q.pop(); for (const [dx, dz] of dirs4) { const a = x + dx, b = z + dz; if (a < 0 || b < 0 || a >= N || b >= N) continue; if (grid[b * N + a] === 1 || seen[b * N + a]) continue; seen[b * N + a] = 1; q.push([a, b]); } }
-  for (let i = 0; i < N * N; i++) if (grid[i] === 0 && !seen[i]) grid[i] = 1;
+  const seen = new Uint8Array(MW * MH), q = [[CX, SZ]]; seen[SZ * MW + CX] = 1;       // drop unreachable pockets
+  while (q.length) { const [x, z] = q.pop(); for (const [dx, dz] of dirs4) { const a = x + dx, b = z + dz; if (a < 0 || b < 0 || a >= MW || b >= MH) continue; if (grid[b * MW + a] === 1 || seen[b * MW + a]) continue; seen[b * MW + a] = 1; q.push([a, b]); } }
+  for (let i = 0; i < MW * MH; i++) if (grid[i] === 0 && !seen[i]) grid[i] = 1;
   }
   // spots
-  const bf = new Int16Array(N * N); bfs(11, 20, bf);
+  const bf = new Int16Array(MW * MH); bfs(CX, SZ, bf);
   const inR = (r, x, z) => x >= r.x0 - 1 && x <= r.x1 + 1 && z >= r.z0 - 1 && z <= r.z1 + 1;
-  for (let z = 1; z < N - 1; z++) for (let x = 1; x < N - 1; x++) {
-    if (grid[z * N + x] !== 0) continue; openCells.push([x, z]);
+  for (let z = 1; z < MH - 1; z++) for (let x = 1; x < MW - 1; x++) {
+    if (grid[z * MW + x] !== 0) continue; openCells.push([x, z]);
     let n = 0; for (const [dx, dz] of dirs4) if (G(x + dx, z + dz) === 0) n++;
     if (n === 1 && !inR(REACT, x, z) && !inR(SPAWN, x, z)) deadEnds.push([x, z]);
-    if (bf[z * N + x] >= 9 && bf[z * N + x] < 9999 && !inR(REACT, x, z) && !inR(SPAWN, x, z)) spawnCells.push([x, z]);
+    if (bf[z * MW + x] >= 9 && bf[z * MW + x] < 9999 && !inR(REACT, x, z) && !inR(SPAWN, x, z)) spawnCells.push([x, z]);
   }
   if (deadEnds.length < 10) { const extra = openCells.filter(([x, z]) => { if (inR(REACT, x, z) || inR(SPAWN, x, z) || inR(HALL, x, z)) return false; let n = 0; for (const [dx, dz] of dirs4) if (G(x + dx, z + dz) === 0) n++; return n <= 2 && !deadEnds.some(d => d[0] === x && d[1] === z); }); while (deadEnds.length < 10 && extra.length) deadEnds.push(extra.splice((mr() * extra.length) | 0, 1)[0]); }   // open mazes have few dead ends: add item spots
 }
-const flow = new Int16Array(N * N);
+const flow = new Int16Array(MW * MH);
 function bfs(cx, cz, out) {
-  out.fill(9999); const q = [cx + cz * N]; out[q[0]] = 0;
+  out.fill(9999); const q = [cx + cz * MW]; out[q[0]] = 0;
   for (let i = 0; i < q.length; i++) {
-    const c = q[i], x = c % N, z = (c / N) | 0, d = out[c] + 1;
-    for (const [dx, dz] of dirs4) { const a = x + dx, b = z + dz; if (G(a, b) !== 0) continue; const k = b * N + a; if (out[k] > d) { out[k] = d; q.push(k); } }
+    const c = q[i], x = c % MW, z = (c / MW) | 0, d = out[c] + 1;
+    for (const [dx, dz] of dirs4) { const a = x + dx, b = z + dz; if (G(a, b) !== 0) continue; const k = b * MW + a; if (out[k] > d) { out[k] = d; q.push(k); } }
   }
 }
 function cellRay(ox, oz, dx, dz, maxT) {
@@ -707,7 +709,7 @@ function raySphere(o, d, c, r) {
   if (disc < 0) return Infinity; const s = Math.sqrt(disc), t = -b - s; return t > 0 ? t : (-b + s > 0 ? 1e-3 : Infinity);
 }
 const props = new Map(), barrels = [];
-function addProp(x, z, r) { const k = Math.floor(z / CS) * N + Math.floor(x / CS); if (!props.has(k)) props.set(k, []); props.get(k).push({ x, z, r }); }
+function addProp(x, z, r) { const k = Math.floor(z / CS) * MW + Math.floor(x / CS); if (!props.has(k)) props.set(k, []); props.get(k).push({ x, z, r }); }
 function resolve(pos, rad) {                                  // push a circle out of walls and props; true if it was pushed
   let hit = false; const cx = Math.floor(pos.x / CS), cz = Math.floor(pos.z / CS);
   for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
@@ -721,7 +723,7 @@ function resolve(pos, rad) {                                  // push a circle o
         else { const l = pos.x - minx, r = maxx - pos.x, t = pos.z - minz, b = maxz - pos.z, m = Math.min(l, r, t, b); if (m === l) pos.x = minx - rad; else if (m === r) pos.x = maxx + rad; else if (m === t) pos.z = minz - rad; else pos.z = maxz + rad; }
       }
     }
-    const ps = props.get(az * N + ax);
+    const ps = props.get(az * MW + ax);
     if (ps) for (const p of ps) { const ex = pos.x - p.x, ez = pos.z - p.z, d = Math.hypot(ex, ez), m = rad + p.r; if (d < m && d > 1e-6) { pos.x = p.x + ex / d * m; pos.z = p.z + ez / d * m; hit = true; } }
   }
   return hit;
@@ -729,14 +731,14 @@ function resolve(pos, rad) {                                  // push a circle o
 function steerDir(pos, out) {                                  // direction toward the player through the maze
   const px = player.pos.x, pz = player.pos.z;
   if (losClear(pos.x, pos.z, px, pz)) { out.set(px - pos.x, 0, pz - pos.z).normalize(); return true; }
-  const cx = Math.floor(pos.x / CS), cz = Math.floor(pos.z / CS); let best = flow[cz * N + cx] === undefined ? 9999 : flow[cz * N + cx], bx = -1, bz = -1;
-  for (const [dx, dz] of dirs4) { const a = cx + dx, b = cz + dz; if (G(a, b) !== 0) continue; const d = flow[b * N + a]; if (d < best) { best = d; bx = a; bz = b; } }
+  const cx = Math.floor(pos.x / CS), cz = Math.floor(pos.z / CS); let best = flow[cz * MW + cx] === undefined ? 9999 : flow[cz * MW + cx], bx = -1, bz = -1;
+  for (const [dx, dz] of dirs4) { const a = cx + dx, b = cz + dz; if (G(a, b) !== 0) continue; const d = flow[b * MW + a]; if (d < best) { best = d; bx = a; bz = b; } }
   if (bx < 0) { out.set(px - pos.x, 0, pz - pos.z).normalize(); return false; }
   out.set((bx + 0.5) * CS - pos.x, 0, (bz + 0.5) * CS - pos.z).normalize(); return true;
 }
 function pickFarCell(minD, maxD, needHidden = true) {
   for (let i = 0; i < 40; i++) {
-    const [x, z] = openCells[(Math.random() * openCells.length) | 0], d = flow[z * N + x];
+    const [x, z] = openCells[(Math.random() * openCells.length) | 0], d = flow[z * MW + x];
     if (d < minD || d > maxD) continue;
     const c = cellCenter(x, z); if (needHidden && losClear(c.x, c.z, player.pos.x, player.pos.z)) continue;
     if (inRectW(c, REACT) && gStage === 'mid') continue; return c;
@@ -815,7 +817,7 @@ function buildShip() {
   const quad = (o, a, b, c, d, n, uvs) => {
     for (const i of [0, 1, 2, 0, 2, 3]) { const v = [a, b, c, d][i]; o.p.push(v[0], v[1], v[2]); o.n.push(n[0], n[1], n[2]); o.u.push(uvs[i][0], uvs[i][1]); }
   };
-  for (let cz = 0; cz < N; cz++) for (let cx = 0; cx < N; cx++) {
+  for (let cz = 0; cz < MH; cz++) for (let cx = 0; cx < MW; cx++) {
     const v = G(cx, cz), x0 = cx * CS, x1 = x0 + CS, z0 = cz * CS, z1 = z0 + CS, zone = zoneOf(cx, cz);
     if (v === 1) {
       const face = (nx, nz, a, b, c, d) => {
@@ -955,13 +957,13 @@ function buildDressing() {
   /* sliding bulkhead hatches across straight corridor cells; they open as the player (or a hostile) approaches */
   { const inR = (x, z, r, m) => x >= r.x0 - m && x <= r.x1 + m && z >= r.z0 - m && z <= r.z1 + m, taken = new Set();
     const frameM = new THREE.MeshStandardMaterial({ color: 0x2b282f, metalness: 0.8, roughness: 0.5 }), leafM = new THREE.MeshStandardMaterial({ color: 0x3a3a40, metalness: 0.85, roughness: 0.42 }), hazM = new THREE.MeshStandardMaterial({ color: 0xa88410, roughness: 0.6 });
-    for (let z = 2; z < N - 2; z++) for (let x = 2; x < N - 2; x++) {
-      if (grid[z * N + x] !== 0 || ((x * 7 + z * 13 + STAGE) % 6) !== 0) continue;
+    for (let z = 2; z < MH - 2; z++) for (let x = 2; x < MW - 2; x++) {
+      if (grid[z * MW + x] !== 0 || ((x * 7 + z * 13 + STAGE) % 6) !== 0) continue;
       if (inR(x, z, HALL, 1) || inR(x, z, SPAWN, 1) || inR(x, z, REACT, 2) || (x === DOOR.cx && z <= DOOR.cz + 4)) continue;
       const alongX = G(x - 1, z) === 0 && G(x + 1, z) === 0 && G(x, z - 1) === 1 && G(x, z + 1) === 1, alongZ = G(x, z - 1) === 0 && G(x, z + 1) === 0 && G(x - 1, z) === 1 && G(x + 1, z) === 1;
       if (!alongX && !alongZ) continue;
-      let near = false; for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) if (taken.has((z + dz) * N + x + dx)) near = true; if (near) continue;
-      taken.add(z * N + x);
+      let near = false; for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) if (taken.has((z + dz) * MW + x + dx)) near = true; if (near) continue;
+      taken.add(z * MW + x);
       const g = new THREE.Group(), c = cellCenter(x, z); g.position.copy(c); g.rotation.y = alongX ? Math.PI / 2 : 0;   // door plane spans the corridor width
       const lintel = box(CS, 0.55, 0.7, frameM); lintel.position.y = WH - 0.27; g.add(lintel); const sill = box(CS, 0.14, 0.7, hazM); sill.position.y = 0.07; g.add(sill);
       for (const sd of [-1, 1]) { const jam = box(0.3, WH, 0.7, frameM); jam.position.set(sd * (CS / 2 - 0.15), WH / 2, 0); g.add(jam); }
@@ -989,7 +991,7 @@ function buildDressing() {
 }
 
 /* ----------------------------------------------------------- per frame */
-const seenCells = new Uint8Array(N * N);
+const seenCells = new Uint8Array(MW * MH);
 const _best = [];
 function updateWorld(dt, t) {
   // fixtures: colour + flicker, and drive a small pool of real lights from the nearest ones
@@ -1022,17 +1024,17 @@ function updateWorld(dt, t) {
   dust.pts.position.set(Math.round(cam.x / 22) * 22, 0, Math.round(cam.z / 22) * 22);
   flow.__t = (flow.__t || 0) - dt; if (flow.__t <= 0) { flow.__t = 0.2; bfs(Math.floor(player.pos.x / CS), Math.floor(player.pos.z / CS), flow); }
   const pcx = Math.floor(player.pos.x / CS), pcz = Math.floor(player.pos.z / CS);
-  for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) if (pcx + dx >= 0 && pcz + dz >= 0 && pcx + dx < N && pcz + dz < N && Math.abs(dx) + Math.abs(dz) <= 3) seenCells[(pcz + dz) * N + pcx + dx] = 1;
+  for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) if (pcx + dx >= 0 && pcz + dz >= 0 && pcx + dx < MW && pcz + dz < MH && Math.abs(dx) + Math.abs(dz) <= 3) seenCells[(pcz + dz) * MW + pcx + dx] = 1;
 }
 const _col = new THREE.Color();
 
 /* ---------------------------------------------------------------- hud map */
 const mapC = document.getElementById('map'), mapX = mapC.getContext('2d');
 function drawMap(t) {
-  const S = 7, W2 = N * S; mapX.clearRect(0, 0, W2, W2);
-  mapX.fillStyle = 'rgba(12,9,14,.72)'; mapX.fillRect(0, 0, W2, W2);
-  for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) if (seenCells[z * N + x]) { const v = grid[z * N + x]; mapX.fillStyle = v === 0 ? '#3b3243' : v === 2 && !secretAt.has(z * N + x) ? '#ff3a2a' : '#17121b'; mapX.fillRect(x * S, z * S, S, S); }
-  const tgt = gStage === 'mid' ? cellCenter(11, 11) : cellCenter(11, 3), pr = 6 + Math.sin(t * 4) * 2;
+  const S = 7, W2 = MW * S, H2 = MH * S; if (mapC.width !== W2 || mapC.height !== H2) { mapC.width = W2; mapC.height = H2; } mapX.clearRect(0, 0, W2, H2);
+  mapX.fillStyle = 'rgba(12,9,14,.72)'; mapX.fillRect(0, 0, W2, H2);
+  for (let z = 0; z < MH; z++) for (let x = 0; x < MW; x++) if (seenCells[z * MW + x]) { const v = grid[z * MW + x]; mapX.fillStyle = v === 0 ? '#3b3243' : v === 2 && !secretAt.has(z * MW + x) ? '#ff3a2a' : '#17121b'; mapX.fillRect(x * S, z * S, S, S); }
+  const tgt = gStage === 'mid' ? cellCenter(CX, HZ) : cellCenter(CX, 3), pr = 6 + Math.sin(t * 4) * 2;
   mapX.strokeStyle = '#ff3a2a'; mapX.lineWidth = 1.5; mapX.beginPath(); mapX.arc(tgt.x / CS * S, tgt.z / CS * S, pr, 0, 6.3); mapX.stroke();
   mapX.fillStyle = '#ff4a3a';
   const blip = (x, z) => { if (Math.hypot(x - player.pos.x, z - player.pos.z) < 30) { mapX.beginPath(); mapX.arc(x / CS * S, z / CS * S, 2, 0, 6.3); mapX.fill(); } };
@@ -1953,7 +1955,7 @@ function splashAt(pos, R, dmg) {
   if (gStage === 'mid' && !brute.dead) { const d = Math.hypot(brute.pos.x - pos.x, 1.0 - pos.y, brute.pos.z - pos.z); if (d < R + 1.4) damageBrute(dmg * fall(d, 1.4), false); }
   if (gStage === 'main' && !boss.dormant && !boss.dead) { const d = Math.hypot(boss.pos.x - pos.x, 1.3 - pos.y, boss.pos.z - pos.z); if (d < R + 1.4) damageBoss(dmg * fall(d, 1.4), false); }
 }
-function removeProp(x, z) { const k = Math.floor(z / CS) * N + Math.floor(x / CS), a = props.get(k); if (a) { const i = a.findIndex(q => q.x === x && q.z === z); if (i >= 0) a.splice(i, 1); } }
+function removeProp(x, z) { const k = Math.floor(z / CS) * MW + Math.floor(x / CS), a = props.get(k); if (a) { const i = a.findIndex(q => q.x === x && q.z === z); if (i >= 0) a.splice(i, 1); } }
 function bigBlast(pos) {
   secretBlast(pos);
   const cols = [0xff8a30, 0xffc040, 0xff5a1a, 0xffe090, 0x8a2a10];
@@ -2074,12 +2076,12 @@ function buildSecretSlabs() {
   }
 }
 function openSecret(sc) {
-  if (sc.open) return; sc.open = true; sc.t = 0; grid[sc.cz * N + sc.cx] = 0; secretAt.delete(sc.cz * N + sc.cx);
+  if (sc.open) return; sc.open = true; sc.t = 0; grid[sc.cz * MW + sc.cx] = 0; secretAt.delete(sc.cz * MW + sc.cx);
   wormDirt(sc.wx, sc.wz, 28, false); sfx.door(); setTimeout(() => sfx.thud(), 120); camShake = Math.max(camShake, 0.5); addScore(500); toast('SECRET FOUND', 2200);
 }
 function secretShot(hit, dir) {   // a bullet that ends on a secret panel chips it
-  const x = hit.x + dir.x * 0.1, z = hit.z + dir.z * 0.1, k = Math.floor(z / CS) * N + Math.floor(x / CS);
-  if (!secretAt.has(k)) return; const sc = secrets.find(q => q.cz * N + q.cx === k); if (sc && !sc.open) { sc.hp -= 1; spark(hit, 0.3, 0xffa030); sfx.hit(false); if (sc.hp <= 0) openSecret(sc); }
+  const x = hit.x + dir.x * 0.1, z = hit.z + dir.z * 0.1, k = Math.floor(z / CS) * MW + Math.floor(x / CS);
+  if (!secretAt.has(k)) return; const sc = secrets.find(q => q.cz * MW + q.cx === k); if (sc && !sc.open) { sc.hp -= 1; spark(hit, 0.3, 0xffa030); sfx.hit(false); if (sc.hp <= 0) openSecret(sc); }
 }
 function secretBlast(pos) { for (const sc of secrets) if (!sc.open && Math.hypot(sc.wx - pos.x, sc.wz - pos.z) < 6) openSecret(sc); }
 function updateSecrets(dt) {
@@ -2093,13 +2095,13 @@ let lootPlaced = false;
 function placeLoot() {
   if (lootPlaced) return; lootPlaced = true;
   secrets.forEach((sc, i) => { const a = cellCenter(sc.px, sc.pz); makeLoot('med', a.x - sc.dz * 0.7, a.z + sc.dx * 0.7); makeLoot(i ? 'cells' : 'rockets', a.x + sc.dz * 0.7, a.z - sc.dx * 0.7); makeLoot(i ? 'nails' : 'shells', a.x, a.z); });
-  const bf2 = new Int16Array(N * N); bfs(11, 20, bf2); const used = new Set(), ends = deadEnds.slice().sort((a, b) => bf2[a[1] * N + a[0]] - bf2[b[1] * N + b[0]]);
-  const take = (cond, prefer) => { let best = null, bd = 1e9; for (const c of ends) { const k = c[1] * N + c[0]; if (used.has(k)) continue; const d = bf2[k]; if (!cond(d)) continue; const sc = Math.abs(d - prefer); if (sc < bd) { bd = sc; best = c; } } if (best) used.add(best[1] * N + best[0]); return best; };
+  const bf2 = new Int16Array(MW * MH); bfs(CX, SZ, bf2); const used = new Set(), ends = deadEnds.slice().sort((a, b) => bf2[a[1] * MW + a[0]] - bf2[b[1] * MW + b[0]]);
+  const take = (cond, prefer) => { let best = null, bd = 1e9; for (const c of ends) { const k = c[1] * MW + c[0]; if (used.has(k)) continue; const d = bf2[k]; if (!cond(d)) continue; const sc = Math.abs(d - prefer); if (sc < bd) { bd = sc; best = c; } } if (best) used.add(best[1] * MW + best[0]); return best; };
   const put = (type, c) => { if (!c) return; const w = cellCenter(c[0], c[1]); makeLoot(type, w.x, w.z); };
-  put('wshotgun', take(d => d >= 6 && d <= 20, 11)); put('wplasma', take(d => d >= 18, 26)); put('wtwin', take(d => d >= 14, 20)); { const a = cellCenter(9, 19), b = cellCenter(13, 19); makeLoot('wrocket', a.x, a.z); makeLoot('wnail', b.x, b.z); }
-  for (const c of ends) { const k = c[1] * N + c[0]; if (used.has(k)) continue; used.add(k); const r = mr(), d = bf2[k]; put(r < 0.32 ? 'bullets' : r < 0.58 ? 'shells' : r < 0.74 ? 'nails' : r < 0.86 ? (d >= 10 ? 'rockets' : 'nails') : (d >= 12 ? 'cells' : 'bullets'), c); }
-  for (let i = 0; i < 9; i++) { const [cx, cz] = openCells[(mr() * openCells.length) | 0], w = cellCenter(cx, cz), k = cz * N + cx, r = mr(); if (inRectW(w, REACT) || inRectW(w, SPAWN)) continue; makeLoot(r < 0.4 ? 'bullets' : r < 0.65 ? 'shells' : r < 0.8 ? 'nails' : r < 0.9 ? 'rockets' : 'cells', w.x, w.z); }
-  for (const [cx, cz, type] of [[8, 9, 'bullets'], [14, 9, 'shells'], [8, 13, 'cells'], [14, 13, 'med'], [7, 1, 'cells'], [15, 1, 'bullets'], [7, 5, 'shells'], [15, 5, 'med']]) { const w = cellCenter(cx, cz); if (type === 'med') { const g = new THREE.Group(), b = box(0.42, 0.3, 0.3, new THREE.MeshStandardMaterial({ color: 0xdedede, roughness: 0.5 })); g.add(b); const cm = em(0x22ff77, 2.4); for (const [a, bb, c2] of [[0.26, 0.06, 0.32], [0.06, 0.26, 0.32]]) { const m = box(a, bb, c2, cm); m.castShadow = false; g.add(m); } g.position.set(w.x, 0.7, w.z); scene.add(g); pickups.push({ g, x: w.x, z: w.z, alive: true, kind: 'med', n: 40 }); } else makeLoot(type, w.x, w.z); }
+  put('wshotgun', take(d => d >= 6 && d <= 20, 11)); put('wplasma', take(d => d >= 18, 26)); put('wtwin', take(d => d >= 14, 20)); { const a = cellCenter(SPAWN.x0, SPAWN.z0), b = cellCenter(SPAWN.x1, SPAWN.z0); makeLoot('wrocket', a.x, a.z); makeLoot('wnail', b.x, b.z); }
+  for (const c of ends) { const k = c[1] * MW + c[0]; if (used.has(k)) continue; used.add(k); const r = mr(), d = bf2[k]; put(r < 0.32 ? 'bullets' : r < 0.58 ? 'shells' : r < 0.74 ? 'nails' : r < 0.86 ? (d >= 10 ? 'rockets' : 'nails') : (d >= 12 ? 'cells' : 'bullets'), c); }
+  for (let i = 0; i < 9; i++) { const [cx, cz] = openCells[(mr() * openCells.length) | 0], w = cellCenter(cx, cz), k = cz * MW + cx, r = mr(); if (inRectW(w, REACT) || inRectW(w, SPAWN)) continue; makeLoot(r < 0.4 ? 'bullets' : r < 0.65 ? 'shells' : r < 0.8 ? 'nails' : r < 0.9 ? 'rockets' : 'cells', w.x, w.z); }
+  for (const [cx, cz, type] of [[HALL.x0, HALL.z0, 'bullets'], [HALL.x1, HALL.z0, 'shells'], [HALL.x0, HALL.z1, 'cells'], [HALL.x1, HALL.z1, 'med'], [REACT.x0, REACT.z0, 'cells'], [REACT.x1, REACT.z0, 'bullets'], [REACT.x0, REACT.z1, 'shells'], [REACT.x1, REACT.z1, 'med']]) { const w = cellCenter(cx, cz); if (type === 'med') { const g = new THREE.Group(), b = box(0.42, 0.3, 0.3, new THREE.MeshStandardMaterial({ color: 0xdedede, roughness: 0.5 })); g.add(b); const cm = em(0x22ff77, 2.4); for (const [a, bb, c2] of [[0.26, 0.06, 0.32], [0.06, 0.26, 0.32]]) { const m = box(a, bb, c2, cm); m.castShadow = false; g.add(m); } g.position.set(w.x, 0.7, w.z); scene.add(g); pickups.push({ g, x: w.x, z: w.z, alive: true, kind: 'med', n: 40 }); } else makeLoot(type, w.x, w.z); }
 }
 function dropLoot(e) {
   if (Math.random() > DIFFS[diffKey].drop) return; const need = (t) => 1 - wst.ammo[t] / AMMO_MAX[t];
@@ -2206,8 +2208,8 @@ function updateProjectilesGame(dt) {
 /* ----------------------------------------------------------------- flow */
 function show(id, on) { $(id).classList.toggle('show', on); }
 function resetGame() {
-  boss.hp = boss.max; boss.dead = false; boss.deathT = 0; boss.deadTime = 0; boss.thud = false; { const rc = cellCenter(11, REACT.z1 > 5 ? 4 : 3); boss.pos.set(rc.x, 0, rc.z + 2); } boss.yaw = 0; boss.attackT = 3; boss.burstLeft = 0; boss.charging = false; boss.hit = 0; boss.p2 = false; boss.nova = 0; boss.stagger = 0; boss.roarOv = 0; boss.fin = false; cineT = 0; flashA = 0; novaRing.visible = false;
-  { const sc = cellCenter(11, 20); player.pos.set(sc.x, 0, sc.z); } player.yaw = 0; player.pitch = 0; player.hp = 100;
+  boss.hp = boss.max; boss.dead = false; boss.deathT = 0; boss.deadTime = 0; boss.thud = false; { const rc = cellCenter(CX, REACT.z1 > 5 ? 4 : 3); boss.pos.set(rc.x, 0, rc.z + 2); } boss.yaw = 0; boss.attackT = 3; boss.burstLeft = 0; boss.charging = false; boss.hit = 0; boss.p2 = false; boss.nova = 0; boss.stagger = 0; boss.roarOv = 0; boss.fin = false; cineT = 0; flashA = 0; novaRing.visible = false;
+  { const sc = cellCenter(CX, SZ); player.pos.set(sc.x, 0, sc.z); } player.yaw = 0; player.pitch = 0; player.hp = 100;
   for (const p of projectiles) scene.remove(p.m); projectiles.length = 0;
   for (const s of [...skitters]) killSkitter(s, true);
   spawnT = 5; score = 0; combo = 0; comboT = 0; bossBonus = 0; kills = 0; shotsF = 0; shotsH = 0; playTime = 0; overT = 0; dmgA = 0;
@@ -2369,7 +2371,7 @@ const brute = { asleep: true, hp: Math.round(420 * SM * [1, 1.6, 0.9, 1.2][MK]),
                 swipeCd: 2.5, chargeCd: 7, chargeDir: V3(), hitDone: false, blend: 0, phase: 0, tilt: BTILT, hip: 0.98, hit: 0, stunT: 0, lungeV: 0 };
 function resetBrute() {
   Object.assign(brute, { hp: brute.max, dead: false, deathT: 0, deadTime: 0, thud: false, state: 'approach', t: 0, swipeCd: 2.5, chargeCd: 7, blend: 0, hit: 0, hitDone: false });
-  { const hc = cellCenter(11, 11); brute.pos.set(hc.x, 0, hc.z); } brute.asleep = true; brute.yaw = Math.PI; bRoot.visible = true; gStage = 'mid'; boss.dormant = true; root.visible = false; worm.g.visible = false; worm.warn.visible = false; ma.g.visible = false; ma.warn.visible = false;
+  { const hc = cellCenter(CX, HZ); brute.pos.set(hc.x, 0, hc.z); } brute.asleep = true; brute.yaw = Math.PI; bRoot.visible = true; gStage = 'mid'; boss.dormant = true; root.visible = false; worm.g.visible = false; worm.warn.visible = false; ma.g.visible = false; ma.warn.visible = false;
   $('bossName').textContent = MIDNAME;
 }
 function setBruteState(s, dur) { brute.state = s; brute.t = 0; brute.dur = dur; brute.hitDone = false; }
@@ -2428,7 +2430,7 @@ if (MK) {
     head.add(M(new THREE.SphereGeometry(1, 12, 8), mouthMat, 0, -0.14, 0.26, 0.2, 0.08, 0.06)); mid.jaw = jaw;
     for (const s of [-1, 1]) head.add(M(new THREE.SphereGeometry(0.05, 6, 5), pit, s * 0.14, 0.08, 0.28));
     { const up = limb(body, 1.0, 0.5, 0.42, fat, -1.45, 1.45, 0); up.p.add(M(new THREE.SphereGeometry(0.55, 12, 9), dark, 0, 0.05, 0)); const hd = new THREE.Group(); const fo = limb(up.e, 1.0, 0.42, 0.34, fat, 0, 0, 0); fo.e.add(hd); up.e.add(M(new THREE.SphereGeometry(0.42, 10, 8), dark, 0, 0, 0)); hd.add(M(new THREE.SphereGeometry(0.58, 12, 9), dark, 0, -0.1, 0.05)); for (let k = 0; k < 5; k++) { const sp = cone(0.07, 0.3, toothMat, 5); sp.position.set((k - 2) * 0.17, -0.15, 0.5); sp.rotation.x = Math.PI / 2; hd.add(sp); } mid.arms.push({ p: up.p, e: up.e, fore: fo, hd }); mark('hand-1', fo.e); }   // swollen club of a fist
-    { const up = limb(body, 1.3, 0.2, 0.15, fat, 1.45, 1.5, 0); up.p.add(M(new THREE.SphereGeometry(0.26, 10, 8), dark, 0, 0, 0)); const hd = new THREE.Group(); const fo = limb(up.e, 1.3, 0.14, 0.09, fat, 0, 0, 0); fo.e.add(hd); up.e.add(M(new THREE.SphereGeometry(0.17, 8, 6), dark, 0, 0, 0)); for (let f = 0; f < 5; f++) { const c = cone(0.025, 0.55, toothMat, 4); c.position.set((f - 2) * 0.07, -0.2, 0.04); c.rotation.x = Math.PI; hd.add(c); } mid.arms.push({ p: up.p, e: up.e, fore: fo, hd }); mark('hand1', fo.e); }   // long thin arm with long fingers
+    { const up = limb(body, 1.3, 0.2, 0.15, fat, 1.45, 1.5, 0); up.p.add(M(new THREE.SphereGeometry(0.26, 10, 8), dark, 0, 0, 0)); const hd = new THREE.Group(); const fo = limb(up.e, 1.3, 0.14, 0.09, fat, 0, 0, 0); fo.e.add(hd); up.e.add(M(new THREE.SphereGeometry(0.17, 8, 6), dark, 0, 0, 0)); for (let f = 0; f < 5; f++) { const c = cone(0.025, 0.55, toothMat, 4); c.position.set((f - 2) * 0.07, -0.2, 0.04); c.rotation.x = Math.PI; hd.add(c); (hd.userData.fg = hd.userData.fg || []).push(c); } mid.arms.push({ p: up.p, e: up.e, fore: fo, hd }); mark('hand1', fo.e); }   // long thin arm with long fingers
     mark('belly', body);
     mid.spheres = (W) => [{ c: W(head), r: 0.5, dmg: 24, head: true }, { c: mid.body.localToWorld(V3(0, 0.5, 1.1)), r: 0.6, dmg: 20, head: true }, { c: mid.body.localToWorld(V3(0, 0.45, 0.2)), r: 1.35, dmg: 10, head: false }, { c: mid.body.localToWorld(V3(0, 1.5, -0.2)), r: 0.9, dmg: 8, head: false }, { c: W(mid.P.hand1), r: 0.4, dmg: 6, head: false }, { c: W(mid.P['hand-1']), r: 0.55, dmg: 6, head: false }];
   } else if (MK === 2) {     /* ---------------- PALE THING */
@@ -2486,6 +2488,7 @@ function poseGorger(B, st, de, mv, dt, t) {   // shared two-joint rig for all th
     a.p.rotation.x = u; a.p.rotation.z = z; a.fore.p.rotation.x = fo;
     let wr = 0.25 + Math.sin(p + i * Math.PI + 1.3) * 0.35 * mv + Math.sin(t * 1.9 + i * 2.1) * 0.08 - fo * 0.25;      // wrist trails the swing
     if (windup) wr = -0.8; else if (swipe) wr = -0.8 + 1.9 * ez(Math.max(0, Math.min(1, k * 1.4 - 0.15))); else if (roar) wr = 0.9 + Math.sin(t * 26) * 0.2; else if (stun) wr = 0.7;
+    if (a.hd.userData.fg) { const cu = 0.35 + Math.sin(t * 2.6 + i) * 0.12 + Math.max(0, wr) * 0.3 + (windup ? 0.5 : 0); a.hd.userData.fg.forEach((c, f) => { c.rotation.x = Math.PI - cu * (0.7 + f * 0.12) + Math.sin(t * 3.1 + f * 1.3) * 0.08; }); }   // long fingers curl and drift
     a.hd.rotation.x = wr; a.hd.rotation.z = s * (windup ? 0.3 : 0.08) + Math.sin(t * 2.3 + i) * 0.05;
   });
   head.rotation.x = -0.1 + Math.sin(t * 1.2) * 0.05 + (roar ? -0.55 : 0) + (windup ? -0.25 : 0) + (swipe ? 0.5 * ez(k) : 0) - sw * 0.03 * mv; head.rotation.y = Math.sin(t * 0.8) * (P ? 0.3 : 0.12) + sw * -0.1 * mv; head.rotation.z = sw * 0.08 * mv + (P ? Math.sin(t * 0.6) * 0.25 : 0);
@@ -2519,8 +2522,8 @@ function poseMid(B, st, de, mv, dt, t) {
 }
 
 function startMain() {
-  gStage = 'main'; grid[DOOR.cz * N + DOOR.cx] = 2; doorState.open = false; doorState.t = 0; doorState.mesh.visible = true; doorState.mesh.position.y = 0; toast('DOOR SEALED // NO ESCAPE', 2200);   // seal the arena so nobody can snipe from the corridor
-  boss.dormant = false; root.visible = !(isWorm || isMany || isWidow || isChoir); if (isWorm) wormInit(); if (isMany) manyInit(); if (isWidow) widowInit(); if (isChoir) choirInit(); { const rc = cellCenter(11, REACT.z1 > 5 ? 4 : 3); boss.pos.set(rc.x, 0, rc.z + 2); } boss.yaw = Math.PI; popT = 5; boss.attackT = 3.5; boss.hp = boss.max; cineT = 0.001; cin.r1 = cin.r2 = false; boss.p2 = false; boss.nova = 0; boss.stagger = 0; boss.roarOv = 0; boss.boomT = 0; boss.fin = false; mouseDown = false;
+  gStage = 'main'; grid[DOOR.cz * MW + DOOR.cx] = 2; doorState.open = false; doorState.t = 0; doorState.mesh.visible = true; doorState.mesh.position.y = 0; toast('DOOR SEALED // NO ESCAPE', 2200);   // seal the arena so nobody can snipe from the corridor
+  boss.dormant = false; root.visible = !(isWorm || isMany || isWidow || isChoir); if (isWorm) wormInit(); if (isMany) manyInit(); if (isWidow) widowInit(); if (isChoir) choirInit(); { const rc = cellCenter(CX, REACT.z1 > 5 ? 4 : 3); boss.pos.set(rc.x, 0, rc.z + 2); } boss.yaw = Math.PI; popT = 5; boss.attackT = 3.5; boss.hp = boss.max; cineT = 0.001; cin.r1 = cin.r2 = false; boss.p2 = false; boss.nova = 0; boss.stagger = 0; boss.roarOv = 0; boss.boomT = 0; boss.fin = false; mouseDown = false;
   walkBlend = 0; camShake = 1; sfx.boss(); $('bossName').textContent = BNAME; $('bcName').textContent = BINTRO.name; $('bcSub').textContent = BINTRO.sub;
 }
 
@@ -2603,7 +2606,7 @@ function wormSpit() {
 }
 function wormInit() {
   worm.g.visible = true; worm.st = 'exposed'; worm.t = 99; worm.emerge = 1; worm.lean = 0.2; worm.cycle = 0; worm.spitT = 2; worm.biteCd = 1.5;
-  const c = cellCenter(11, 3); worm.hx = c.x; worm.hz = c.z + 1.5; worm.tx = player.pos.x; worm.tz = player.pos.z; boss.pos.set(worm.hx, 0, worm.hz); boss.p2 = false; boss.fin = false; boss.boomT = 0;
+  const c = cellCenter(CX, 3); worm.hx = c.x; worm.hz = c.z + 1.5; worm.tx = player.pos.x; worm.tz = player.pos.z; boss.pos.set(worm.hx, 0, worm.hz); boss.p2 = false; boss.fin = false; boss.boomT = 0;
 }
 function updateWorm(dt) {
   const b = boss; if (b.dormant) return;
@@ -2698,7 +2701,7 @@ ma.g.traverse(o => { if (o.isMesh && !o.geometry.attributes.aSeed) seedGeo(o.geo
 const fleshM = new THREE.MeshStandardMaterial({ color: 0xc7a596, roughness: 0.6, emissive: 0x401010, emissiveIntensity: 0.5 });
 function manyInit() {
   ma.g.visible = true; ma.st = 'walk'; ma.t = 0; ma.cd = 2.2; ma.raise = 0; ma.strike = 0; ma.sink = 0; ma.mouth = 0; ma.arms.forEach(a => { a.hp = Math.round(48 * SM); a.dead = false; a.thr = 0; });
-  const c = cellCenter(11, REACT.z1 > 5 ? 4 : 3); boss.pos.set(c.x, 0, c.z + 2); boss.p2 = false; boss.fin = false; boss.boomT = 0; boss.yaw = Math.PI;
+  const c = cellCenter(CX, REACT.z1 > 5 ? 4 : 3); boss.pos.set(c.x, 0, c.z + 2); boss.p2 = false; boss.fin = false; boss.boomT = 0; boss.yaw = Math.PI;
 }
 function manyAlive() { return ma.arms.filter(a => !a.dead).length; }
 function manyArmHit(i, n) {
@@ -2807,7 +2810,7 @@ wd.g.traverse(o => { if (o.isMesh && !o.geometry.attributes.aSeed) seedGeo(o.geo
 const webM = new THREE.MeshStandardMaterial({ color: 0xd8d8ee, emissive: 0xb8b8ff, emissiveIntensity: 1.8, roughness: 0.4 });
 function widowInit() {
   wd.g.visible = true; wd.st = 'walk'; wd.t = 0; wd.cd = 2.4; wd.sink = 1; wd.stabT = 0; wd.mouthO = 0; wd.crouch = 0; wd.warn.visible = false; webT = 0;
-  const c = cellCenter(11, REACT.z1 > 5 ? 4 : 3); boss.pos.set(c.x, 0, c.z + 2); boss.p2 = false; boss.fin = false; boss.boomT = 0; boss.yaw = Math.PI;
+  const c = cellCenter(CX, REACT.z1 > 5 ? 4 : 3); boss.pos.set(c.x, 0, c.z + 2); boss.p2 = false; boss.fin = false; boss.boomT = 0; boss.yaw = Math.PI;
 }
 function widowSpheres() {
   const out = []; if (boss.dormant || boss.dead) return out; const W = o => o.getWorldPosition(V3());
@@ -2913,7 +2916,7 @@ ch.g.traverse(o => { if (o.isMesh && !o.geometry.attributes.aSeed) seedGeo(o.geo
 const orbM = new THREE.MeshStandardMaterial({ color: 0xffe0e0, emissive: 0xff3050, emissiveIntensity: 2.2, roughness: 0.4 });
 function choirInit() {
   ch.g.visible = true; ch.st = 'drift'; ch.t = 0; ch.cd = 2.6; ch.sink = 1; ch.mouthO = 0; ch.warn.visible = false;
-  const c = cellCenter(11, REACT.z1 > 5 ? 4 : 3); boss.pos.set(c.x, 0, c.z + 2); boss.p2 = false; boss.fin = false; boss.boomT = 0; boss.yaw = Math.PI;
+  const c = cellCenter(CX, REACT.z1 > 5 ? 4 : 3); boss.pos.set(c.x, 0, c.z + 2); boss.p2 = false; boss.fin = false; boss.boomT = 0; boss.yaw = Math.PI;
 }
 function choirSpheres() {
   const out = []; if (boss.dormant || boss.dead) return out; const W = o => o.getWorldPosition(V3());
@@ -3200,7 +3203,7 @@ function animate() {
   if (sim) { updateBoss(dt); updateBrute(dt); updateInfected(dt, t); updateSkitters(dt, t); updateProjectilesGame(dt); }
   if (state === 'play' && player.hp <= 0) { overT -= raw; if (overT <= 0) endGame(false); }
   if (state === 'play' && boss.dead && boss.deadTime > 1.0) endGame(true);
-  if (state === 'play' && gStage === 'mid' && brute.dead && brute.deadTime > 1.2 && !doorState.open) { doorState.open = true; doorState.t = 0; grid[DOOR.cz * N + DOOR.cx] = 0; addScore(2000); sfx.thud(); camShake = 0.5; toast('REACTOR DOOR UNLOCKED'); }
+  if (state === 'play' && gStage === 'mid' && brute.dead && brute.deadTime > 1.2 && !doorState.open) { doorState.open = true; doorState.t = 0; grid[DOOR.cz * MW + DOOR.cx] = 0; addScore(2000); sfx.thud(); camShake = 0.5; toast('REACTOR DOOR UNLOCKED'); }
   if (state === 'play' && gStage === 'mid' && doorState.open && inRectW(player.pos, REACT)) startMain();
 
   /* ---- camera */
@@ -3263,7 +3266,7 @@ function popManager() {
   if (skitters.length < skCap && Math.random() < 0.6) { const c = pickFarCell(12, 45); if (c) spawnSkitter(c); }
 }
 function resetWorld() {
-  grid[DOOR.cz * N + DOOR.cx] = 2; doorState.open = false; doorState.t = 0; doorState.mesh.visible = true; doorState.mesh.position.y = 0;
+  grid[DOOR.cz * MW + DOOR.cx] = 2; doorState.open = false; doorState.t = 0; doorState.mesh.visible = true; doorState.mesh.position.y = 0;
   for (const b of barrels) if (!b.alive) { b.alive = true; b.hp = 30; b.g.visible = true; addProp(b.x, b.z, 0.4); }
   placeLoot(); for (let i = pickups.length - 1; i >= 0; i--) { if (pickups[i].drop) { scene.remove(pickups[i].g); pickups.splice(i, 1); } else { pickups[i].alive = true; pickups[i].g.visible = true; } }
   resetWeapons();
@@ -3290,7 +3293,7 @@ function glueInit() {}
 window.addEventListener('error', e => { try { toast('ERROR: ' + String(e.message).slice(0, 90), 8000); } catch (_) {} });
 renderer.debug.onShaderError = (gl, prog, vs, fs) => { try { toast('SHADER ERROR (see console)', 10000); } catch (_) {} };
 
-window.__fps = { wd, ch, mid, brute,  secrets, openSecret, bRoot, get gStage() { return gStage; }, hatches, ma, worm, updateWorm, get cineT() { return cineT; }, set cineT(v) { cineT = v; }, get barrels() { return barrels; }, explodeBarrel, renderer, losClear, solidAt, summonCeiling, fireNova, get score() { return score; }, addScore, DIFFS, setDiff, endGame, wst, WEAPONS, switchTo, tryFire, giveAll() { wst.owned.shotgun = wst.owned.plasma = true; wst.ammo.shells = 20; wst.ammo.cells = 60; hudKey = ''; }, bolts, makeLoot, pickups, damageBrute, brute, infected, spawnInfected, killInfected, grid, flow, doorState, pickups, wakeBrute, startMain, resetWorld, get gStage() { return gStage; }, boss, player, skitters, shootPlayer, spawnSkitter, begin, damageBoss, hurtPlayer, get state() { return state; }, camera, scene, CS, N, cellCenter, HALL, REACT };
+window.__fps = { wd, ch, mid, brute,  secrets, openSecret, bRoot, get gStage() { return gStage; }, hatches, ma, worm, updateWorm, get cineT() { return cineT; }, set cineT(v) { cineT = v; }, get barrels() { return barrels; }, explodeBarrel, renderer, losClear, solidAt, summonCeiling, fireNova, get score() { return score; }, addScore, DIFFS, setDiff, endGame, wst, WEAPONS, switchTo, tryFire, giveAll() { wst.owned.shotgun = wst.owned.plasma = true; wst.ammo.shells = 20; wst.ammo.cells = 60; hudKey = ''; }, bolts, makeLoot, pickups, damageBrute, brute, infected, spawnInfected, killInfected, grid, flow, doorState, pickups, wakeBrute, startMain, resetWorld, get gStage() { return gStage; }, boss, player, skitters, shootPlayer, spawnSkitter, begin, damageBoss, hurtPlayer, get state() { return state; }, camera, scene, CS, MW, MH, cellCenter, HALL, REACT };
 
 /* =========================================================================
    SPRITE BAKE  (open fps.html?bake)  -- renders the 3D creatures into 8-direction sprite atlases for the 2D version
