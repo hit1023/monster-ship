@@ -590,6 +590,7 @@ const G = (x, z) => (x < 0 || z < 0 || x >= N || z >= N) ? 1 : grid[z * N + x];
 const cellCenter = (cx, cz) => V3((cx + 0.5) * CS, 0, (cz + 0.5) * CS);
 const solidAt = (x, z) => G(Math.floor(x / CS), Math.floor(z / CS)) !== 0;
 const inRectW = (p, r) => { const cx = Math.floor(p.x / CS), cz = Math.floor(p.z / CS); return cx >= r.x0 && cx <= r.x1 && cz >= r.z0 && cz <= r.z1; };
+const MK = SD.mid || 0, MIDNAME = ['BRUTE', 'GORGER', 'PALE THING', 'SKIN-WALKER'][MK];   // which mid-boss this stage has
 const SM = 1 + 0.25 * (STAGE - 1), BRAID = SD.layout.braid || 0.9;   // stage 1 is almost open; later stages grow more mazelike and tougher
 let mseed = 1337; const mr = () => { mseed = (mseed * 16807) % 2147483647; return (mseed - 1) / 2147483646; };
 const deadEnds = [], spawnCells = [], openCells = [];
@@ -2349,12 +2350,12 @@ const bLegs = [1, -1].map(s => {
 });
 
 /* ----------------------------------------------------------------- state */
-const brute = { asleep: true, hp: Math.round(420 * SM), max: Math.round(420 * SM), dead: false, deathT: 0, deadTime: 0, pos: V3(0, 0, -11), yaw: 0, state: 'approach', t: 0, dur: 1, armIdx: 0,
+const brute = { asleep: true, hp: Math.round(420 * SM * [1, 1.6, 0.9, 1.2][MK]), max: Math.round(420 * SM * [1, 1.6, 0.9, 1.2][MK]), dead: false, deathT: 0, deadTime: 0, pos: V3(0, 0, -11), yaw: 0, state: 'approach', t: 0, dur: 1, armIdx: 0,
                 swipeCd: 2.5, chargeCd: 7, chargeDir: V3(), hitDone: false, blend: 0, phase: 0, tilt: BTILT, hip: 0.98, hit: 0, stunT: 0, lungeV: 0 };
 function resetBrute() {
   Object.assign(brute, { hp: brute.max, dead: false, deathT: 0, deadTime: 0, thud: false, state: 'approach', t: 0, swipeCd: 2.5, chargeCd: 7, blend: 0, hit: 0, hitDone: false });
   { const hc = cellCenter(11, 11); brute.pos.set(hc.x, 0, hc.z); } brute.asleep = true; brute.yaw = Math.PI; bRoot.visible = true; gStage = 'mid'; boss.dormant = true; root.visible = false; worm.g.visible = false; worm.warn.visible = false; ma.g.visible = false; ma.warn.visible = false;
-  $('bossName').textContent = 'BRUTE';
+  $('bossName').textContent = MIDNAME;
 }
 function setBruteState(s, dur) { brute.state = s; brute.t = 0; brute.dur = dur; brute.hitDone = false; }
 function damageBrute(n, head) {
@@ -2365,12 +2366,95 @@ function damageBrute(n, head) {
   if (B.hp <= 0) { B.dead = true; B.deathT = 0; B.thud = false; sfx.roar(false); camShake = 0.7; for (const s of [...skitters]) killSkitter(s, true); }
 }
 function bruteSpheres() {
+  if (MK) return midSpheres();
   const out = [];
   const add = (obj, loc, r, dmg, hd = false) => { const c = V3(); if (loc) { c.copy(loc); obj.localToWorld(c); } else obj.getWorldPosition(c); out.push({ c, r, dmg, head: hd }); };
   add(mawG, V3(0, 0, 0.1), 0.55, 26, true); add(bBody, null, 0.8, 10); add(bHump, null, 0.55, 9); add(bPelvis, null, 0.5, 8);
   bArms.forEach(a => { add(a.elbow, null, 0.3, 6); add(a.hand, V3(0, 0, 0.25), 0.4, 6); }); bLegs.forEach(l => add(l.knee, null, 0.3, 6));
   return out;
 }
+/* =========================================================================
+   MID-BOSS VARIANTS  --  the BRUTE AI (approach / swipe / charge / stun) drives all of them; only the body and a few numbers change.
+   1 GORGER: a huge slow man whose belly hangs open on organs and small hands.  Heavy slam, bursts into acid when it dies.
+   2 PALE THING: tall, white, eyeless.  It only hunts what it hears: every shot you fire sends it at you at speed.
+   3 SKIN-WALKER: looks almost like a person until the face splits.  Fast, charges often.
+   ========================================================================= */
+const mid = { g: new THREE.Group(), P: {}, arms: [], legs: [], jaws: [] };
+if (MK) {
+  bHips.visible = false; bRoot.add(mid.g);
+  const M = (geo, mat, x, y, z, sx = 1, sy = 1, sz = 1) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.scale.set(sx, sy, sz); return m; };
+  const emis = (c, i) => new THREE.MeshStandardMaterial({ color: 0x100004, emissive: c, emissiveIntensity: i, roughness: 0.5 });
+  const limb = (parent, len, r0, r1, mat, x, y, z) => { const p = new THREE.Group(); p.position.set(x, y, z); parent.add(p); p.add(taperTube([V3(0, 0, 0), V3(0, -len * 0.5, 0.05), V3(0, -len, 0)], r0, r1, mat, { seg: 10, rad: 9 })); const e = new THREE.Group(); e.position.y = -len; p.add(e); return { p, e }; };
+  const mark = (name, o) => { mid.P[name] = o; return o; };
+  if (MK === 1) {            /* ---------------- GORGER */
+    const fat = paleSkin(0x4a3330, 0x8a766e), dark = makeSkin({ flesh: 0x3a1a1c, bone: 0x9a7a70, scale: 5, bias: 0.1, width: 0.06, glow: 0.8, glowColor: 0xff4a30, bump: 1.0 });
+    const org = emis(0xd02a50, 1.4), org2 = emis(0xff6a3a, 1.0);
+    bruteGlow.color.setHex(0xff5a30);
+    for (const s of [-1, 1]) { const l = limb(mid.g, 1.1, 0.42, 0.3, fat, s * 0.55, 1.15, 0); mid.legs.push(l); l.e.add(M(new THREE.SphereGeometry(0.4, 10, 8), fat, 0, 0, 0.15, 1, 0.5, 1.3)); }
+    const body = new THREE.Group(); body.position.y = 1.1; mid.g.add(body); mid.body = body;
+    body.add(M(new THREE.SphereGeometry(1, 28, 20), fat, 0, 0.55, 0.15, 1.25, 1.05, 1.05));            // the belly
+    body.add(M(new THREE.SphereGeometry(1, 20, 14), fat, 0, 1.35, -0.05, 0.95, 0.65, 0.8));            // chest
+    body.add(M(new THREE.SphereGeometry(1, 12, 8), emis(0x2a0006, 1.6), 0, 0.5, 1.07, 0.12, 0.7, 0.08)); // split in the belly
+    for (let k = 0; k < 5; k++) body.add(M(new THREE.SphereGeometry(0.16, 8, 6), k % 2 ? org : org2, (k - 2) * 0.05, 0.12 + k * 0.24, 1.1, 1.4, 1, 0.8));
+    for (let k = 0; k < 4; k++) { const hand = new THREE.Group(); hand.position.set(k % 2 ? 0.12 : -0.12, 0.2 + k * 0.28, 1.12); body.add(hand); hand.add(taperTube([V3(0, 0, 0), V3(0.08 * (k % 2 ? 1 : -1), 0, 0.3), V3(0.04, 0.06, 0.55)], 0.05, 0.035, fat, { seg: 8, rad: 6 })); hand.add(M(new THREE.SphereGeometry(0.07, 8, 6), fat, 0.04, 0.06, 0.57)); for (let f = 0; f < 3; f++) { const c = cone(0.014, 0.12, toothMat, 4); c.position.set(0.04 + (f - 1) * 0.04, 0.1, 0.62); c.rotation.x = 1.2; hand.add(c); } }
+    const head = new THREE.Group(); head.position.set(0, 1.85, 0.55); body.add(head); mark('head', head);
+    head.add(blob(0.36, 0.38, 0.34, fat, { amp: 0.05, ws: 16, hs: 12 }));
+    head.add(M(new THREE.SphereGeometry(1, 12, 8), mouthMat, 0, -0.1, 0.28, 0.22, 0.12, 0.1)); mid.jaw = head.children[head.children.length - 1];
+    for (const s of [-1, 1]) head.add(M(new THREE.SphereGeometry(0.04, 6, 5), emis(0xff6a3a, 1.6), s * 0.14, 0.1, 0.3));
+    for (const s of [-1, 1]) { const a = limb(body, 1.7, 0.3, 0.25, fat, s * 1.15, 1.3, 0); a.e.add(M(new THREE.SphereGeometry(0.4, 10, 8), dark, 0, -0.1, 0.05)); mid.arms.push(a); mark('hand' + s, a.e); }
+    mark('belly', body); mid.spheres = (W) => [{ c: W(head), r: 0.5, dmg: 24, head: true }, { c: mid.body.localToWorld(V3(0, 0.55, 0.3)), r: 1.2, dmg: 11, head: false }, { c: mid.body.localToWorld(V3(0, 1.35, 0)), r: 0.8, dmg: 9, head: false }, { c: W(mid.P.hand1), r: 0.45, dmg: 6, head: false }, { c: W(mid.P['hand-1']), r: 0.45, dmg: 6, head: false }];
+  } else if (MK === 2) {     /* ---------------- PALE THING */
+    const pale = paleSkin(0x6a666e, 0xa8a4ae), grey = makeSkin({ flesh: 0x8a868e, bone: 0xdad6dc, scale: 6, bias: 0.1, width: 0.04, glow: 0.2, glowColor: 0xaaaaff, bump: 1.0 });
+    bruteGlow.color.setHex(0x9aa0ff); bruteHalo.material.color.setHex(0xaab0ff);
+    for (const s of [-1, 1]) { const l = limb(mid.g, 1.6, 0.13, 0.09, pale, s * 0.22, 1.6, 0); mid.legs.push(l); }
+    const body = new THREE.Group(); body.position.y = 1.55; mid.g.add(body); mid.body = body;
+    body.add(taperTube([V3(0, 0, 0), V3(0, 0.5, 0.18), V3(0, 1.0, 0.1)], 0.26, 0.17, pale, { seg: 12, rad: 10 }));
+    for (let r = 0; r < 6; r++) body.add(M(new THREE.TorusGeometry(0.2 - r * 0.004, 0.012, 5, 14), grey, 0, 0.12 + r * 0.14, 0.05 + r * 0.02, 1, 1, 1)).rotation.x = Math.PI / 2;   // ribs show through
+    const head = new THREE.Group(); head.position.set(0, 1.3, 0.28); body.add(head); mark('head', head);
+    head.add(blob(0.2, 0.34, 0.22, pale, { amp: 0.02, ws: 14, hs: 12 }));
+    head.add(M(new THREE.SphereGeometry(1, 10, 8), emis(0x30000a, 1.2), 0, -0.14, 0.18, 0.04, 0.2, 0.03)); mid.jaw = head.children[head.children.length - 1];
+    for (const s of [-1, 1]) { const a = limb(body, 2.5, 0.09, 0.05, pale, s * 0.3, 0.95, 0); for (let f = 0; f < 4; f++) { const c = cone(0.012, 0.35, toothMat, 4); c.position.set((f - 1.5) * 0.03, -0.12, 0.02); c.rotation.x = Math.PI; a.e.add(c); } mid.arms.push(a); mark('hand' + s, a.e); }
+    mid.spheres = (W) => [{ c: W(head), r: 0.36, dmg: 30, head: true }, { c: mid.body.localToWorld(V3(0, 0.55, 0.12)), r: 0.45, dmg: 11, head: false }, { c: mid.body.localToWorld(V3(0, 0.1, 0)), r: 0.4, dmg: 9, head: false }, { c: W(mid.P.hand1), r: 0.3, dmg: 6, head: false }, { c: W(mid.P['hand-1']), r: 0.3, dmg: 6, head: false }, { c: W(mid.legs[0].p).setY(1.0), r: 0.3, dmg: 5, head: false }];
+  } else {                   /* ---------------- SKIN-WALKER */
+    const skin = paleSkin(0x4a3430, 0x8a7a74), inner = emis(0xc01830, 1.8), rag = makeSkin({ flesh: 0x2a1a1a, bone: 0x8a7468, scale: 5, bias: 0.1, width: 0.06, glow: 0.6, glowColor: 0xff3a3a, bump: 1.0 });
+    bruteGlow.color.setHex(0xff4a40);
+    for (const s of [-1, 1]) { const l = limb(mid.g, 1.5, 0.2, 0.12, skin, s * 0.3, 1.5, 0); mid.legs.push(l); }
+    const body = new THREE.Group(); body.position.y = 1.5; mid.g.add(body); mid.body = body;
+    body.add(M(new THREE.SphereGeometry(1, 18, 14), skin, 0, 0.55, 0, 0.56, 0.7, 0.36));
+    for (let k = 0; k < 5; k++) { const f = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.7, 4), rag); f.position.set((k - 2) * 0.2, 0.0, 0.2); f.rotation.x = Math.PI; body.add(f); }   // loose skin hanging off
+    const head = new THREE.Group(); head.position.set(0, 1.35, 0.05); body.add(head); mark('head', head);
+    head.add(blob(0.2, 0.26, 0.21, skin, { amp: 0.015, ws: 16, hs: 12 }));
+    for (const s of [-1, 1]) head.add(M(new THREE.SphereGeometry(0.025, 6, 5), new THREE.MeshStandardMaterial({ color: 0x110808 }), s * 0.08, 0.06, 0.19));
+    head.add(M(new THREE.SphereGeometry(1, 12, 8), inner, 0, -0.09, 0.16, 0.12, 0.02, 0.06)); mid.mouth = head.children[head.children.length - 1];
+    for (const s of [-1, 1]) { const j = new THREE.Group(); j.position.set(0, -0.02, 0.12); head.add(j); j.add(M(new THREE.SphereGeometry(1, 10, 8), skin, s * 0.07, -0.09, 0.04, 0.09, 0.2, 0.1)); for (let k = 0; k < 4; k++) { const c = cone(0.014, 0.14, toothMat, 4); c.position.set(s * 0.07, -0.18 + k * 0.01, 0.08 - k * 0.025); c.rotation.x = Math.PI; j.add(c); } mid.jaws.push({ j, s }); }
+    for (const s of [-1, 1]) { const a = limb(body, 1.9, 0.17, 0.09, skin, s * 0.46, 1.0, 0); for (let f = 0; f < 4; f++) { const c = cone(0.012, 0.32, toothMat, 4); c.position.set((f - 1.5) * 0.03, -0.1, 0.02); c.rotation.x = Math.PI; a.e.add(c); } mid.arms.push(a); mark('hand' + s, a.e); }
+    mid.spheres = (W) => [{ c: W(head), r: 0.32, dmg: 28, head: true }, { c: mid.body.localToWorld(V3(0, 0.6, 0)), r: 0.55, dmg: 10, head: false }, { c: mid.body.localToWorld(V3(0, 0.1, 0)), r: 0.45, dmg: 8, head: false }, { c: W(mid.P.hand1), r: 0.3, dmg: 6, head: false }, { c: W(mid.P['hand-1']), r: 0.3, dmg: 6, head: false }, { c: W(mid.legs[0].p).setY(0.8), r: 0.3, dmg: 5, head: false }];
+  }
+  mid.g.traverse(o => { if (o.isMesh && !o.geometry.attributes.aSeed) seedGeo(o.geometry); });
+}
+function midSpheres() { const W = o => o.getWorldPosition(V3()); return mid.spheres(W); }
+function poseMid(B, st, de, mv, dt, t) {
+  const p = B.phase, windup = st === 'windup', swipe = st === 'swipe', charge = st === 'charge', stun = st === 'stun', roar = st === 'roar';
+  const sw = Math.sin(p), lean = MK === 2 ? 0.25 : MK === 3 ? 0.12 : 0.05;
+  const body = mid.body, base = MK === 1 ? 1.1 : MK === 2 ? 1.55 : 1.5;
+  body.position.y = base - de * 0.5 + Math.abs(sw) * (MK === 1 ? 0.12 : 0.05) * mv;
+  body.rotation.x = lean + (charge ? 0.5 : 0) + (stun ? 0.55 : 0) + (windup ? -0.25 : 0) + (swipe ? 0.3 : 0) + (roar ? -0.4 : 0) + Math.sin(t * 1.3) * 0.03 + (MK === 2 ? Math.sin(t * 0.7) * 0.08 : 0);
+  body.rotation.z = (MK === 2 ? Math.sin(t * 0.9) * 0.1 : 0) + sw * 0.05 * mv;
+  mid.legs.forEach((l, i) => { l.p.rotation.x = sw * (i ? -1 : 1) * 0.6 * mv; l.e.rotation.x = Math.max(0, -sw * (i ? -1 : 1)) * 0.5 * mv; });
+  mid.arms.forEach((a, i) => {
+    const s = i ? 1 : -1; let rx = sw * s * 0.3 * mv - 0.1, rz = s * 0.12;
+    if (windup) { rx = -2.3; rz = s * 0.2; } else if (swipe) { rx = Math.min(0.2, -2.3 + B.t / 0.22 * 2.5); } else if (roar) { rx = -2.0 + Math.sin(t * 30) * 0.1; rz = s * 0.5; } else if (charge) { rx = -0.9 + sw * s * 0.4; } else if (stun) { rx = 0.2; }
+    if (MK === 2 && !windup && !swipe) { rx += Math.sin(t * 1.1 + i) * 0.08; }
+    a.p.rotation.x = rx; a.p.rotation.z = rz; a.e.rotation.x = (windup || roar) ? -0.5 : 0.15;
+  });
+  const open = roar || windup || swipe ? 1 : stun ? 0.6 : 0;
+  if (MK === 1) { mid.jaw.scale.y = 0.12 + open * 0.14 + (Math.sin(t * 5) * 0.02); mid.P.belly.scale.setScalar(1 + Math.sin(t * 2.2) * 0.02 + (windup ? 0.05 : 0)); }
+  if (MK === 2) mid.jaw.scale.y = 0.2 + open * 0.5;
+  if (MK === 3) { mid.jaws.forEach(j => { j.j.rotation.z = -j.s * (0.15 + open * 1.0); j.j.rotation.x = open * 0.2; }); mid.mouth.scale.set(0.12 + open * 0.1, 0.02 + open * 0.18, 0.06); }
+  mid.g.rotation.z = 0;
+  bruteGlow.intensity = bruteGlow.intensity * 0.3 + B.hit * 5;
+}
+
 function startMain() {
   gStage = 'main'; grid[DOOR.cz * N + DOOR.cx] = 2; doorState.open = false; doorState.t = 0; doorState.mesh.visible = true; doorState.mesh.position.y = 0; toast('DOOR SEALED // NO ESCAPE', 2200);   // seal the arena so nobody can snipe from the corridor
   boss.dormant = false; root.visible = !(isWorm || isMany || isWidow || isChoir); if (isWorm) wormInit(); if (isMany) manyInit(); if (isWidow) widowInit(); if (isChoir) choirInit(); { const rc = cellCenter(11, REACT.z1 > 5 ? 4 : 3); boss.pos.set(rc.x, 0, rc.z + 2); } boss.yaw = Math.PI; popT = 5; boss.attackT = 3.5; boss.hp = boss.max; cineT = 0.001; cin.r1 = cin.r2 = false; boss.p2 = false; boss.nova = 0; boss.stagger = 0; boss.roarOv = 0; boss.boomT = 0; boss.fin = false; mouseDown = false;
@@ -2828,7 +2912,7 @@ function poseChoir(dt, t) {
 function updateBrute(dt) {
   const B = brute;
   B.hit = Math.max(0, B.hit - dt * 6);
-  if (B.dead) { B.deathT = Math.min(1, B.deathT + dt / 3.4); B.blend = 0; if (!B.thud && B.deathT > 0.62) { B.thud = true; sfx.thud(); camShake = 1; } if (B.deathT >= 1) B.deadTime += dt; return; }
+  if (B.dead) { B.deathT = Math.min(1, B.deathT + dt / 3.4); B.blend = 0; if (!B.thud && B.deathT > 0.62) { B.thud = true; sfx.thud(); camShake = 1; if (MK === 1) { spark(V3(B.pos.x, 1.0, B.pos.z), 2.4, 0x7aff40); toast('THE BELLY BURSTS', 1200); if (Math.hypot(player.pos.x - B.pos.x, player.pos.z - B.pos.z) < 3.8) hurtPlayer(14); } } if (B.deathT >= 1) B.deadTime += dt; return; }
   if (gStage !== 'mid') return;
   if (B.asleep) { if ((inRectW(player.pos, HALL) && Math.hypot(player.pos.x - B.pos.x, player.pos.z - B.pos.z) < 15 && player.hp > 0) || B.hp < B.max) wakeBrute(); else { B.blend = 0; return; } }
   const dx = player.pos.x - B.pos.x, dz = player.pos.z - B.pos.z, dist = Math.hypot(dx, dz) || 1e-3, alive = player.hp > 0;
@@ -2836,9 +2920,11 @@ function updateBrute(dt) {
   if (!bLos) { steerDir(B.pos, _sd); want = Math.atan2(_sd.x, _sd.z); }
   B.t += dt; B.swipeCd -= dt; B.chargeCd -= dt;
   let move = 0, turn = 3.0;
+  if (MK === 2) { if (shotsF !== B.ls) { B.ls = shotsF; B.noiseT = 2.4; } B.noiseT = Math.max(0, (B.noiseT || 0) - dt); if (!(B.noiseT > 0)) want = B.yaw + Math.sin(B.t * 0.7) * 0.5; }   // PALE THING is blind: it only follows noise
+  if (MK === 1 || MK === 2) B.chargeCd = 99;
   const st = B.state;
   if (st === 'approach') {
-    if (alive && dist > 2.8) move = 3.4;
+    if (alive && dist > 2.8) move = MK === 1 ? 2.0 : MK === 2 ? (B.noiseT > 0 ? 7.0 : 1.1) : MK === 3 ? 4.3 : 3.4;
     if (alive && B.swipeCd <= 0 && dist < 3.4) { B.armIdx = (B.armIdx + 1) % 2; setBruteState('windup', 0.55); }
     else if (alive && B.chargeCd <= 0 && dist > 6 && bLos) { setBruteState('roar', 0.75); sfx.charge(); }
   } else if (st === 'windup') {
@@ -2848,7 +2934,7 @@ function updateBrute(dt) {
     if (!B.hitDone && B.t > 0.1) {
       B.hitDone = true; sfx.boss();
       let da = Math.atan2(dx, dz) - B.yaw; da = Math.atan2(Math.sin(da), Math.cos(da));
-      if (alive && dist < 3.9 && Math.abs(da) < 1.0) { hurtPlayer(22); player.pos.x += Math.sin(B.yaw) * 1.4; player.pos.z += Math.cos(B.yaw) * 1.4; camShake = 0.8; }
+      if (alive && dist < (MK === 1 ? 4.6 : 3.9) && Math.abs(da) < 1.0) { hurtPlayer(MK === 1 ? 32 : MK === 2 ? 18 : 22); player.pos.x += Math.sin(B.yaw) * 1.4; player.pos.z += Math.cos(B.yaw) * 1.4; camShake = 0.8; }
     }
     if (B.t >= B.dur) { setBruteState('recover', 0.5); B.swipeCd = 1.8; }
   } else if (st === 'recover') { turn = 2; if (B.t >= B.dur) setBruteState('approach', 1); }
@@ -2883,6 +2969,7 @@ function poseBrute(dt, t) {
   if (!bRoot.visible) return;
   { const dd = Math.hypot(B.pos.x - player.pos.x, B.pos.z - player.pos.z); bruteHalo.material.opacity = Math.max(0, Math.min(1, (dd - 6) / 8)) * (B.dead ? 0.3 : 1); bruteGlow.intensity = (B.dead ? 3 : 2.5 + 6.5 * Math.min(1, dd / 12)); }
   B.phase += dt * (st === 'charge' ? 12 : 4.8) * mv;
+  if (MK) { poseMid(B, st, de, mv, dt, t); return; }
   let hip = 0.98, tilt = BTILT;
   if (st === 'charge') { hip = 0.82; tilt = 1.05; } else if (st === 'stun') { hip = 0.7; tilt = 1.3; }
   else if (st === 'roar') { hip = 1.1; tilt = 0.2; } else if (st === 'windup' || st === 'swipe') { hip = 1.05; tilt = 0.55; }
@@ -3131,8 +3218,8 @@ function updateObjective() {
   if (gStage === 'main') t = boss.dead ? BNAME + ' DOWN' : 'DESTROY ' + BNAME;
   else if (doorState.open) t = 'REACTOR DOOR UNLOCKED // GO NORTH';
   else if (brute.dead) t = 'THE HALL IS CLEAR';
-  else if (brute.asleep) t = 'FIND THE BRUTE // MARKED ON MAP';
-  else t = 'KILL THE BRUTE';
+  else if (brute.asleep) t = 'FIND THE ' + MIDNAME + ' // MARKED ON MAP';
+  else t = 'KILL THE ' + MIDNAME;
   const o = $('obj'); if (o.textContent !== t) o.textContent = t;
 }
 function glueInit() {}
@@ -3140,7 +3227,7 @@ function glueInit() {}
 window.addEventListener('error', e => { try { toast('ERROR: ' + String(e.message).slice(0, 90), 8000); } catch (_) {} });
 renderer.debug.onShaderError = (gl, prog, vs, fs) => { try { toast('SHADER ERROR (see console)', 10000); } catch (_) {} };
 
-window.__fps = { wd, ch, secrets, openSecret, bRoot, get gStage() { return gStage; }, hatches, ma, worm, updateWorm, get cineT() { return cineT; }, set cineT(v) { cineT = v; }, get barrels() { return barrels; }, explodeBarrel, renderer, losClear, solidAt, summonCeiling, fireNova, get score() { return score; }, addScore, DIFFS, setDiff, endGame, wst, WEAPONS, switchTo, tryFire, giveAll() { wst.owned.shotgun = wst.owned.plasma = true; wst.ammo.shells = 20; wst.ammo.cells = 60; hudKey = ''; }, bolts, makeLoot, pickups, damageBrute, brute, infected, spawnInfected, killInfected, grid, flow, doorState, pickups, wakeBrute, startMain, resetWorld, get gStage() { return gStage; }, boss, player, skitters, shootPlayer, spawnSkitter, begin, damageBoss, hurtPlayer, get state() { return state; }, camera, scene, CS, N, cellCenter, HALL, REACT };
+window.__fps = { wd, ch, mid, brute,  secrets, openSecret, bRoot, get gStage() { return gStage; }, hatches, ma, worm, updateWorm, get cineT() { return cineT; }, set cineT(v) { cineT = v; }, get barrels() { return barrels; }, explodeBarrel, renderer, losClear, solidAt, summonCeiling, fireNova, get score() { return score; }, addScore, DIFFS, setDiff, endGame, wst, WEAPONS, switchTo, tryFire, giveAll() { wst.owned.shotgun = wst.owned.plasma = true; wst.ammo.shells = 20; wst.ammo.cells = 60; hudKey = ''; }, bolts, makeLoot, pickups, damageBrute, brute, infected, spawnInfected, killInfected, grid, flow, doorState, pickups, wakeBrute, startMain, resetWorld, get gStage() { return gStage; }, boss, player, skitters, shootPlayer, spawnSkitter, begin, damageBoss, hurtPlayer, get state() { return state; }, camera, scene, CS, N, cellCenter, HALL, REACT };
 
 /* =========================================================================
    SPRITE BAKE  (open fps.html?bake)  -- renders the 3D creatures into 8-direction sprite atlases for the 2D version
@@ -3317,3 +3404,5 @@ if (BAKE) {
   }
   window.__bakeReady = true;
 }
+
+if (MK) { const sm = $('startMsg'); if (sm) sm.textContent = sm.textContent.replace(/BRUTE/g, MIDNAME); }
