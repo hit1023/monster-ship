@@ -1745,7 +1745,7 @@ function hitmarker(head) {
 /* ---------------------------------------------------------- player shooting */
 const _o = V3(), _dd = V3(), _mpos = V3();
 function bossSpheres() {
-  if (isWorm) return wormSpheres(); if (isMany) return manySpheres(); if (isWidow) return widowSpheres();
+  if (isWorm) return wormSpheres(); if (isMany) return manySpheres(); if (isWidow) return widowSpheres(); if (isChoir) return choirSpheres();
   const out = [];
   const add = (obj, loc, r, dmg, hd = false) => { const c = V3(); if (loc) { c.copy(loc); obj.localToWorld(c); } else obj.getWorldPosition(c); out.push({ c, r, dmg, head: hd }); };
   add(head, V3(0, 0.05, 0.1), 0.5, 30, true); add(chest, null, 0.78, 12); add(pelvis, null, 0.58, 10);
@@ -2150,7 +2150,7 @@ function summonCeiling(n) {
   }
 }
 function updateBoss(dt) {
-  const b = boss; if (isWorm) { updateWorm(dt); return; } if (isMany) { updateMany(dt); return; } if (isWidow) { updateWidow(dt); return; }
+  const b = boss; if (isWorm) { updateWorm(dt); return; } if (isMany) { updateMany(dt); return; } if (isWidow) { updateWidow(dt); return; } if (isChoir) { updateChoir(dt); return; }
   if (b.dormant) return;
   if (b.dead) {
     b.deathT = Math.min(1, b.deathT + dt / 4.2); b.moving = false; b.roarOv = 0; novaRing.visible = false;
@@ -2373,7 +2373,7 @@ function bruteSpheres() {
 }
 function startMain() {
   gStage = 'main'; grid[DOOR.cz * N + DOOR.cx] = 2; doorState.open = false; doorState.t = 0; doorState.mesh.visible = true; doorState.mesh.position.y = 0; toast('DOOR SEALED // NO ESCAPE', 2200);   // seal the arena so nobody can snipe from the corridor
-  boss.dormant = false; root.visible = !(isWorm || isMany || isWidow); if (isWorm) wormInit(); if (isMany) manyInit(); if (isWidow) widowInit(); { const rc = cellCenter(11, REACT.z1 > 5 ? 4 : 3); boss.pos.set(rc.x, 0, rc.z + 2); } boss.yaw = Math.PI; popT = 5; boss.attackT = 3.5; boss.hp = boss.max; cineT = 0.001; cin.r1 = cin.r2 = false; boss.p2 = false; boss.nova = 0; boss.stagger = 0; boss.roarOv = 0; boss.boomT = 0; boss.fin = false; mouseDown = false;
+  boss.dormant = false; root.visible = !(isWorm || isMany || isWidow || isChoir); if (isWorm) wormInit(); if (isMany) manyInit(); if (isWidow) widowInit(); if (isChoir) choirInit(); { const rc = cellCenter(11, REACT.z1 > 5 ? 4 : 3); boss.pos.set(rc.x, 0, rc.z + 2); } boss.yaw = Math.PI; popT = 5; boss.attackT = 3.5; boss.hp = boss.max; cineT = 0.001; cin.r1 = cin.r2 = false; boss.p2 = false; boss.nova = 0; boss.stagger = 0; boss.roarOv = 0; boss.boomT = 0; boss.fin = false; mouseDown = false;
   walkBlend = 0; camShake = 1; sfx.boss(); $('bossName').textContent = BNAME; $('bcName').textContent = BINTRO.name; $('bcSub').textContent = BINTRO.sub;
 }
 
@@ -2384,8 +2384,8 @@ function startMain() {
 const BINTRO = { creature: { name: 'CREATURE-01', sub: '// REACTOR HIVE', f1: '255,255,255', f2: '255,90,40' }, worm: { name: 'DUNE WORM', sub: '// THE SAND BENEATH', f1: '255,200,110', f2: '255,150,60' }, many: { name: 'MANY-ARM', sub: '// TOO MANY HANDS', f1: '255,60,70', f2: '150,20,40' }, widow: { name: 'WIDOW', sub: '// SHE SINGS TO THE WEB', f1: '225,225,255', f2: '120,60,170' }, choir: { name: 'CHOIR', sub: '// MANY MOUTHS, ONE SONG', f1: '255,255,255', f2: '200,60,80' } }[['creature', 'worm', 'many', 'widow', 'choir'][SD.boss]];
 const BIDX = SD.boss;
 const BNAME = { creature: 'CREATURE-01', worm: 'DUNE WORM', many: 'MANY-ARM', widow: 'WIDOW', choir: 'CHOIR' }[['creature', 'worm', 'many', 'widow', 'choir'][SD.boss]];
-const BK = ['creature', 'worm', 'many', 'widow', 'choir'][SD.boss], isWorm = BK === 'worm', isMany = BK === 'many', isWidow = BK === 'widow';
-boss.max = boss.hp = Math.round(800 * SM * (isWorm ? 1.7 : isMany ? 2.0 : isWidow ? 2.2 : 1));   // the stage 2/3 bosses are huge and were dying too fast
+const BK = ['creature', 'worm', 'many', 'widow', 'choir'][SD.boss], isWorm = BK === 'worm', isMany = BK === 'many', isWidow = BK === 'widow', isChoir = BK === 'choir';
+boss.max = boss.hp = Math.round(800 * SM * (isWorm ? 1.7 : isMany ? 2.0 : isWidow ? 2.2 : isChoir ? 2.0 : 1));   // the stage 2/3 bosses are huge and were dying too fast
 const WN = 18;
 const worm = { g: new THREE.Group(), segs: [], st: 'burrow', t: 0, emerge: 0, lean: 0, hx: 0, hz: 0, tx: 0, tz: 0, spitT: 0, biteCd: 0, cycle: 0, mx: 0, mz: 0, phase: 0 };
 scene.add(worm.g); worm.g.visible = false;
@@ -2732,6 +2732,98 @@ function poseWidow(dt, t) {
   });
 }
 
+/* =========================================================================
+   CHOIR  --  a pillar of fused heads that are all mouth.  It sings orbs in a spiral and, after a long breath in, screams: the shockwave
+   is stopped by anything solid between you and it, so you fight it from cover.
+   ========================================================================= */
+const ch = { g: new THREE.Group(), heads: [], col: null, crown: null, st: 'drift', t: 0, cd: 2.5, phase: 0, sink: 0, mouthO: 0, fired: 0, spin: 0, shot: false, hit: 0 };
+scene.add(ch.g); ch.g.visible = false;
+{
+  const skin = makeSkin({ flesh: 0x1a0c10, bone: 0x8a7a80, scale: 7, bias: 0.15, width: 0.05, glow: 0.8, glowColor: 0xff3050, bump: 1.0 });
+  const pale = paleSkin(0x5a4246, 0x9a8c90);
+  const M = (geo, mat, x, y, z, sx = 1, sy = 1, sz = 1) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.scale.set(sx, sy, sz); return m; };
+  ch.col = new THREE.Group(); ch.col.scale.set(0.85, 0.42, 0.85); ch.g.add(ch.col);   // the ceiling is only 3.3 high, so the pillar is squat
+  ch.col.add(taperTube([V3(0, 0, 0), V3(0.3, 2.5, 0.2), V3(-0.2, 5, -0.1), V3(0, 7.2, 0)], 1.25, 0.6, skin, { seg: 20, rad: 14 }));
+  ch.col.add(M(new THREE.SphereGeometry(1.7, 20, 14), skin, 0, 0.5, 0, 1, 0.7, 1));
+  const N = 15;
+  for (let i = 0; i < N; i++) {
+    const y = 0.9 + i * 0.42, a = i * 0.95, r = 1.0 - i * 0.025, sc = 0.62 - i * 0.012;
+    const h = new THREE.Group(); h.position.set(Math.sin(a) * r, y, Math.cos(a) * r); h.rotation.y = a; ch.col.add(h);
+    h.add(blob(0.42 * sc / 0.5, 0.52 * sc / 0.5, 0.4 * sc / 0.5, pale, { amp: 0.03, ws: 18, hs: 14 }));
+    const mo = M(new THREE.SphereGeometry(1, 14, 10), mouthMat, 0, -0.12 * sc, 0.36 * sc * 1.2, 0.2 * sc / 0.5, 0.12 * sc / 0.5, 0.1); h.add(mo);
+    for (let k = 0; k < 6; k++) { const t = cone(0.03, 0.14, toothMat, 5); const tt = k / 5 - 0.5; t.position.set(tt * 0.34 * sc / 0.5, -0.04 * sc - (k % 2 ? 0.2 : 0), 0.42 * sc / 0.5 * 0.9); t.rotation.x = (k % 2 ? 1 : -1) * Math.PI / 2 * 0.0 + (k % 2 ? 0 : Math.PI); h.add(t); }
+    for (const s of [-1, 1]) h.add(M(new THREE.SphereGeometry(0.03, 6, 5), mouthMat, s * 0.14 * sc / 0.5, 0.16 * sc / 0.5, 0.36 * sc / 0.5));
+    ch.heads.push({ g: h, mo, sc, ph: i * 0.7, base: new THREE.Vector3(Math.sin(a) * r, y, Math.cos(a) * r), a });
+  }
+  const cr = new THREE.Group(); cr.position.set(0, 7.5, 0); ch.col.add(cr); ch.crown = cr;
+  cr.add(blob(0.95, 0.85, 0.95, pale, { amp: 0.04, ws: 24, hs: 18 }));
+  ch.cmouth = M(new THREE.SphereGeometry(1, 16, 12), mouthMat, 0, 0.0, 0.55, 0.5, 0.4, 0.4); cr.add(ch.cmouth);
+  for (let k = 0; k < 12; k++) { const a = k / 12 * Math.PI * 2, t = cone(0.07, 0.4, toothMat, 6); t.position.set(Math.sin(a) * 0.46, Math.cos(a) * 0.38, 0.6); t.rotation.x = Math.PI / 2; t.lookAt(cr.position.x + t.position.x * 0, cr.position.y, cr.position.z + 3); cr.add(t); }
+  for (const s of [-1, 1]) cr.add(M(new THREE.SphereGeometry(0.06, 8, 6), mouthMat, s * 0.42, 0.42, 0.7));
+  const wr = new THREE.Mesh(new THREE.RingGeometry(0.4, 0.6, 48), new THREE.MeshBasicMaterial({ color: 0xffd0d0, transparent: true, opacity: 0, side: THREE.DoubleSide, toneMapped: false, blending: THREE.AdditiveBlending, depthWrite: false })); wr.rotation.x = -Math.PI / 2; wr.position.y = 0.1; wr.visible = false; scene.add(wr); ch.warn = wr;
+}
+ch.g.traverse(o => { if (o.isMesh && !o.geometry.attributes.aSeed) seedGeo(o.geometry); });
+const orbM = new THREE.MeshStandardMaterial({ color: 0xffe0e0, emissive: 0xff3050, emissiveIntensity: 2.2, roughness: 0.4 });
+function choirInit() {
+  ch.g.visible = true; ch.st = 'drift'; ch.t = 0; ch.cd = 2.6; ch.sink = 1; ch.mouthO = 0; ch.warn.visible = false;
+  const c = cellCenter(11, REACT.z1 > 5 ? 4 : 3); boss.pos.set(c.x, 0, c.z + 2); boss.p2 = false; boss.fin = false; boss.boomT = 0; boss.yaw = Math.PI;
+}
+function choirSpheres() {
+  const out = []; if (boss.dormant || boss.dead) return out; const W = o => o.getWorldPosition(V3());
+  out.push({ c: W(ch.crown), r: 0.75, dmg: 30, head: true });
+  ch.heads.forEach((h, i) => out.push({ c: W(h.g), r: 0.34, dmg: i > 9 ? 22 : 14, head: true }));
+  out.push({ c: ch.col.localToWorld(V3(0, 1.0, 0)), r: 1.3, dmg: 6, head: false }); out.push({ c: ch.col.localToWorld(V3(0, 4.0, 0)), r: 0.9, dmg: 6, head: false });
+  return out;
+}
+function choirOrb(a, sp, y) {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(0.26, 10, 8), orbM), h = ch.crown.getWorldPosition(V3()); m.position.set(h.x, y, h.z); scene.add(m);
+  projectiles.push({ m, v: V3(Math.sin(a) * sp, 0, Math.cos(a) * sp), life: 3.6, dmg: 9, col: 0xff4060 });
+}
+function updateChoir(dt) {
+  const b = boss; if (b.dormant) return;
+  ch.phase += dt; ch.hit = Math.max(0, ch.hit - dt * 6);
+  if (b.dead) {
+    b.deathT = Math.min(1, b.deathT + dt / 4.4); ch.sink = b.deathT; ch.warn.visible = false; b.moving = false;
+    if (b.deathT < 0.95) { b.boomT -= dt; if (b.boomT <= 0) { b.boomT = 0.1 + Math.random() * 0.1; const p = V3(b.pos.x + (Math.random() - 0.5) * 2.5, 0.5 + Math.random() * 6, b.pos.z + (Math.random() - 0.5) * 2.5); spark(p, 1.0 + Math.random() * 1.3, Math.random() < 0.5 ? 0xffe0e0 : 0xff3a4a); if (Math.random() < 0.4) sfx.boom(0.6); } }
+    if (!b.thud && b.deathT > 0.7) { b.thud = true; sfx.thud(); camShake = 1; flashA = 0.9; flashRGB = '255,255,255'; bigBlast(V3(b.pos.x, 1.2, b.pos.z)); }
+    if (b.deathT >= 1) { b.deadTime += dt; if (!b.fin) { b.fin = true; flashA = 1; flashRGB = '255,240,220'; sfx.boom(1.4); } }
+    return;
+  }
+  const dx = player.pos.x - b.pos.x, dz = player.pos.z - b.pos.z, dist = Math.hypot(dx, dz), enr = b.hp < b.max * 0.5;
+  if (enr && !b.p2 && cineT <= 0) { b.p2 = true; sfx.roar(true); camShake = 1; flashA = 0.6; flashRGB = '255,40,60'; toast('CHOIR // ALL VOICES AT ONCE', 2200); }
+  b.yaw = lerpAngle(b.yaw, Math.atan2(dx, dz), 1 - Math.exp(-dt * 1.4));
+  if (cineT > 0) { ch.sink = Math.max(0, 1 - cineT / 2.4); ch.mouthO = 0.4; b.moving = false; return; }
+  ch.sink = 0; if (player.hp <= 0) { b.moving = false; return; }
+  const los = losClear(b.pos.x, b.pos.z, player.pos.x, player.pos.z);
+  ch.mouthO = lerp(ch.mouthO, (ch.st === 'scream' || ch.st === 'sing') ? 1 : 0.3, 1 - Math.exp(-dt * 5));
+  if (ch.st === 'drift') {
+    if (dist > 8 || !los) { const sp = enr ? 2.6 : 1.8; steerDir(b.pos, _sd); b.pos.x += _sd.x * sp * dt; b.pos.z += _sd.z * sp * dt; b.moving = true; } else b.moving = false;
+    resolve(b.pos, 1.5); ch.cd -= dt;
+    if (ch.cd <= 0 && los) { ch.t = 0; ch.fired = 0; ch.shot = false; if (dist > 5 && Math.random() < (enr ? 0.5 : 0.35)) { ch.st = 'scream'; sfx.charge(); toast('IT BREATHES IN // TAKE COVER', 1600); } else ch.st = 'sing'; }
+  } else if (ch.st === 'sing') {
+    b.moving = false; ch.t += dt; ch.spin += dt * 2.2;
+    const every = enr ? 0.14 : 0.2;
+    while (ch.t > 0.4 + ch.fired * every && ch.fired < (enr ? 16 : 10)) { const a = ch.fired * 0.8 + ch.spin; choirOrb(a, 8.5, 1.3); if (enr) choirOrb(a + Math.PI, 8.5, 1.3); ch.fired++; sfx.spit(0.6); }
+    if (ch.t > 0.4 + (enr ? 16 : 10) * every + 0.5) { ch.st = 'drift'; ch.cd = (enr ? 0.9 : 1.6) + Math.random() * 0.8; }
+  } else if (ch.st === 'scream') {
+    b.moving = false; ch.t += dt; ringHint();
+    ch.warn.visible = ch.t < 1.7; const k = Math.min(1, ch.t / 1.7); ch.warn.position.set(b.pos.x, 0.1, b.pos.z); ch.warn.scale.setScalar(1 + (1 - k) * 14); ch.warn.material.opacity = 0.15 + 0.5 * k;
+    camShake = Math.max(camShake, 0.15 + k * 0.35);
+    if (ch.t >= 1.7 && !ch.shot) {
+      ch.shot = true; ch.warn.visible = false; camShake = 1; flashA = 0.5; flashRGB = '255,255,255'; sfx.roar(true); sfx.boom(1.0);
+      if (los && dist < 26 && player.hp > 0) { hurtPlayer(enr ? 30 : 24, b.pos.x, b.pos.z); toast('SCREAM', 700); } else toast('COVER HELD', 900);
+    }
+    if (ch.t > 2.5) { ch.st = 'drift'; ch.cd = (enr ? 1.0 : 1.8) + Math.random() * 0.8; }
+  }
+}
+function poseChoir(dt, t) {
+  ch.g.visible = !boss.dormant; if (boss.dormant) return;
+  const b = boss, p = ch.phase; ch.g.position.set(b.pos.x, -ch.sink * 4.5, b.pos.z); ch.g.rotation.y = b.yaw;
+  ch.col.rotation.y = Math.sin(p * 0.5) * 0.25; ch.col.rotation.z = Math.sin(p * 0.7) * 0.03; ch.col.position.y = Math.sin(p * 1.3) * 0.08;
+  ch.heads.forEach(h => { const o = ch.mouthO; h.mo.scale.y = 0.12 * h.sc / 0.5 * (0.6 + o * 2.6 + Math.sin(p * 4 + h.ph) * 0.4 * o); h.mo.scale.x = 0.2 * h.sc / 0.5 * (1 + o * 0.4); h.g.rotation.x = Math.sin(p * 1.1 + h.ph) * 0.12 - o * 0.15; });
+  ch.cmouth.scale.set(0.5 + ch.mouthO * 0.15, 0.4 + ch.mouthO * 0.75, 0.4); ch.crown.rotation.z = Math.sin(p * 0.8) * 0.08;
+}
+
 /* -------------------------------------------------------------------- AI */
 function updateBrute(dt) {
   const B = brute;
@@ -2859,7 +2951,7 @@ function updatePlayer(dt) {
 
 function poseBoss(dt, t) {
   poseBrute(dt, t);   // the mid-boss exists on every stage; posing it here (before the worm/many early return) fixed an invisible BRUTE on stages 2+
-  if (isWorm) { root.visible = false; poseWorm(dt, t); return; } if (isMany) { root.visible = false; poseMany(dt, t); return; } if (isWidow) { root.visible = false; poseWidow(dt, t); return; }
+  if (isWorm) { root.visible = false; poseWorm(dt, t); return; } if (isMany) { root.visible = false; poseMany(dt, t); return; } if (isWidow) { root.visible = false; poseWidow(dt, t); return; } if (isChoir) { root.visible = false; poseChoir(dt, t); return; }
   const enr = boss.hp < boss.max * 0.5 && !boss.dead;
   walkBlend = lerp(walkBlend, boss.moving ? 1 : 0, 1 - Math.exp(-dt * 4));
   const W = enr ? 6.2 : 5.0, A = 0.42;
@@ -3048,7 +3140,7 @@ function glueInit() {}
 window.addEventListener('error', e => { try { toast('ERROR: ' + String(e.message).slice(0, 90), 8000); } catch (_) {} });
 renderer.debug.onShaderError = (gl, prog, vs, fs) => { try { toast('SHADER ERROR (see console)', 10000); } catch (_) {} };
 
-window.__fps = { wd, secrets, openSecret, bRoot, get gStage() { return gStage; }, hatches, ma, worm, updateWorm, get cineT() { return cineT; }, set cineT(v) { cineT = v; }, get barrels() { return barrels; }, explodeBarrel, renderer, losClear, solidAt, summonCeiling, fireNova, get score() { return score; }, addScore, DIFFS, setDiff, endGame, wst, WEAPONS, switchTo, tryFire, giveAll() { wst.owned.shotgun = wst.owned.plasma = true; wst.ammo.shells = 20; wst.ammo.cells = 60; hudKey = ''; }, bolts, makeLoot, pickups, damageBrute, brute, infected, spawnInfected, killInfected, grid, flow, doorState, pickups, wakeBrute, startMain, resetWorld, get gStage() { return gStage; }, boss, player, skitters, shootPlayer, spawnSkitter, begin, damageBoss, hurtPlayer, get state() { return state; }, camera, scene, CS, N, cellCenter, HALL, REACT };
+window.__fps = { wd, ch, secrets, openSecret, bRoot, get gStage() { return gStage; }, hatches, ma, worm, updateWorm, get cineT() { return cineT; }, set cineT(v) { cineT = v; }, get barrels() { return barrels; }, explodeBarrel, renderer, losClear, solidAt, summonCeiling, fireNova, get score() { return score; }, addScore, DIFFS, setDiff, endGame, wst, WEAPONS, switchTo, tryFire, giveAll() { wst.owned.shotgun = wst.owned.plasma = true; wst.ammo.shells = 20; wst.ammo.cells = 60; hudKey = ''; }, bolts, makeLoot, pickups, damageBrute, brute, infected, spawnInfected, killInfected, grid, flow, doorState, pickups, wakeBrute, startMain, resetWorld, get gStage() { return gStage; }, boss, player, skitters, shootPlayer, spawnSkitter, begin, damageBoss, hurtPlayer, get state() { return state; }, camera, scene, CS, N, cellCenter, HALL, REACT };
 
 /* =========================================================================
    SPRITE BAKE  (open fps.html?bake)  -- renders the 3D creatures into 8-direction sprite atlases for the 2D version
