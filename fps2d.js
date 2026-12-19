@@ -17,7 +17,7 @@ const solidAt = (x, z) => G(Math.floor(x / CS), Math.floor(z / CS)) !== 0;
 let STAGE = 1, SM = 1, BRAID = 0.9, carry = null, carryIn = 0, endWin = false;
 const BOSSES = [{ k: 'boss', name: 'CREATURE-01', sp: 1, hp: 1 }, { k: 'worm', name: 'DUNE WORM', sp: 1.15, hp: 1.7 }, { k: 'many', name: 'MANY-ARM', sp: 1.35, hp: 2.0 }];
 let SD = stageDef(1);
-const bossDef = () => BOSSES[SD.boss];
+const bossDef = () => BOSSES[SD.boss] || BOSSES[SD.boss % 3];   // bosses beyond the baked ones fall back until their sprites exist
 const FOG = { r: 10, g: 8, b: 14 };
 const setStage = n => {
   STAGE = n; SM = 1 + 0.25 * (n - 1); SD = stageDef(n); BRAID = SD.layout.braid || 0.9;

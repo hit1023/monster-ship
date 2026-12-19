@@ -1745,7 +1745,7 @@ function hitmarker(head) {
 /* ---------------------------------------------------------- player shooting */
 const _o = V3(), _dd = V3(), _mpos = V3();
 function bossSpheres() {
-  if (isWorm) return wormSpheres(); if (isMany) return manySpheres();
+  if (isWorm) return wormSpheres(); if (isMany) return manySpheres(); if (isWidow) return widowSpheres();
   const out = [];
   const add = (obj, loc, r, dmg, hd = false) => { const c = V3(); if (loc) { c.copy(loc); obj.localToWorld(c); } else obj.getWorldPosition(c); out.push({ c, r, dmg, head: hd }); };
   add(head, V3(0, 0.05, 0.1), 0.5, 30, true); add(chest, null, 0.78, 12); add(pelvis, null, 0.58, 10);
@@ -2150,7 +2150,7 @@ function summonCeiling(n) {
   }
 }
 function updateBoss(dt) {
-  const b = boss; if (isWorm) { updateWorm(dt); return; } if (isMany) { updateMany(dt); return; }
+  const b = boss; if (isWorm) { updateWorm(dt); return; } if (isMany) { updateMany(dt); return; } if (isWidow) { updateWidow(dt); return; }
   if (b.dormant) return;
   if (b.dead) {
     b.deathT = Math.min(1, b.deathT + dt / 4.2); b.moving = false; b.roarOv = 0; novaRing.visible = false;
@@ -2196,7 +2196,7 @@ function updateProjectilesGame(dt) {
     const p = projectiles[i], pos = p.m.position; let kill = false;
     p.life -= dt; pos.addScaledVector(p.v, dt);
     if (pos.y < 0 || pos.y > WH || solidAt(pos.x, pos.z)) kill = true;
-    if (!kill && player.hp > 0 && Math.hypot(pos.x - player.pos.x, pos.z - player.pos.z) < 0.55 && pos.y < 1.9 && pos.y > 0) { hurtPlayer(p.dmg || 14, player.pos.x - p.v.x, player.pos.z - p.v.z); kill = true; }
+    if (!kill && player.hp > 0 && Math.hypot(pos.x - player.pos.x, pos.z - player.pos.z) < 0.55 && pos.y < 1.9 && pos.y > 0) { hurtPlayer(p.dmg || 14, player.pos.x - p.v.x, player.pos.z - p.v.z); if (p.web) { webT = 2.8; toast('STUCK IN WEB', 900); } kill = true; }
     if (kill) { spark(pos, 0.6, p.col || 0xff3a24); scene.remove(p.m); projectiles.splice(i, 1); }
     else if (p.life <= 0) { scene.remove(p.m); projectiles.splice(i, 1); }
   }
@@ -2373,7 +2373,7 @@ function bruteSpheres() {
 }
 function startMain() {
   gStage = 'main'; grid[DOOR.cz * N + DOOR.cx] = 2; doorState.open = false; doorState.t = 0; doorState.mesh.visible = true; doorState.mesh.position.y = 0; toast('DOOR SEALED // NO ESCAPE', 2200);   // seal the arena so nobody can snipe from the corridor
-  boss.dormant = false; root.visible = !(isWorm || isMany); if (isWorm) wormInit(); if (isMany) manyInit(); { const rc = cellCenter(11, REACT.z1 > 5 ? 4 : 3); boss.pos.set(rc.x, 0, rc.z + 2); } boss.yaw = Math.PI; popT = 5; boss.attackT = 3.5; boss.hp = boss.max; cineT = 0.001; cin.r1 = cin.r2 = false; boss.p2 = false; boss.nova = 0; boss.stagger = 0; boss.roarOv = 0; boss.boomT = 0; boss.fin = false; mouseDown = false;
+  boss.dormant = false; root.visible = !(isWorm || isMany || isWidow); if (isWorm) wormInit(); if (isMany) manyInit(); if (isWidow) widowInit(); { const rc = cellCenter(11, REACT.z1 > 5 ? 4 : 3); boss.pos.set(rc.x, 0, rc.z + 2); } boss.yaw = Math.PI; popT = 5; boss.attackT = 3.5; boss.hp = boss.max; cineT = 0.001; cin.r1 = cin.r2 = false; boss.p2 = false; boss.nova = 0; boss.stagger = 0; boss.roarOv = 0; boss.boomT = 0; boss.fin = false; mouseDown = false;
   walkBlend = 0; camShake = 1; sfx.boss(); $('bossName').textContent = BNAME; $('bcName').textContent = BINTRO.name; $('bcSub').textContent = BINTRO.sub;
 }
 
@@ -2381,11 +2381,11 @@ function startMain() {
 /* =========================================================================
    DUNE WORM  --  final boss of even-numbered stages.  Tunnels under the reactor floor, telegraphs, erupts, then spits acid while exposed.
    ========================================================================= */
-const BINTRO = { creature: { name: 'CREATURE-01', sub: '// REACTOR HIVE', f1: '255,255,255', f2: '255,90,40' }, worm: { name: 'DUNE WORM', sub: '// THE SAND BENEATH', f1: '255,200,110', f2: '255,150,60' }, many: { name: 'MANY-ARM', sub: '// TOO MANY HANDS', f1: '255,60,70', f2: '150,20,40' } }[['creature', 'worm', 'many'][SD.boss]];
+const BINTRO = { creature: { name: 'CREATURE-01', sub: '// REACTOR HIVE', f1: '255,255,255', f2: '255,90,40' }, worm: { name: 'DUNE WORM', sub: '// THE SAND BENEATH', f1: '255,200,110', f2: '255,150,60' }, many: { name: 'MANY-ARM', sub: '// TOO MANY HANDS', f1: '255,60,70', f2: '150,20,40' }, widow: { name: 'WIDOW', sub: '// SHE SINGS TO THE WEB', f1: '225,225,255', f2: '120,60,170' }, choir: { name: 'CHOIR', sub: '// MANY MOUTHS, ONE SONG', f1: '255,255,255', f2: '200,60,80' } }[['creature', 'worm', 'many', 'widow', 'choir'][SD.boss]];
 const BIDX = SD.boss;
-const BNAME = { creature: 'CREATURE-01', worm: 'DUNE WORM', many: 'MANY-ARM' }[['creature', 'worm', 'many'][SD.boss]];
-const BK = ['creature', 'worm', 'many'][SD.boss], isWorm = BK === 'worm', isMany = BK === 'many';
-boss.max = boss.hp = Math.round(800 * SM * (isWorm ? 1.7 : isMany ? 2.0 : 1));   // the stage 2/3 bosses are huge and were dying too fast
+const BNAME = { creature: 'CREATURE-01', worm: 'DUNE WORM', many: 'MANY-ARM', widow: 'WIDOW', choir: 'CHOIR' }[['creature', 'worm', 'many', 'widow', 'choir'][SD.boss]];
+const BK = ['creature', 'worm', 'many', 'widow', 'choir'][SD.boss], isWorm = BK === 'worm', isMany = BK === 'many', isWidow = BK === 'widow';
+boss.max = boss.hp = Math.round(800 * SM * (isWorm ? 1.7 : isMany ? 2.0 : isWidow ? 2.2 : 1));   // the stage 2/3 bosses are huge and were dying too fast
 const WN = 18;
 const worm = { g: new THREE.Group(), segs: [], st: 'burrow', t: 0, emerge: 0, lean: 0, hx: 0, hz: 0, tx: 0, tz: 0, spitT: 0, biteCd: 0, cycle: 0, mx: 0, mz: 0, phase: 0 };
 scene.add(worm.g); worm.g.visible = false;
@@ -2622,6 +2622,116 @@ function poseMany(dt, t) {
   });
 }
 
+/* =========================================================================
+   WIDOW  --  a spider the size of a room with a woman's face.  She hums a lullaby, spits web that slows you, stabs the floor where you stand,
+   and (enraged) pounces.  Legs are long, so the arena is hers.
+   ========================================================================= */
+const wd = { g: new THREE.Group(), legs: [], st: 'walk', t: 0, cd: 2.5, phase: 0, sink: 0, stabT: 0, mouthO: 0, struck: false, shot: false, tx: 0, tz: 0, crouch: 0, leapV: V3(), leapHit: false };
+scene.add(wd.g); wd.g.visible = false;
+let webT = 0;   // seconds left of being webbed (movement slowed)
+{
+  const skin = makeSkin({ flesh: 0x14090f, bone: 0x7a6a74, scale: 8, bias: 0.12, width: 0.05, glow: 0.9, glowColor: 0xff2a40, bump: 1.0 });
+  const legM = makeSkin({ flesh: 0x1c0d14, bone: 0x9a8a92, scale: 5, bias: 0.3, width: 0.07, glow: 0.4, glowColor: 0xff2a40, bump: 1.0 });
+  const pale = paleSkin(0x4a373b, 0x8e8084), hairM = new THREE.MeshStandardMaterial({ color: 0x07050a, roughness: 0.4 });
+  const eyeM = new THREE.MeshStandardMaterial({ color: 0, emissive: 0xff2030, emissiveIntensity: 2.6 }), redM = new THREE.MeshStandardMaterial({ color: 0x300004, emissive: 0xff1020, emissiveIntensity: 2.2 });
+  const M = (geo, mat, x, y, z, sx = 1, sy = 1, sz = 1) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.scale.set(sx, sy, sz); return m; };
+  const body = new THREE.Group(); wd.body = body; wd.g.add(body);
+  wd.abd = M(new THREE.SphereGeometry(1, 28, 20), skin, 0, 1.9, -1.9, 1.5, 1.35, 2.0); body.add(wd.abd);
+  body.add(M(new THREE.SphereGeometry(0.3, 12, 8), redM, 0, 3.12, -1.5, 1.0, 0.35, 1.7));            // the red mark on her back
+  for (let k = 0; k < 6; k++) body.add(M(new THREE.SphereGeometry(0.22, 8, 6), skin, (k % 2 ? 1 : -1) * 1.1, 1.5 + (k >> 1) * 0.45, -1.2 - (k >> 1) * 0.6, 1, 0.8, 1));
+  body.add(M(new THREE.SphereGeometry(1, 24, 16), skin, 0, 1.7, -0.1, 1.0, 0.8, 1.1));               // thorax
+  const head = new THREE.Group(); head.position.set(0, 1.95, 1.05); body.add(head); wd.head = head;
+  const face = blob(0.42, 0.56, 0.42, pale, { amp: 0.03, ws: 24, hs: 18 }); head.add(face);
+  for (const s of [-1, 1]) { head.add(M(new THREE.SphereGeometry(0.075, 10, 8), eyeM, s * 0.17, 0.1, 0.37)); head.add(M(new THREE.SphereGeometry(0.035, 8, 6), eyeM, s * 0.08, 0.3, 0.33)); head.add(M(new THREE.SphereGeometry(0.035, 8, 6), eyeM, s * 0.23, 0.24, 0.29)); }
+  wd.slit = M(new THREE.SphereGeometry(1, 12, 8), mouthMat, 0, -0.23, 0.39, 0.15, 0.05, 0.05); head.add(wd.slit);
+  for (const s of [-1, 1]) { const f = cone(0.045, 0.4, toothMat, 6); f.position.set(s * 0.11, -0.2, 0.4); f.rotation.x = Math.PI; head.add(f); }
+  head.add(taperTube([V3(0, -0.2, -0.5), V3(0, -0.1, -0.2), V3(0, 0, 0.1)], 0.3, 0.22, pale, { seg: 8, rad: 10 }));
+  for (let i = 0; i < 9; i++) { const x = (i - 4) * 0.075; head.add(taperTube([V3(x, 0.52, 0.1), V3(x * 1.8, 0.4, -0.4), V3(x * 2.4, -0.4, -0.7), V3(x * 2.8, -1.5 - (i % 3) * 0.3, -0.6)], 0.03, 0.012, hairM, { seg: 14, rad: 5 })); }
+  const limb = (len, r0, r1) => taperTube([V3(0, 0, 0), V3(0, 0, len * 0.5), V3(0, 0, len)], r0, r1, legM, { seg: 10, rad: 8 });
+  for (const s of [-1, 1]) for (let k = 0; k < 4; k++) {
+    const sh = new THREE.Group(); sh.position.set(s * 0.6, 1.75, 0.6 - k * 0.55); sh.rotation.order = 'YXZ'; body.add(sh);
+    sh.add(M(new THREE.SphereGeometry(0.22, 8, 6), legM, 0, 0, 0)); sh.add(limb(2.1, 0.17, 0.11));
+    const el = new THREE.Group(); el.position.z = 2.1; sh.add(el); el.add(M(new THREE.SphereGeometry(0.2, 8, 6), legM, 0, 0, 0)); el.add(limb(3.1, 0.11, 0.035));
+    wd.legs.push({ sh, el, s, k, az: s * (Math.PI / 2 + (k - 1.5) * 0.5), ph: (k % 2 + (s > 0 ? 0 : 1)) * Math.PI });
+  }
+  const wr = new THREE.Mesh(new THREE.CircleGeometry(2.3, 40), new THREE.MeshBasicMaterial({ color: 0xff3a1a, transparent: true, opacity: 0, side: THREE.DoubleSide, toneMapped: false, blending: THREE.AdditiveBlending, depthWrite: false })); wr.rotation.x = -Math.PI / 2; wr.position.y = 0.05; wr.visible = false; scene.add(wr); wd.warn = wr;
+}
+wd.g.traverse(o => { if (o.isMesh && !o.geometry.attributes.aSeed) seedGeo(o.geometry); });
+const webM = new THREE.MeshStandardMaterial({ color: 0xd8d8ee, emissive: 0xb8b8ff, emissiveIntensity: 1.8, roughness: 0.4 });
+function widowInit() {
+  wd.g.visible = true; wd.st = 'walk'; wd.t = 0; wd.cd = 2.4; wd.sink = 1; wd.stabT = 0; wd.mouthO = 0; wd.crouch = 0; wd.warn.visible = false; webT = 0;
+  const c = cellCenter(11, REACT.z1 > 5 ? 4 : 3); boss.pos.set(c.x, 0, c.z + 2); boss.p2 = false; boss.fin = false; boss.boomT = 0; boss.yaw = Math.PI;
+}
+function widowSpheres() {
+  const out = []; if (boss.dormant || boss.dead) return out; const W = o => o.getWorldPosition(V3());
+  out.push({ c: W(wd.head), r: 0.55, dmg: 34, head: true }); out.push({ c: W(wd.abd), r: 1.5, dmg: 7, head: false }); out.push({ c: wd.body.localToWorld(V3(0, 1.7, -0.1)), r: 1.0, dmg: 9, head: false });
+  wd.legs.forEach(l => out.push({ c: W(l.el), r: 0.38, dmg: 4, head: false }));
+  return out;
+}
+function widowWeb() {
+  const h = wd.head.getWorldPosition(V3()), n = boss.p2 ? 5 : 3;
+  for (let k = 0; k < n; k++) {
+    const m = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), webM); m.position.copy(h);
+    const dir = V3(player.pos.x - h.x, 1.0 - h.y, player.pos.z - h.z).normalize(), a = (k - (n - 1) / 2) * 0.2, c = Math.cos(a), s2 = Math.sin(a), dx = dir.x * c - dir.z * s2, dz = dir.x * s2 + dir.z * c; dir.x = dx; dir.z = dz; dir.normalize();
+    scene.add(m); projectiles.push({ m, v: dir.multiplyScalar(11), life: 2.8, dmg: 6, col: 0xd8d8ff, web: true });
+  }
+  sfx.spit(0.9); toast('WEBBED PROJECTILES // DON\'T GET STUCK', 1400);
+}
+function updateWidow(dt) {
+  const b = boss; if (b.dormant) return;
+  wd.phase += dt; b.hit = Math.max(0, (b.hit || 0) - dt * 6); wd.stabT = Math.max(0, wd.stabT - dt);
+  if (b.dead) {
+    b.deathT = Math.min(1, b.deathT + dt / 4.2); wd.sink = b.deathT; wd.warn.visible = false; b.moving = false;
+    if (b.deathT < 0.95) { b.boomT -= dt; if (b.boomT <= 0) { b.boomT = 0.1 + Math.random() * 0.1; const p = V3(b.pos.x + (Math.random() - 0.5) * 3, 0.4 + Math.random() * 2.6, b.pos.z + (Math.random() - 0.5) * 3); spark(p, 1.2 + Math.random() * 1.4, Math.random() < 0.5 ? 0xe0e0ff : 0xff3a4a); if (Math.random() < 0.4) sfx.boom(0.6); } }
+    if (!b.thud && b.deathT > 0.7) { b.thud = true; sfx.thud(); camShake = 1; flashA = 0.9; flashRGB = '255,255,255'; bigBlast(V3(b.pos.x, 1.2, b.pos.z)); }
+    if (b.deathT >= 1) { b.deadTime += dt; if (!b.fin) { b.fin = true; flashA = 1; flashRGB = '255,240,220'; sfx.boom(1.4); } }
+    return;
+  }
+  const dx = player.pos.x - b.pos.x, dz = player.pos.z - b.pos.z, dist = Math.hypot(dx, dz), enr = b.hp < b.max * 0.5;
+  if (enr && !b.p2 && cineT <= 0) { b.p2 = true; sfx.roar(true); camShake = 1; flashA = 0.6; flashRGB = '255,40,20'; toast('WIDOW // ENRAGED', 2200); }
+  if (wd.st !== 'leap') b.yaw = lerpAngle(b.yaw, Math.atan2(dx, dz), 1 - Math.exp(-dt * 2.4));
+  if (cineT > 0) { wd.sink = Math.max(0, 1 - cineT / 2.4); wd.mouthO = 0.3; b.moving = false; return; }
+  wd.sink = 0; if (player.hp <= 0) { b.moving = false; return; }
+  const los = losClear(b.pos.x, b.pos.z, player.pos.x, player.pos.z);
+  wd.mouthO = lerp(wd.mouthO, (wd.st === 'web' || enr) ? 1 : 0.25, 1 - Math.exp(-dt * 5));
+  if (wd.st === 'walk') {
+    if (dist > 5.5 || !los) { const sp = enr ? 4.3 : 3.0; steerDir(b.pos, _sd); b.pos.x += _sd.x * sp * dt; b.pos.z += _sd.z * sp * dt; b.moving = true; } else b.moving = false;
+    resolve(b.pos, 1.3); wd.cd -= dt;
+    if (wd.cd <= 0 && los) {
+      const r = Math.random(); wd.t = 0; wd.struck = false; wd.shot = false; wd.leapHit = false;
+      if (enr && dist > 6 && r < 0.3) { wd.st = 'leap'; sfx.charge(); }
+      else if (dist < 7 && r < 0.55) { wd.st = 'stab'; wd.tx = player.pos.x; wd.tz = player.pos.z; sfx.charge(); }
+      else wd.st = 'web';
+    }
+  } else if (wd.st === 'stab') {
+    ringHint(); b.moving = false; wd.t += dt; wd.warn.visible = wd.t < 1.0; wd.warn.position.set(wd.tx, 0.05, wd.tz); wd.warn.material.opacity = 0.2 + 0.5 * Math.abs(Math.sin(wd.t * 12));
+    if (wd.t >= 1.0 && !wd.struck) { wd.struck = true; wd.stabT = 0.4; wd.warn.visible = false; camShake = 1; sfx.boom(0.9); wormDirt(wd.tx, wd.tz, 26, true); if (Math.hypot(player.pos.x - wd.tx, player.pos.z - wd.tz) < 2.3 && player.hp > 0) hurtPlayer(32, wd.tx, wd.tz); }
+    if (wd.t > 1.8) { wd.st = 'walk'; wd.cd = (enr ? 0.8 : 1.4) + Math.random() * 0.6; }
+  } else if (wd.st === 'web') {
+    b.moving = false; wd.t += dt; if (wd.t >= 0.6 && !wd.shot) { wd.shot = true; widowWeb(); if (enr) setTimeout(() => { if (!boss.dead && state === 'play') widowWeb(); }, 500); }
+    if (wd.t > 1.5) { wd.st = 'walk'; wd.cd = (enr ? 0.8 : 1.3) + Math.random() * 0.6; }
+  } else if (wd.st === 'leap') {
+    wd.t += dt; b.moving = false;
+    if (wd.t < 0.8) { wd.crouch = Math.min(1, wd.t / 0.5); b.yaw = lerpAngle(b.yaw, Math.atan2(dx, dz), 1 - Math.exp(-dt * 6)); wd.leapV.set(dx, 0, dz).normalize().multiplyScalar(15); }
+    else if (wd.t < 1.4) { wd.crouch = 0; b.pos.x += wd.leapV.x * dt; b.pos.z += wd.leapV.z * dt; if (resolve(b.pos, 1.3)) wd.t = 1.4; b.moving = true; if (!wd.leapHit && dist < 2.4 && player.hp > 0) { wd.leapHit = true; hurtPlayer(30, b.pos.x, b.pos.z); camShake = 1; } }
+    else { wd.crouch = 0; wd.st = 'walk'; wd.cd = 1.4; camShake = Math.max(camShake, 0.5); sfx.thud(); }
+  }
+}
+function poseWidow(dt, t) {
+  wd.g.visible = !boss.dormant; if (boss.dormant) return;
+  const b = boss, p = wd.phase, mv = b.moving ? 1 : 0; wd.g.position.set(b.pos.x, -wd.sink * 3.2, b.pos.z); wd.g.rotation.y = b.yaw;
+  wd.body.position.y = -wd.crouch * 0.7 + Math.sin(p * 1.4) * 0.04; wd.abd.scale.set(1.5 + Math.sin(p * 1.9) * 0.02, 1.35 + Math.sin(p * 1.5) * 0.03, 2.0); wd.abd.rotation.x = Math.sin(p * 0.8) * 0.05;
+  wd.head.rotation.z = Math.sin(p * 0.9) * 0.22; wd.head.rotation.x = 0.1 + Math.sin(p * 1.3) * 0.07; wd.slit.scale.y = 0.05 + wd.mouthO * 0.12; wd.slit.scale.x = 0.15 + wd.mouthO * 0.05;
+  wd.legs.forEach(l => {
+    let pitch = -0.8, bend = 2.0 + Math.sin(p * 1.2 + l.ph) * 0.05, az = l.az;
+    const lift = mv * Math.max(0, Math.sin(p * 4.5 + l.ph)); pitch -= lift * 0.38; bend -= lift * 0.55;
+    if (wd.crouch > 0) { pitch += 0.35 * wd.crouch; bend += 0.3 * wd.crouch; }
+    if (b.dead) { pitch = -1.25 + b.deathT * 0.3; bend = 2.55; }
+    else if (l.k === 0 && wd.st === 'stab') { if (wd.stabT > 0) { pitch = 0.1; bend = 0.35; } else { pitch = -1.8; bend = 0.8; } }
+    l.sh.rotation.y = az; l.sh.rotation.x = pitch; l.el.rotation.x = bend;
+  });
+}
+
 /* -------------------------------------------------------------------- AI */
 function updateBrute(dt) {
   const B = brute;
@@ -2737,7 +2847,7 @@ function updatePlayer(dt) {
   if (keys.has('KeyW')) mz += 1; if (keys.has('KeyS')) mz -= 1; if (keys.has('KeyD')) mx += 1; if (keys.has('KeyA')) mx -= 1;
   const len = Math.hypot(mx, mz);
   if (len > 0) {
-    const sp = keys.has('ShiftLeft') || keys.has('ShiftRight') || dashW ? 10.2 : 6.6;
+    webT = Math.max(0, webT - dt); const sp = (keys.has('ShiftLeft') || keys.has('ShiftRight') || dashW ? 10.2 : 6.6) * (webT > 0 ? 0.45 : 1);
     player.pos.x += (fx * mz + rx * mx) / len * sp * dt; player.pos.z += (fz * mz + rz * mx) / len * sp * dt; player.bob += dt * sp * 1.5;
   }
   resolve(player.pos, 0.4); collectPickups();
@@ -2749,7 +2859,7 @@ function updatePlayer(dt) {
 
 function poseBoss(dt, t) {
   poseBrute(dt, t);   // the mid-boss exists on every stage; posing it here (before the worm/many early return) fixed an invisible BRUTE on stages 2+
-  if (isWorm) { root.visible = false; poseWorm(dt, t); return; } if (isMany) { root.visible = false; poseMany(dt, t); return; }
+  if (isWorm) { root.visible = false; poseWorm(dt, t); return; } if (isMany) { root.visible = false; poseMany(dt, t); return; } if (isWidow) { root.visible = false; poseWidow(dt, t); return; }
   const enr = boss.hp < boss.max * 0.5 && !boss.dead;
   walkBlend = lerp(walkBlend, boss.moving ? 1 : 0, 1 - Math.exp(-dt * 4));
   const W = enr ? 6.2 : 5.0, A = 0.42;
@@ -2938,7 +3048,7 @@ function glueInit() {}
 window.addEventListener('error', e => { try { toast('ERROR: ' + String(e.message).slice(0, 90), 8000); } catch (_) {} });
 renderer.debug.onShaderError = (gl, prog, vs, fs) => { try { toast('SHADER ERROR (see console)', 10000); } catch (_) {} };
 
-window.__fps = { secrets, openSecret, bRoot, get gStage() { return gStage; }, hatches, ma, worm, updateWorm, get cineT() { return cineT; }, set cineT(v) { cineT = v; }, get barrels() { return barrels; }, explodeBarrel, renderer, losClear, solidAt, summonCeiling, fireNova, get score() { return score; }, addScore, DIFFS, setDiff, endGame, wst, WEAPONS, switchTo, tryFire, giveAll() { wst.owned.shotgun = wst.owned.plasma = true; wst.ammo.shells = 20; wst.ammo.cells = 60; hudKey = ''; }, bolts, makeLoot, pickups, damageBrute, brute, infected, spawnInfected, killInfected, grid, flow, doorState, pickups, wakeBrute, startMain, resetWorld, get gStage() { return gStage; }, boss, player, skitters, shootPlayer, spawnSkitter, begin, damageBoss, hurtPlayer, get state() { return state; }, camera, scene, CS, N, cellCenter, HALL, REACT };
+window.__fps = { wd, secrets, openSecret, bRoot, get gStage() { return gStage; }, hatches, ma, worm, updateWorm, get cineT() { return cineT; }, set cineT(v) { cineT = v; }, get barrels() { return barrels; }, explodeBarrel, renderer, losClear, solidAt, summonCeiling, fireNova, get score() { return score; }, addScore, DIFFS, setDiff, endGame, wst, WEAPONS, switchTo, tryFire, giveAll() { wst.owned.shotgun = wst.owned.plasma = true; wst.ammo.shells = 20; wst.ammo.cells = 60; hudKey = ''; }, bolts, makeLoot, pickups, damageBrute, brute, infected, spawnInfected, killInfected, grid, flow, doorState, pickups, wakeBrute, startMain, resetWorld, get gStage() { return gStage; }, boss, player, skitters, shootPlayer, spawnSkitter, begin, damageBoss, hurtPlayer, get state() { return state; }, camera, scene, CS, N, cellCenter, HALL, REACT };
 
 /* =========================================================================
    SPRITE BAKE  (open fps.html?bake)  -- renders the 3D creatures into 8-direction sprite atlases for the 2D version

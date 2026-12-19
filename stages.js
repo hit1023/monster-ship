@@ -40,7 +40,7 @@ function yard() {
   return finish(m, WIDE_REACT);
 }
 
-/* boss: 0 CREATURE-01, 1 DUNE WORM, 2 MANY-ARM (more are appended as they are built) */
+/* boss: 0 CREATURE-01, 1 DUNE WORM, 2 MANY-ARM, 3 WIDOW (more are appended as they are built) */
 export const STAGES = [
   { id: 'derelict', title: 'DERELICT', sub: 'The ship is overrun.', boss: 0,
     layout: { type: 'maze', seed: 1337, braid: 0.9 }, react: 'small',
@@ -51,7 +51,7 @@ export const STAGES = [
   { id: 'hive', title: 'THE HIVE', sub: 'The walls are alive here.', boss: 2,
     layout: { type: 'maze', seed: 17175, braid: 0.7 }, react: 'wide',
     theme: { bg: 0x12030a, dens: 0.05, hemi: [0x803040, 0x240610, 0.6], wall: 0xe89aa8, floor: 0xd88090, ceil: 0xc87080, exposure: 0.9 }, skin: { h: 0.02, s: 1.2, glow: 0xc8ff30 } },
-  { id: 'cryo', title: 'CRYO DECK', sub: 'Frost on every panel. Nothing here sleeps.', boss: 0,
+  { id: 'cryo', title: 'CRYO DECK', sub: 'Frost on every panel. Nothing here sleeps.', boss: 3,
     layout: { type: 'ascii', rows: crossroads() }, react: 'small',
     theme: { bg: 0x030a12, dens: 0.04, hemi: [0x3a6aa0, 0x081420, 0.65], wall: 0xa8d0ff, floor: 0x90b8e8, ceil: 0x7aa0d0, exposure: 0.92 }, skin: { h: 0.55, s: 0.8, glow: 0x30d8ff } },
   { id: 'biolab', title: 'BIO LAB', sub: 'Something grew in the tanks.', boss: 1,
