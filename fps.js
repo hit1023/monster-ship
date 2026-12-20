@@ -1063,7 +1063,7 @@ function drawMap(t) {
   const S = 7, W2 = MW * S, H2 = MH * S; if (mapC.width !== W2 || mapC.height !== H2) { mapC.width = W2; mapC.height = H2; } mapX.clearRect(0, 0, W2, H2);
   mapX.fillStyle = 'rgba(12,9,14,.72)'; mapX.fillRect(0, 0, W2, H2);
   for (let z = 0; z < MH; z++) for (let x = 0; x < MW; x++) if (seenCells[z * MW + x]) { const v = grid[z * MW + x]; mapX.fillStyle = v === 0 ? '#3b3243' : v === 2 && !secretAt.has(z * MW + x) ? '#ff3a2a' : '#17121b'; mapX.fillRect(x * S, z * S, S, S); }
-  const tgt = gStage === 'mid' ? cellCenter(CX, HZ) : cellCenter(CX, 3), pr = 6 + Math.sin(t * 4) * 2;
+  const tgt = gStage === 'mid' ? bossHome() : cellCenter(CX, 3), pr = 6 + Math.sin(t * 4) * 2;
   mapX.strokeStyle = '#ff3a2a'; mapX.lineWidth = 1.5; mapX.beginPath(); mapX.arc(tgt.x / CS * S, tgt.z / CS * S, pr, 0, 6.3); mapX.stroke();
   mapX.fillStyle = '#ff4a3a';
   const blip = (x, z) => { if (Math.hypot(x - player.pos.x, z - player.pos.z) < 30) { mapX.beginPath(); mapX.arc(x / CS * S, z / CS * S, 2, 0, 6.3); mapX.fill(); } };
@@ -2889,9 +2889,23 @@ const bLegs = [1, -1].map(s => {
 /* ----------------------------------------------------------------- state */
 const brute = { asleep: true, hp: Math.round(420 * SM * [1, 1.6, 0.9, 1.2, 1.1][MK]), max: Math.round(420 * SM * [1, 1.6, 0.9, 1.2, 1.1][MK]), dead: false, deathT: 0, deadTime: 0, pos: V3(0, 0, -11), yaw: 0, state: 'approach', t: 0, dur: 1, armIdx: 0,
                 swipeCd: 2.5, chargeCd: 7, chargeDir: V3(), hitDone: false, blend: 0, phase: 0, tilt: BTILT, hip: 0.98, hit: 0, stunT: 0, lungeV: 0 };
+/* The mid-boss sleeps far from the start, in open floor and out of sight of it (never in front of the player at the start). */
+let _bossHome = null;
+function bossHome() {
+  if (_bossHome) return _bossHome;
+  const f = new Int16Array(MW * MH); bfs(CX, SZ, f); const open8 = (x, z) => { let n = 0; for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) if (G(x + dx, z + dz) === 0) n++; return n; };
+  let mx = 0; for (const [x, z] of openCells) { const d = f[z * MW + x]; if (d < 9999 && d > mx) mx = d; }
+  let best = null, bs = -1;
+  for (const [x, z] of openCells) {
+    const d = f[z * MW + x], w = cellCenter(x, z); if (d >= 9999 || d < Math.max(8, mx * 0.55) || inRectW(w, REACT) || inRectW(w, SPAWN)) continue;
+    if (losClear(w.x, w.z, cellCenter(CX, SZ).x, cellCenter(CX, SZ).z)) continue;
+    const s = d + open8(x, z) * 3; if (s > bs) { bs = s; best = w; }
+  }
+  return (_bossHome = best || cellCenter(CX, HZ));
+}
 function resetBrute() {
   Object.assign(brute, { hp: brute.max, dead: false, deathT: 0, deadTime: 0, thud: false, state: 'approach', t: 0, swipeCd: 2.5, chargeCd: 7, blend: 0, hit: 0, hitDone: false });
-  { const hc = cellCenter(CX, HZ); brute.pos.set(hc.x, 0, hc.z); } brute.asleep = true; brute.yaw = Math.PI; bRoot.visible = true; gStage = 'mid'; boss.dormant = true; root.visible = false; worm.g.visible = false; worm.warn.visible = false; ma.g.visible = false; ma.warn.visible = false;
+  { const hc = bossHome(); brute.pos.set(hc.x, 0, hc.z); } brute.asleep = true; brute.yaw = Math.PI; bRoot.visible = true; gStage = 'mid'; boss.dormant = true; root.visible = false; worm.g.visible = false; worm.warn.visible = false; ma.g.visible = false; ma.warn.visible = false;
   $('bossName').textContent = MIDNAME;
 }
 function setBruteState(s, dur) { brute.state = s; brute.t = 0; brute.dur = dur; brute.hitDone = false; }
@@ -3865,7 +3879,7 @@ function updateBrute(dt) {
   B.hit = Math.max(0, B.hit - dt * 6);
   if (B.dead) { B.deathT = Math.min(1, B.deathT + dt / 3.4); B.blend = 0; if (!B.thud && B.deathT > 0.62) { B.thud = true; sfx.thud(); camShake = 1; if (MK === 1) { spark(V3(B.pos.x, 1.0, B.pos.z), 2.4, 0x7aff40); toast('THE BELLY BURSTS', 1200); if (Math.hypot(player.pos.x - B.pos.x, player.pos.z - B.pos.z) < 3.8) hurtPlayer(14); } } if (B.deathT >= 1) B.deadTime += dt; return; }
   if (gStage !== 'mid') return;
-  if (B.asleep) { if ((inRectW(player.pos, HALL) && Math.hypot(player.pos.x - B.pos.x, player.pos.z - B.pos.z) < 15 && player.hp > 0) || B.hp < B.max) wakeBrute(); else { B.blend = 0; return; } }
+  if (B.asleep) { if ((Math.hypot(player.pos.x - B.pos.x, player.pos.z - B.pos.z) < 13 && losClear(player.pos.x, player.pos.z, B.pos.x, B.pos.z) && player.hp > 0) || B.hp < B.max) wakeBrute(); else { B.blend = 0; return; } }
   const dx = player.pos.x - B.pos.x, dz = player.pos.z - B.pos.z, dist = Math.hypot(dx, dz) || 1e-3, alive = player.hp > 0;
   let want = Math.atan2(dx, dz); const bLos = losClear(B.pos.x, B.pos.z, player.pos.x, player.pos.z);
   if (!bLos) { steerDir(B.pos, _sd); want = Math.atan2(_sd.x, _sd.z); }
