@@ -16,6 +16,10 @@ CREATE TABLE IF NOT EXISTS plays (
   win BOOLEAN, t REAL, kills INT, acc INT, score INT, x REAL, z REAL);
 CREATE INDEX IF NOT EXISTS plays_ts ON plays (ts);
 """
+SCHEMA += """
+CREATE TABLE IF NOT EXISTS maps (
+  stage INT PRIMARY KEY, name TEXT NOT NULL, data JSONB NOT NULL, enabled BOOLEAN NOT NULL DEFAULT true, updated TIMESTAMPTZ NOT NULL DEFAULT now());
+"""
 with psycopg.connect(DSN, autocommit=True) as c:
     c.execute(SCHEMA)
 
@@ -169,3 +173,80 @@ def admin_logout():
 @app.get("/api/admin/check")
 def admin_check(req: Request):
     return Response(status_code=204 if _valid(req.cookies.get(COOKIE)) else 401)
+
+
+# ---- maps made in the editor and published into the campaign: stage number -> map.  Read is public (the game fetches it), write needs the admin session ----
+import json
+from fastapi import HTTPException
+
+
+def check_map(m: dict) -> dict:
+    """Refuse anything the game could not play: sizes, characters, key rooms, a door, and a way from the start to the door."""
+    try:
+        w, h = int(m["w"]), int(m["h"]); rows = m["rows"]
+        assert 21 <= w <= 61 and 21 <= h <= 49 and w % 2 == 1 and h % 2 == 1
+        assert isinstance(rows, list) and len(rows) == h and all(isinstance(r, str) and len(r) == w and set(r) <= set("#.D") for r in rows)
+        R = {k: {a: int(m[k][a]) for a in ("x0", "z0", "x1", "z1")} for k in ("hall", "react", "spawn")}
+        for r in R.values(): assert 1 <= r["x0"] <= r["x1"] <= w - 2 and 1 <= r["z0"] <= r["z1"] <= h - 2
+        cx = (R["spawn"]["x0"] + R["spawn"]["x1"]) >> 1; dz = R["react"]["z1"] + 1
+        assert rows[dz][cx] == "D" and sum(r.count("D") for r in rows) == 1
+        sx, sz = cx, (R["spawn"]["z0"] + R["spawn"]["z1"]) >> 1
+        seen = {(sx, sz)}; q = [(sx, sz)]
+        for x, z in q:
+            for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                n = (x + a, z + b)
+                if 0 <= n[0] < w and 0 <= n[1] < h and n not in seen and rows[n[1]][n[0]] != "#": seen.add(n); q.append(n)
+        assert (cx, dz) in seen, "door unreachable"
+        return {"v": 1, "name": str(m.get("name", "MAP"))[:24], "w": w, "h": h, "rows": rows, **R,
+                "theme": int(m.get("theme", -1)), "mid": int(m.get("mid", -1)), "boss": int(m.get("boss", -2)), "level": int(m.get("level", 1))}
+    except HTTPException: raise
+    except Exception as e:
+        raise HTTPException(422, f"invalid map: {e}")
+
+
+class Pub(BaseModel):
+    stage: int = Field(ge=1, le=999)
+    enabled: bool = True
+    map: dict
+
+
+def need_admin(req: Request):
+    if not _valid(req.cookies.get(COOKIE)): raise HTTPException(401)
+
+
+@app.get("/api/maps")
+def maps_public():
+    with psycopg.connect(DSN) as c:
+        rows = c.execute("SELECT stage, name, data FROM maps WHERE enabled ORDER BY stage").fetchall()
+    return JSONResponse([{"stage": r[0], "name": r[1], "map": r[2]} for r in rows], headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/api/admin/maps")
+def maps_admin(req: Request):
+    need_admin(req)
+    with psycopg.connect(DSN) as c:
+        rows = c.execute("SELECT stage, name, enabled, updated, data FROM maps ORDER BY stage").fetchall()
+    return [{"stage": r[0], "name": r[1], "enabled": r[2], "updated": r[3].isoformat(), "map": r[4]} for r in rows]
+
+
+@app.post("/api/admin/maps")
+def maps_put(p: Pub, req: Request):
+    need_admin(req); m = check_map(p.map); m["level"] = p.stage
+    with psycopg.connect(DSN, autocommit=True) as c:
+        c.execute("INSERT INTO maps (stage, name, data, enabled) VALUES (%s,%s,%s,%s) ON CONFLICT (stage) DO UPDATE SET name=EXCLUDED.name, data=EXCLUDED.data, enabled=EXCLUDED.enabled, updated=now()",
+                  (p.stage, m["name"], json.dumps(m), p.enabled))
+    return {"ok": True, "stage": p.stage}
+
+
+@app.delete("/api/admin/maps/{stage}")
+def maps_del(stage: int, req: Request):
+    need_admin(req)
+    with psycopg.connect(DSN, autocommit=True) as c: c.execute("DELETE FROM maps WHERE stage=%s", (stage,))
+    return {"ok": True}
+
+
+@app.post("/api/admin/maps/{stage}/enabled")
+def maps_toggle(stage: int, req: Request, on: bool = True):
+    need_admin(req)
+    with psycopg.connect(DSN, autocommit=True) as c: c.execute("UPDATE maps SET enabled=%s, updated=now() WHERE stage=%s", (on, stage))
+    return {"ok": True}

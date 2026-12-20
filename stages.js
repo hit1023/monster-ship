@@ -100,7 +100,7 @@ export const STAGES = [
     theme: { bg: 0x060205, dens: 0.05, hemi: [0x5a2a48, 0x180810, 0.6], wall: 0xf0c8d8, floor: 0xd8a8bc, ceil: 0xa87890, exposure: 0.82 }, skin: { h: 0.93, s: 1.1, glow: 0xff3a60 } },
 ];
 
-export function stageDef(n) {
+function baseStageDef(n) {
   const boss = bossFor(n);
   let idx = (n - 1) % STAGES.length;
   if (boss === 1) idx = STAGES.findIndex(s => s.id === 'hull');   // the worm needs the open yard whatever lap it comes on
@@ -111,18 +111,35 @@ export function stageDef(n) {
   return { ...base, n, mid, boss: boss < 0 ? 0 : boss, bossless: boss < 0, layout, size: m ? { w: m.w, h: m.h } : { w: N, h: N }, rects: m ? { hall: { ...m.hall }, react: { ...m.react }, spawn: { ...m.spawn } } : { hall: { ...HALL }, react: { ...react }, spawn: { ...SPAWN } } };
 }
 
-/* CUSTOM MAPS (made in /admin/editor.html): the editor stores one map in localStorage "c3d.custom" and opens the game with #custom in the address.
-   The map is data like any other stage: ascii rows, the three key rooms, a theme taken from one of the stages above, a mid-boss and an optional boss. */
+/* MAPS MADE IN THE EDITOR (/admin/editor.html).
+   A map is data like any other stage: ascii rows, the three key rooms, and a look / mid-boss / boss that may be "auto" (theme -1, mid -1, boss -2: whatever the stage number would have had).
+   Two ways in: "PUBLISH" in the editor stores it on the server for one stage number (fetched below, so it replaces that stage for everyone),
+   and "TEST PLAY" puts it in localStorage "c3d.custom" and opens the game with #custom (played alone, never counted). */
+const okMap = c => {
+  try { return c && Array.isArray(c.rows) && c.rows.length === c.h && c.rows.every(r => typeof r === 'string' && r.length === c.w) && c.hall && c.react && c.spawn; } catch (e) { return false; }
+};
 export function customMap() {
   try {
     if (typeof location === 'undefined' || !/custom/.test(location.hash)) return null;
     const c = JSON.parse(localStorage.getItem('c3d.custom'));
-    if (!c || !Array.isArray(c.rows) || c.rows.length !== c.h || c.rows.some(r => r.length !== c.w)) return null;
-    return c;
+    return okMap(c) ? c : null;
   } catch (e) { return null; }
 }
-export function customDef(c) {
-  const base = STAGES[Math.max(0, Math.min(STAGES.length - 1, c.theme | 0))], n = Math.max(1, c.level | 0 || 1), boss = c.boss >= 0 && c.boss <= 6 ? c.boss : -1;
-  return { ...base, n, id: 'custom', title: String(c.name || 'CUSTOM MAP').toUpperCase().slice(0, 24), sub: 'A custom map.', mid: Math.max(0, Math.min(4, c.mid | 0)), boss: boss < 0 ? 0 : boss, bossless: boss < 0,
+export function customDef(c, n = Math.max(1, c.level | 0 || 1)) {
+  const auto = baseStageDef(n), base = c.theme >= 0 ? STAGES[Math.min(STAGES.length - 1, c.theme | 0)] : auto;
+  const boss = c.boss === -2 || c.boss === undefined ? (auto.bossless ? -1 : auto.boss) : (c.boss >= 0 && c.boss <= 6 ? c.boss : -1);
+  return { ...base, n, id: 'custom', title: String(c.name || 'CUSTOM MAP').toUpperCase().slice(0, 24), sub: 'A custom map.', mid: c.mid >= 0 ? Math.min(4, c.mid | 0) : auto.mid, boss: boss < 0 ? 0 : boss, bossless: boss < 0,
     layout: { type: 'ascii', rows: c.rows, braid: 0.9 }, size: { w: c.w, h: c.h }, rects: { hall: { ...c.hall }, react: { ...c.react }, spawn: { ...c.spawn } }, custom: true };
+}
+const OFFICIAL = new Map();   // stage number -> published map
+if (typeof location !== 'undefined' && typeof fetch === 'function' && !/custom/.test(location.hash)) {
+  try {   // one short request before the game starts; if it is slow or fails the built-in stages are used
+    const ac = new AbortController(), t = setTimeout(() => ac.abort(), 1500);
+    const r = await fetch('/api/maps', { signal: ac.signal, cache: 'no-store' }); clearTimeout(t);
+    if (r.ok) for (const m of await r.json()) if (m && okMap(m.map)) OFFICIAL.set(m.stage | 0, m.map);
+  } catch (e) {}
+}
+export function stageDef(n) {
+  const m = OFFICIAL.get(n | 0);
+  return m ? customDef(m, n) : baseStageDef(n);
 }

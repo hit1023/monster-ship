@@ -2748,7 +2748,7 @@ function endGame(win) {
   endWin = win; if (win && !CUSTOM) localStorage.setItem('c3d.carry', JSON.stringify({ score: Math.round(score + timeB + bossB + accB), owned: wst.owned, ammo: wst.ammo, mag: wst.mag }));
   $('bRestart').textContent = win ? 'NEXT STAGE' : 'RETRY';
   $('endMsg').innerHTML = `<span class="rank">${rank}</span><br>SCORE <b>${total}</b>${isBest ? ' &nbsp; NEW BEST' : ' &nbsp; BEST ' + prev}<br><span class="sub">${diffKey.toUpperCase()} &nbsp;/&nbsp; TIME ${playTime.toFixed(1)}s &nbsp;/&nbsp; KILLS ${kills} &nbsp;/&nbsp; ACCURACY ${acc}%<br>KILLS ${score} + CLEAR ${bossB} + SPEED ${timeB} + AIM ${accB} &nbsp; x${D.mult}</span>`;
-  shareInfo = win ? { rank, total, stage: STAGE, time: playTime.toFixed(1), diff: diffKey.toUpperCase() } : null; $('bShare').style.display = win ? '' : 'none'; $('handle').style.display = win ? '' : 'none'; $('handle').value = localStorage.getItem('c3d.handle') || '';
+  shareInfo = CUSTOM ? null : { win: !!win, rank, total, stage: STAGE, time: playTime.toFixed(1), diff: diffKey.toUpperCase(), kills, acc, deck: SD.title, gate: SD.bossless ? MIDNAME : BNAME, best: isBest }; $('bShare').textContent = win ? 'SHARE ON X' : 'SHARE THIS DEATH ON X'; $('bShare').style.display = shareInfo ? '' : 'none'; $('handle').style.display = shareInfo ? '' : 'none'; $('handle').value = localStorage.getItem('c3d.handle') || '';
   window.__botResult = { win: !!win, t: +playTime.toFixed(1), hp: Math.round(Math.max(0, player.hp)), dmg: Math.round(botS.dmg), kills, acc, stage: STAGE, diff: diffKey, rank };
   if (win) sfx.sting('win'); else sfx.sting('lose');
   show('end', true); if (win) { clearFx(rank); flashA = 1; flashRGB = '255,225,150'; camShake = 0.6; }
@@ -2756,8 +2756,25 @@ function endGame(win) {
 let shareInfo = null;
 $('bShare').onclick = () => {
   if (!shareInfo) return; const s = shareInfo; const hn = $('handle').value.trim().slice(0, 16); localStorage.setItem('c3d.handle', hn);
-  const text = `${hn ? 'by ' + hn + '\n' : ''}MONSTER SHIP  STAGE ${s.stage} CLEAR\nRANK ${s.rank} / SCORE ${s.total} / ${s.diff} / ${s.time}s\nThree.jsで作った宇宙船FPS。ブラウザですぐ遊べます。\n#MONSTERSHIP #threejs #indiegame`;
-  window.open('https://twitter.com/intent/tweet?text=' + encodeURIComponent(text) + '&url=' + encodeURIComponent('https://creature.s-quad.com/fps.html'), '_blank', 'noopener');
+  const wlen = t => [...t].reduce((a, c) => a + (c.charCodeAt(0) > 0x2fff ? 2 : 1), 0);   // X counts wide characters double; the link counts 23
+  const head = hn ? 'by ' + hn + '\n' : '', tags = '#MONSTERSHIP #threejs #indiegame';
+  const lines = s.win ? [
+    `MONSTER SHIP  STAGE ${s.stage} CLEAR  // ${s.deck}`,
+    `最後の扉を守る ${s.gate} を倒して脱出!`,
+    `RANK ${s.rank} / SCORE ${s.total}${s.best ? ' (BEST)' : ''} / ${s.diff}`,
+    `TIME ${s.time}s / KILLS ${s.kills} / ACC ${s.acc}%`,
+    s.rank === 'S' ? '完璧な脱出。ここまで来られるか?' : '生きて出られるか。ブラウザで遊べる無料FPS。'
+  ] : [
+    `MONSTER SHIP  STAGE ${s.stage} // ${s.deck}`,
+    `${s.gate} の待つ最後の扉にたどり着けず、力尽きた…`,
+    `TIME ${s.time}s / KILLS ${s.kills} / ACC ${s.acc}% / ${s.diff}`,
+    'あなたは最後の扉まで行ける? ブラウザで遊べる無料FPS。'
+  ];
+  let text; for (let drop = 0; ; drop++) {   // drop the optional lines (last first) until it fits in 280
+    const keep = lines.slice(0, lines.length - drop), t = head + keep.join('\n') + '\n' + (drop < 2 ? tags : '#MONSTERSHIP');
+    if (wlen(t) + 24 <= 278 || keep.length <= 2) { text = t; break; }
+  }
+  window.open('https://twitter.com/intent/tweet?text=' + encodeURIComponent(text) + '&url=' + encodeURIComponent('https://creature.s-quad.com/'), '_blank', 'noopener');
 };
 function setDiff(k) { diffKey = k; localStorage.setItem('c3d.diff', k); document.querySelectorAll('#diff button').forEach(b => b.classList.toggle('on', b.dataset.d === k)); $('bestTxt').textContent = best() ? 'BEST ' + best() : ''; }
 document.querySelectorAll('#diff button').forEach(b => b.onclick = () => setDiff(b.dataset.d)); setDiff(diffKey);

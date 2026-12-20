@@ -77,10 +77,15 @@
   <h2>CHECK</h2><div id="check"></div>
   <div class="kv" id="kv"></div>
   <h2>STAGE SETTINGS</h2>
-  <label>LOOK (colours of a stage)<select id="theme"></select></label>
-  <label>MID-BOSS (the guard)<select id="mid"><option value="0">BRUTE</option><option value="1">GORGER</option><option value="2">PALE THING</option><option value="3">SKIN-WALKER</option><option value="4">BUTTERFLY</option></select></label>
-  <label>BIG BOSS<select id="boss"><option value="-1">None (the guard is the gate)</option><option value="0">CREATURE-01</option><option value="1">DUNE WORM</option><option value="2">MANY-ARM</option><option value="3">WIDOW</option><option value="4">CHOIR</option><option value="5">WARDEN</option><option value="6">HELLCAT</option></select></label>
-  <label>DIFFICULTY (as stage number)<input id="level" type="number" min="1" max="60" value="1"></label>
+  <label>LOOK (colours of a stage)<select id="theme"><option value="-1">AUTO (the stage number decides)</option></select></label>
+  <label>MID-BOSS (the guard)<select id="mid"><option value="-1">AUTO</option><option value="0">BRUTE</option><option value="1">GORGER</option><option value="2">PALE THING</option><option value="3">SKIN-WALKER</option><option value="4">BUTTERFLY</option></select></label>
+  <label>BIG BOSS<select id="boss"><option value="-2">AUTO (every 3rd stage has a big boss)</option><option value="-1">None (the guard is the gate)</option><option value="0">CREATURE-01</option><option value="1">DUNE WORM</option><option value="2">MANY-ARM</option><option value="3">WIDOW</option><option value="4">CHOIR</option><option value="5">WARDEN</option><option value="6">HELLCAT</option></select></label>
+  <label>TEST DIFFICULTY (as stage number)<input id="level" type="number" min="1" max="60" value="1"></label>
+  <h2>CAMPAIGN</h2>
+  <label>REPLACE STAGE NUMBER<input id="pubStage" type="number" min="1" max="999" value="4"></label>
+  <div class="grid2"><button id="bPub" class="pri">PUBLISH</button><button id="bPubRefresh">REFRESH</button></div>
+  <div id="pubs" style="margin-top:8px"></div>
+  <div class="hint" id="pubMsg">Publishing puts this map into the real game as that stage number, for everyone, in 3D and 2D, right away. Difficulty follows the stage number. It must pass the CHECK first.</div>
   <h2>SAVED MAPS</h2>
   <div class="grid2" style="margin-bottom:8px"><button id="bSave" class="pri">SAVE</button><button id="bShare">JSON</button></div>
   <div id="slots"></div>
@@ -268,7 +273,7 @@ function mapData() {
 function loadData(o) {
   if (!o || !Array.isArray(o.rows) || !o.w || !o.h) throw new Error('not a map');
   push(); W = o.w; H = o.h; cells = new Uint8Array(W * H); o.rows.forEach((r, z) => { for (let x = 0; x < W; x++) cells[idx(x, z)] = r[x] === '#' ? 0 : 1; });
-  spawn = o.spawn; hall = o.hall; react = o.react; $('name').value = o.name || 'MY MAP'; $('theme').value = o.theme | 0; $('mid').value = o.mid | 0; $('boss').value = o.boss ?? -1; $('level').value = o.level || 1;
+  spawn = o.spawn; hall = o.hall; react = o.react; $('name').value = o.name || 'MY MAP'; $('theme').value = o.theme ?? -1; $('mid').value = o.mid ?? -1; $('boss').value = o.boss ?? -2; $('level').value = o.level || 1;
   $('w').value = W; $('h').value = H; resize(); refresh();
 }
 const store = () => { try { return JSON.parse(localStorage.getItem(LS)) || {}; } catch (e) { return {}; } };
@@ -290,11 +295,33 @@ $('bTest3').onclick = () => test('/fps.html'); $('bTest2').onclick = () => test(
 for (const id of ['theme', 'mid', 'boss', 'level', 'name']) $(id).onchange = () => { };
 $('w').onchange = $('h').onchange = () => { };
 
+/* ---------- publish into the campaign ---------- */
+const say = (t, bad) => { $('pubMsg').textContent = t; $('pubMsg').style.color = bad ? 'var(--red)' : ''; };
+async function pubs() {
+  try {
+    const r = await fetch('/api/admin/maps'); if (!r.ok) throw new Error(r.status);
+    const l = await r.json();
+    $('pubs').innerHTML = l.length ? l.map(m => `<div class="slot"><button data-pl="${m.stage}" title="Load into the editor">STAGE ${m.stage}  ${m.name.replace(/</g, '&lt;')}${m.enabled ? '' : '  (hidden)'}</button><button data-pt="${m.stage}" data-on="${m.enabled ? 0 : 1}" title="Show / hide in the game">${m.enabled ? 'OFF' : 'ON'}</button><button class="dng" data-pd="${m.stage}">X</button></div>`).join('') : '<div class="hint">Nothing published yet. The game uses its own stages.</div>';
+    $('pubs').querySelectorAll('[data-pl]').forEach(b => b.onclick = () => { const m = l.find(x => x.stage == b.dataset.pl); loadData(m.map); $('pubStage').value = m.stage; });
+    $('pubs').querySelectorAll('[data-pt]').forEach(b => b.onclick = async () => { await fetch(`/api/admin/maps/${b.dataset.pt}/enabled?on=${b.dataset.on === '1'}`, { method: 'POST' }); pubs(); });
+    $('pubs').querySelectorAll('[data-pd]').forEach(b => b.onclick = async () => { if (!confirm('Remove the map from stage ' + b.dataset.pd + '? The game goes back to its own stage.')) return; await fetch('/api/admin/maps/' + b.dataset.pd, { method: 'DELETE' }); pubs(); });
+  } catch (e) { $('pubs').innerHTML = '<div class="hint">Publishing works only on the real site (not on a local preview).</div>'; }
+}
+$('bPubRefresh').onclick = pubs;
+$('bPub').onclick = async () => {
+  const st = +$('pubStage').value | 0; if (st < 1) return say('Give a stage number.', true);
+  if (!analyse()) return say('Fix the problems in CHECK first.', true);
+  if (!confirm('Replace stage ' + st + ' of the game with "' + $('name').value + '" now?')) return;
+  const r = await fetch('/api/admin/maps', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ stage: st, enabled: true, map: mapData() }) });
+  if (r.ok) { say('Published as stage ' + st + '. Open the game at that stage to see it.'); pubs(); } else { let m = ''; try { m = (await r.json()).detail; } catch (e) {} say('Not published: ' + (m || r.status), true); }
+};
+
+
 /* ---------- start: continue the last test map, else a fresh maze ---------- */
-newSize(); $('theme').value = 0;
+newSize();
 try { const last = JSON.parse(localStorage.getItem('c3d.custom')); if (last && last.rows && last.rows.length === last.h) loadData(last); else throw 0; hist = []; }
 catch (e) { maze(1337, 0.85); resize(); refresh(); }
-slots(); $('zoom').value = Math.max(10, Math.min(24, Math.floor(Math.min(innerWidth - 640, 900) / W))); resize(); refresh();
+slots(); pubs(); $('zoom').value = Math.max(10, Math.min(24, Math.floor(Math.min(innerWidth - 640, 900) / W))); resize(); refresh();
 </script>
 </body>
 </html>
