@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>MONSTER SHIP / Admin</title>
+<style>
+  :root{ --bg:#090806; --card:#12100c; --paper:#d9c9a3; --paper2:#a8997a; --dim:#7d725c; --line:#332f25; --hl:#e4e98a; --red:#ff6a4a }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--paper);font:13px/1.6 ui-monospace,"SF Mono",Menlo,Consolas,monospace;-webkit-font-smoothing:antialiased}
+  .serif{font-family:"Cormorant Garamond","Hoefler Text",Georgia,"Hiragino Mincho ProN","Yu Mincho",serif}
+  header{display:flex;align-items:center;gap:20px;padding:16px 32px;border-bottom:1px solid var(--line);position:sticky;top:0;background:rgba(9,8,6,.94);backdrop-filter:blur(8px);z-index:5}
+  header b{font-size:18px;letter-spacing:.16em;font-weight:600} header span{font-size:10px;letter-spacing:.3em;color:var(--dim)} .sp{flex:1}
+  header a,header button{font:inherit;font-size:11px;letter-spacing:.2em;color:var(--paper2);text-decoration:none;background:none;border:1px solid var(--line);border-radius:999px;padding:8px 16px;cursor:pointer} header a:hover,header button:hover{color:var(--paper);border-color:#6a5f3e}
+  main{max-width:1160px;margin:auto;padding:38px 32px 80px}
+  h1{margin:0 0 4px;font-size:34px;font-weight:600;letter-spacing:.06em} .lead{margin:0 0 30px;color:var(--dim);font-size:11px;letter-spacing:.2em}
+  h2{margin:42px 0 14px;font-size:10px;letter-spacing:.3em;color:var(--dim);font-weight:600} h2:before{content:"// ";color:var(--hl)}
+  .kpi{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+  .kpi div{background:var(--card);padding:22px 20px} .kpi span{display:block;font-size:10px;letter-spacing:.24em;color:var(--dim)} .kpi strong{display:block;margin-top:6px;font-size:34px;font-weight:500;color:var(--paper)} .kpi small{color:var(--dim);font-size:10px}
+  .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+  a.c{display:block;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:24px 22px;text-decoration:none;color:inherit;transition:.18s;position:relative}
+  a.c:hover{border-color:#6a5f3e;transform:translateY(-3px);background:#17140e}
+  a.c b{display:block;font-size:19px;font-weight:600;letter-spacing:.08em;margin-bottom:6px} a.c i{font-style:normal;font-size:10px;letter-spacing:.24em;color:var(--hl)} a.c p{margin:8px 0 0;color:var(--paper2);font-size:12px;line-height:1.8}
+  a.c:after{content:"\2192";position:absolute;right:20px;top:22px;color:var(--dim);transition:.18s} a.c:hover:after{right:14px;color:var(--hl)}
+  .st{display:inline-block;margin-left:8px;font-size:9px;letter-spacing:.2em;padding:2px 8px;border-radius:99px;border:1px solid var(--line);color:var(--dim)} .st.pub{color:#8fd49a;border-color:#1f3a25}
+  @media (max-width:860px){ .kpi{grid-template-columns:repeat(2,1fr)} .cards{grid-template-columns:1fr} header{padding:14px 18px} main{padding:28px 18px} }
+</style>
+</head>
+<body>
+<header><b class="serif">MONSTER SHIP</b><span>ADMIN</span><span class="sp"></span><a href="/" target="_blank">VIEW SITE</a><button id="out">LOGOUT</button></header>
+<main>
+  <h1 class="serif">ダッシュボード</h1><p class="lead">DASHBOARD // 管理者専用</p>
+  <h2>LAST 30 DAYS</h2>
+  <div class="kpi" id="kpi"><div><span>PLAYERS</span><strong>-</strong></div><div><span>RUNS STARTED</span><strong>-</strong></div><div><span>CLEARED</span><strong>-</strong></div><div><span>DIED</span><strong>-</strong></div></div>
+  <h2>TOOLS</h2>
+  <div class="cards">
+    <a class="c" href="/admin/editor.html"><i>MAP EDITOR</i><b class="serif">マップエディタ</b><p>迷路を描いて、部屋と扉を置き、そのままゲームで試遊する。</p></a>
+    <a class="c" href="/admin/stats/"><i>STATS</i><b class="serif">プレイ統計</b><p>ステージ別のクリア率、死亡位置、日別のプレイヤー数。</p></a>
+    <a class="c" href="/admin/monsters/"><i>MONSTER INDEX</i><b class="serif">モンスター図鑑</b><p>実装済みの全個体のシート。設定とアイデア集つき。</p></a>
+    <a class="c" href="/fps2d.html"><i>PLAY 2D</i><b class="serif">2D 版</b><p>軽量なレイキャスト版。管理者のみ。</p></a>
+  </div>
+  <h2>PUBLIC PAGES</h2>
+  <div class="cards">
+    <a class="c" href="/" target="_blank"><i>LP<span class="st pub">PUBLIC</span></i><b class="serif">トップ</b><p>PLAY FPS と PLAY 3D だけの入口。</p></a>
+    <a class="c" href="/fps.html" target="_blank"><i>PLAY FPS<span class="st pub">PUBLIC</span></i><b class="serif">3D FPS</b><p>本編。</p></a>
+    <a class="c" href="/viewer.html" target="_blank"><i>PLAY 3D<span class="st pub">PUBLIC</span></i><b class="serif">3D ビューア</b><p>モデルを立体で観察する。</p></a>
+  </div>
+</main>
+<script>
+document.getElementById('out').onclick = async () => { await fetch('/api/admin/logout', { method: 'POST' }); location.href = '/admin/login.html'; };
+fetch('/admin/stats/data?days=30').then(r => r.ok ? r.json() : null).then(d => {
+  if (!d) return; const cl = d.by_day.reduce((a, x) => a + x.cleared, 0), di = d.by_day.reduce((a, x) => a + x.died, 0);
+  document.getElementById('kpi').innerHTML = [['PLAYERS', d.players], ['RUNS STARTED', d.runs_started], ['CLEARED', cl], ['DIED', di]].map(([k, v]) => `<div><span>${k}</span><strong>${v}</strong></div>`).join('');
+}).catch(() => {});
+</script>
+</body>
+</html>

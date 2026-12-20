@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>MONSTER SHIP / Admin login</title>
+<style>
+  :root{ --bg:#090806; --card:#12100c; --paper:#d9c9a3; --paper2:#a8997a; --dim:#7d725c; --line:#332f25; --hl:#e4e98a; --red:#ff6a4a }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0;background:radial-gradient(ellipse at 50% 0%,#1a160e,#090806 60%);color:var(--paper);font:13px/1.6 ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+  body{display:grid;place-items:center;padding:24px}
+  .serif{font-family:"Cormorant Garamond","Hoefler Text",Georgia,"Hiragino Mincho ProN","Yu Mincho",serif}
+  .card{width:min(400px,100%);background:var(--card);border:1px solid var(--line);border-radius:18px;padding:34px 30px 26px;box-shadow:0 40px 90px -40px #000}
+  h1{margin:0;text-align:center;font-weight:600;font-size:26px;letter-spacing:.14em}
+  .sub{text-align:center;margin:6px 0 26px;font-size:10px;letter-spacing:.3em;color:var(--dim)}
+  h2{margin:0 0 4px;text-align:center;font-size:14px;letter-spacing:.2em;font-weight:500}
+  p.n{margin:0 0 20px;text-align:center;font-size:10px;color:var(--dim);letter-spacing:.08em}
+  label{display:block;font-size:10px;letter-spacing:.24em;color:var(--dim);margin:0 0 14px} label input{margin-top:6px}
+  input{width:100%;background:#0b0a07;border:1px solid var(--line);border-radius:10px;padding:12px 14px;color:var(--paper);font:inherit;font-size:14px}
+  input:focus{outline:none;border-color:#7a6f45}
+  button{width:100%;margin-top:6px;padding:15px;border-radius:999px;border:0;background:var(--hl);color:#171507;font:inherit;font-weight:700;letter-spacing:.3em;font-size:13px;cursor:pointer;transition:.15s}
+  button:hover{filter:brightness(1.08);transform:translateY(-1px)} button:disabled{opacity:.5;cursor:wait}
+  #err{min-height:20px;margin:12px 0 0;text-align:center;font-size:11px;color:var(--red)}
+  .back{display:block;text-align:center;margin-top:12px;font-size:10px;letter-spacing:.24em;color:var(--dim);text-decoration:none} .back:hover{color:var(--paper)}
+</style>
+</head>
+<body>
+<form class="card" id="f" autocomplete="on">
+  <h1 class="serif">MONSTER SHIP</h1>
+  <div class="sub">SPECIMEN ARCHIVE</div>
+  <h2>管理者ログイン</h2>
+  <p class="n">このエリアは関係者のみアクセスできます。</p>
+  <label>USER<input id="u" name="username" autocomplete="username" required autofocus></label>
+  <label>PASSWORD<input id="p" name="password" type="password" autocomplete="current-password" required></label>
+  <button id="b" type="submit">LOGIN</button>
+  <div id="err"></div>
+  <a class="back" href="/">RETURN TO SITE</a>
+</form>
+<script>
+document.getElementById('f').addEventListener('submit', async e => {
+  e.preventDefault(); const b = document.getElementById('b'), er = document.getElementById('err'); b.disabled = true; er.textContent = '';
+  try {
+    const r = await fetch('/api/admin/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user: document.getElementById('u').value, password: document.getElementById('p').value }) });
+    if (r.ok) { const n = new URLSearchParams(location.search).get('next'); location.href = n && /^\/(admin\/|fps2d\.html)/.test(n) ? n : '/admin/'; return; }
+    er.textContent = r.status === 429 ? '失敗が続いたため、しばらくロックされています。' : 'ユーザーまたはパスワードが違います。';
+  } catch (x) { er.textContent = '通信に失敗しました。'; }
+  b.disabled = false;
+});
+</script>
+</body>
+</html>

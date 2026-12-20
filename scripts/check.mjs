@@ -38,7 +38,7 @@ if (seen.size !== 7) fail('not every boss appears in stages 1-60 (got ' + [...se
 console.log('ok   stages (' + STAGES.length + ' maps, 60 stages checked)');
 
 // 3. files the pages load
-for (const page of ['fps.html', 'fps2d.html', 'index.html']) {
+for (const page of ['fps.html', 'fps2d.html', 'index.html', 'viewer.html', 'admin/index.html', 'admin/login.html']) {
   const html = readFileSync(join(root, page), 'utf8');
   for (const m of html.matchAll(/(?:src|href)="\.?\/?([\w./-]+\.(?:js|css|webp|json))"/g)) if (!existsSync(join(root, m[1]))) fail(`${page} references missing ${m[1]}`);
 }

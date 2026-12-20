@@ -6,59 +6,184 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="MONSTER SHIP">
 <meta property="og:title" content="MONSTER SHIP - a Three.js FPS in a derelict spaceship">
-<meta property="og:description" content="Fight through 12 decks of a ship overrun by monsters. Runs in your browser, no install. CREATURE-01 is waiting at the end.">
+<meta property="og:description" content="Fight through 50+ decks of a ship overrun by monsters. Runs in your browser, no install. CREATURE-01 is waiting at the end.">
 <meta property="og:url" content="https://creature.s-quad.com/">
 <meta property="og:image" content="https://creature.s-quad.com/ogp.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="MONSTER SHIP - a Three.js FPS in a derelict spaceship">
-<meta name="twitter:description" content="Fight through 12 decks of a ship overrun by monsters. Runs in your browser, no install.">
+<meta name="twitter:description" content="Fight through 50+ decks of a ship overrun by monsters. Runs in your browser, no install.">
 <meta name="twitter:image" content="https://creature.s-quad.com/ogp.jpg">
-<title>MONSTER SHIP / Three.js</title>
+<meta name="description" content="MONSTER SHIP / モンスター・シップ。遺棄された宇宙船で最後の扉を探すブラウザFPS。インストール不要、無料。">
+<title>MONSTER SHIP / モンスター・シップ</title>
 <style>
-  :root{ --bg:#0b090c; --card:#17131a; --line:#2a222d; --ink:#e9e1e3; --dim:#8d8189; --red:#ff3a2a; }
+  :root{ --bg:#090806; --paper:#d9c9a3; --paper2:#a8997a; --dim:#7d725c; --line:#332f25; --hl:#e4e98a; --red:#c8402a; }
   *{box-sizing:border-box}
-  html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);overflow:hidden;
-    font-family:ui-monospace,"SF Mono",Menlo,monospace;-webkit-font-smoothing:antialiased}
-  #stage{position:fixed;inset:0}
+  html{scroll-behavior:smooth}
+  html,body{margin:0;background:var(--bg);color:var(--paper);font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;-webkit-font-smoothing:antialiased}
+  .serif{font-family:"Cormorant Garamond","Hoefler Text",Georgia,"Hiragino Mincho ProN","Yu Mincho",serif}
+  #stage{position:fixed;inset:0;z-index:0}
   #stage canvas{display:block;width:100%;height:100%;cursor:crosshair}
-  .vig{position:fixed;inset:0;pointer-events:none;
-    background:radial-gradient(ellipse at 50% 55%,transparent 45%,rgba(0,0,0,.55) 100%)}
-  .panel{position:fixed;left:20px;top:20px;background:rgba(23,19,26,.82);backdrop-filter:blur(8px);
-    border:1px solid var(--line);border-radius:14px;padding:14px 16px;min-width:240px}
-  .panel h1{margin:0 0 4px;font-size:12px;letter-spacing:.18em;font-weight:600;color:var(--ink)}
-  .panel h1 span{color:var(--red)}
-  .panel p{margin:0 0 12px;font-size:11px;line-height:1.6;color:var(--dim)}
-  .row{display:flex;gap:8px;flex-wrap:wrap}
-  button{font:inherit;font-size:11px;letter-spacing:.12em;color:var(--ink);background:#221c26;
-    border:1px solid var(--line);border-radius:999px;padding:8px 14px;cursor:pointer;transition:.15s}
-  button:hover{border-color:#5a3b45;background:#2b2230}
-  button.on{background:var(--red);border-color:var(--red);color:#1a0705;font-weight:700}
-  .eq{display:flex;gap:3px;align-items:flex-end;height:14px;margin-top:12px}
-  .eq i{width:3px;background:var(--red);opacity:.85;border-radius:2px;animation:eq 1.1s ease-in-out infinite}
-  .eq i:nth-child(2n){animation-duration:.8s}.eq i:nth-child(3n){animation-duration:1.4s}
-  @keyframes eq{0%,100%{height:3px}50%{height:14px}}
-  .hint{position:fixed;right:20px;bottom:18px;font-size:11px;color:var(--dim);letter-spacing:.08em;text-align:right;line-height:1.7}
+  #fx{position:fixed;inset:0;z-index:1;pointer-events:none;mix-blend-mode:screen}
+  .vig{position:fixed;inset:0;z-index:2;pointer-events:none;
+    background:radial-gradient(ellipse at 66% 48%,transparent 26%,rgba(6,5,3,.78) 100%),linear-gradient(90deg,rgba(9,8,6,.92) 0%,rgba(9,8,6,.4) 40%,transparent 68%)}
+  .grain{position:fixed;inset:-50%;z-index:3;pointer-events:none;opacity:.07;animation:gr .9s steps(6) infinite;
+    background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/></filter><rect width='160' height='160' filter='url(%23n)'/></svg>")}
+  @keyframes gr{0%{transform:translate(0,0)}20%{transform:translate(-3%,2%)}40%{transform:translate(2%,-3%)}60%{transform:translate(-2%,-1%)}80%{transform:translate(3%,3%)}100%{transform:translate(0,0)}}
+  .flash{position:fixed;inset:0;z-index:4;pointer-events:none;background:#ffd9a0;opacity:0;animation:flash 11s infinite}
+  @keyframes flash{0%,95%,100%{opacity:0}95.5%{opacity:.1}96.2%{opacity:.01}96.8%{opacity:.07}97.6%{opacity:0}}
+
+  nav{position:fixed;left:0;right:0;top:0;z-index:10;display:flex;justify-content:space-between;align-items:center;gap:20px;padding:14px 28px;
+    background:linear-gradient(rgba(9,8,6,.95),rgba(9,8,6,0));font-size:10px;letter-spacing:.22em;color:var(--paper2);pointer-events:none}
+  nav b{color:var(--paper);letter-spacing:.36em} nav .r{display:flex;gap:26px} nav i{font-style:normal;color:var(--hl)}
+  nav .rec:before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--red);margin-right:8px;animation:blink 1.2s infinite}
+  @keyframes blink{50%{opacity:.1}}
+
+  .hero{position:relative;z-index:5;min-height:100vh;padding:120px 6vw 90px;display:flex;flex-direction:column;justify-content:center;pointer-events:none}
+  .hero > *{pointer-events:auto}
+  .vtext{position:absolute;left:22px;top:50%;writing-mode:vertical-rl;transform:translateY(-50%);font-size:10px;letter-spacing:.4em;color:var(--dim);pointer-events:none}
+  .doc{font-size:11px;letter-spacing:.3em;color:var(--hl);margin-bottom:22px;display:flex;gap:14px;align-items:center}
+  .doc:after{content:"";width:60px;height:1px;background:var(--hl);opacity:.6}
+  h1{margin:0;font-weight:600;line-height:.88;letter-spacing:.01em;text-transform:uppercase;font-size:clamp(64px,12vw,172px);width:max-content;max-width:100%;
+    background:linear-gradient(180deg,#f0e4c4 0%,#cdbb92 55%,#8a7a58 100%);-webkit-background-clip:text;background-clip:text;color:transparent;
+    filter:drop-shadow(0 6px 30px rgba(0,0,0,.7));animation:ink 1.6s ease-out both}
+  h1 span{display:block}
+  @keyframes ink{from{opacity:0;letter-spacing:.14em;filter:blur(10px)}to{opacity:1;letter-spacing:.01em;filter:blur(0) drop-shadow(0 6px 30px rgba(0,0,0,.7))}}
+  .jp{display:flex;align-items:center;gap:16px;margin:18px 0 8px;font-size:clamp(15px,1.9vw,24px);letter-spacing:.4em;color:var(--paper);animation:up 1.2s .5s both}
+  .jp:before,.jp:after{content:"";height:1px;width:46px;background:var(--paper2);opacity:.7}
+  .sub{font-size:clamp(14px,1.5vw,19px);letter-spacing:.2em;color:var(--paper2);margin:0 0 4px;animation:up 1.2s .65s both}
+  .tag{margin:20px 0 38px;max-width:500px;font-size:14px;line-height:2;color:var(--paper2);animation:up 1.2s .8s both}
+  .tag b{color:var(--paper);font-weight:500;border-bottom:1px solid var(--hl)}
+  @keyframes up{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+  .cta{display:flex;gap:16px;flex-wrap:wrap;animation:up 1.2s 1.1s both}
+  .btn{position:relative;display:inline-flex;align-items:center;gap:16px;font:inherit;font-size:14px;font-weight:700;letter-spacing:.26em;text-decoration:none;
+    padding:19px 34px;border-radius:999px;border:1px solid var(--paper2);color:var(--paper);overflow:hidden;isolation:isolate;transition:transform .2s,box-shadow .2s,background .2s,color .2s}
+  .btn small{font-size:10px;font-weight:500;letter-spacing:.2em;opacity:.75}
+  .btn svg{width:18px;height:18px;transition:transform .2s}
+  .btn:hover{transform:translateY(-3px)} .btn:hover svg{transform:translateX(6px)}
+  .btn.p{background:var(--hl);border-color:var(--hl);color:#171507;box-shadow:0 0 0 0 rgba(228,233,138,.55),0 12px 44px -10px rgba(228,233,138,.6);animation:up 1.2s 1.1s both,pulse 2.4s 2.4s infinite}
+  .btn.p:before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(105deg,transparent 35%,rgba(255,255,255,.7) 50%,transparent 65%);transform:translateX(-120%);animation:sheen 3.4s 2s infinite}
+  @keyframes sheen{0%,55%{transform:translateX(-120%)}100%{transform:translateX(120%)}}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(228,233,138,.5),0 12px 44px -10px rgba(228,233,138,.6)}70%,100%{box-shadow:0 0 0 22px rgba(228,233,138,0),0 12px 44px -10px rgba(228,233,138,.6)}}
+  .btn.g{background:rgba(217,201,163,.05);backdrop-filter:blur(6px)} .btn.g:hover{background:rgba(217,201,163,.16);border-color:var(--paper)}
+  .keys{margin-top:24px;font-size:10px;letter-spacing:.18em;color:var(--dim);animation:up 1.2s 1.4s both}
+  .keys kbd{border:1px solid var(--line);border-radius:5px;padding:2px 7px;color:var(--paper2);background:#12100c;margin:0 2px;font:inherit}
+  .down{position:absolute;left:6vw;bottom:30px;font-size:10px;letter-spacing:.34em;color:var(--dim);text-decoration:none;display:flex;align-items:center;gap:12px;pointer-events:auto}
+  .down i{width:1px;height:40px;background:linear-gradient(var(--hl),transparent);animation:drip 1.8s infinite}
+  @keyframes drip{0%{transform:scaleY(0);transform-origin:top}50%{transform:scaleY(1);transform-origin:top}51%{transform-origin:bottom}100%{transform:scaleY(0);transform-origin:bottom}}
+  .readout{position:absolute;right:6vw;bottom:34px;display:grid;grid-template-columns:auto auto;gap:4px 22px;font-size:10px;letter-spacing:.18em;color:var(--dim);pointer-events:none}
+  .readout b{color:var(--paper);font-weight:500;text-align:right}
+
+  section{position:relative;z-index:6;background:linear-gradient(180deg,rgba(9,8,6,.9),#090806 10%);padding:100px 6vw}
+  .wrap{max-width:1200px;margin:auto}
+  .sh{display:flex;align-items:baseline;justify-content:space-between;gap:20px;border-bottom:1px solid var(--line);padding-bottom:14px;margin-bottom:34px}
+  .sh h2{margin:0;font-weight:600;font-size:clamp(26px,4vw,46px);letter-spacing:.06em;text-transform:uppercase}
+  .sh span{font-size:10px;letter-spacing:.28em;color:var(--dim)}
+  .brief{display:grid;grid-template-columns:1.1fr 1fr;gap:44px;margin-bottom:70px}
+  .brief p{margin:0 0 14px;font-size:14px;line-height:2.05;color:var(--paper2)}
+  .brief p b{color:var(--paper);font-weight:500}
+  table{width:100%;border-collapse:collapse;font-size:11px;letter-spacing:.12em}
+  td{padding:11px 12px;border:1px solid var(--line);color:var(--paper2)} td:first-child{color:var(--dim);width:42%;background:#0d0b08}
+  td b{color:var(--hl);font-weight:500}
+  .specs{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--line);border:1px solid var(--line)}
+  .spec{background:#0c0a07;position:relative;overflow:hidden;transition:background .3s}
+  .spec:hover{background:#13100a}
+  .spec img{display:block;width:100%;aspect-ratio:1000/680;object-fit:cover;filter:saturate(.75) contrast(1.05) brightness(.88);transition:.5s}
+  .spec:hover img{filter:saturate(1) contrast(1.1) brightness(1.05);transform:scale(1.06)}
+  .spec .im{overflow:hidden;border-bottom:1px solid var(--line);position:relative}
+  .spec .im:after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(0,0,0,.28) 0 1px,transparent 1px 3px);pointer-events:none}
+  .spec .bd{padding:14px 16px 18px}
+  .spec .no{font-size:9px;letter-spacing:.3em;color:var(--dim);display:flex;justify-content:space-between}
+  .spec .no u{text-decoration:none;color:var(--hl)} .spec .no u.boss{color:#ff8a6a}
+  .spec h3{margin:8px 0 8px;font-size:22px;letter-spacing:.1em;font-weight:600}
+  .spec p{margin:0 0 12px;font-size:11px;line-height:1.85;color:var(--paper2);min-height:4.6em}
+  .thr{display:flex;gap:3px;align-items:center;font-size:9px;letter-spacing:.2em;color:var(--dim)} .thr i{width:16px;height:4px;background:#2a251b} .thr i.on{background:var(--hl)} .thr i.on.r{background:var(--red)}
+  .thr span{margin-right:8px}
+  .more{margin-top:18px;font-size:10px;letter-spacing:.24em;color:var(--dim);text-align:right}
+  .cmp td:first-child{width:auto;background:transparent}.cmp tr:first-child td{color:var(--dim);background:#0d0b08;letter-spacing:.2em;font-size:10px}.cmp tr:last-child td:last-child{color:var(--red)}
+  .final{text-align:center;padding:150px 6vw 130px;background:radial-gradient(ellipse at 50% 110%,rgba(228,233,138,.14),transparent 60%),#090806}
+  .final h2{margin:0 0 10px;font-weight:600;font-size:clamp(32px,6vw,78px);letter-spacing:.08em}
+  .final p{margin:0 0 40px;font-size:11px;letter-spacing:.3em;color:var(--dim)}
+  .final .cta{justify-content:center;animation:none}
+  footer{position:relative;z-index:6;background:#090806;border-top:1px solid var(--line);padding:22px 6vw;display:flex;justify-content:space-between;gap:18px;flex-wrap:wrap;font-size:10px;letter-spacing:.22em;color:var(--dim)}
+  .rv{opacity:0;transform:translateY(28px);transition:opacity .9s,transform .9s} .rv.in{opacity:1;transform:none}
+  .ghost{display:none}
+  @media (max-width:980px){ .vig{background:radial-gradient(ellipse at 50% 30%,transparent 15%,rgba(6,5,3,.8) 100%),linear-gradient(180deg,rgba(9,8,6,.1) 0%,rgba(9,8,6,.82) 48%,rgba(9,8,6,.94) 100%)} .specs{grid-template-columns:repeat(2,1fr)} .brief{grid-template-columns:1fr} .readout,.vtext,nav .r span:nth-child(n+2){display:none} }
+  @media (max-width:560px){ .specs{grid-template-columns:1fr} .hero{justify-content:flex-end;padding-bottom:100px} .btn{padding:17px 26px}
+    .vig{background:radial-gradient(ellipse at 50% 40%,transparent 20%,rgba(6,5,3,.8) 100%),linear-gradient(180deg,rgba(9,8,6,.2),rgba(9,8,6,.85) 70%)} }
+  @media (pointer:coarse){ #stage{pointer-events:none} }
+  @media (prefers-reduced-motion:reduce){ *{animation:none!important;transition:none!important} .rv{opacity:1;transform:none} }
 </style>
 </head>
 <body>
 <div id="stage"></div>
-<div class="vig"></div>
-<div class="panel">
-  <h1><span>//</span> MONSTER SHIP</h1>
-  <p>Procedural 3D rebuild. Head and gun track the pointer.</p>
-  <div class="row">
-    <button id="bWalk">WALK</button>
-    <button id="bFire">FIRE</button>
-    <button id="bAuto">AUTO</button>
-    <button id="bReset">RESET VIEW</button>
-    <button onclick="location.href='fps.html'">PLAY FPS</button>
-    <button onclick="location.href='fps2d.html'">PLAY 2D</button>
+<canvas id="fx"></canvas>
+<div class="vig"></div><div class="grain"></div><div class="flash"></div>
+
+<nav><span><b>MONSTER SHIP</b> &nbsp;/&nbsp; 遺棄船記録</span><span class="r"><span class="rec">REC</span><span>DECK <i>01</i> / 50+</span><span>SIGNAL <i>LOST</i></span><a href="/admin/" style="color:var(--dim);text-decoration:none;pointer-events:auto">/admin &rarr;</a></span></nav>
+
+<header class="hero">
+  <div class="vtext">遺棄された宇宙船の記録 // SPECIMEN ARCHIVE</div>
+  <div class="doc">DOC. MS-001 // CLASSIFIED</div>
+  <h1 class="serif"><span>Monster</span><span>Ship</span></h1>
+  <div class="jp serif">モンスター・シップ</div>
+  <div class="sub serif">— 遺棄された怪物たちを、記録せよ。—</div>
+  <p class="tag">船は沈黙した。それでも暗闇の奥で、何かがまだ生きている。<b>最後の扉</b>を見つけ、見つかる前に脱出せよ。</p>
+  <div class="cta">
+    <a class="btn p" href="/fps.html"><span>PLAY FPS<br><small>ブラウザで遊ぶ</small></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M4 12h15M13 5l7 7-7 7"/></svg></a>
+    <a class="btn g" href="/viewer.html"><span>PLAY 3D<br><small>立体で観察する</small></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M4 12h15M13 5l7 7-7 7"/></svg></a>
   </div>
-  <div class="eq"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-</div>
-<div class="hint">drag: orbit / wheel: zoom / click: fire<br>move the pointer to aim</div>
+  <div class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> MOVE &nbsp; <kbd>MOUSE</kbd> AIM &nbsp; <kbd>CLICK</kbd> FIRE</div>
+  <div class="readout"><span>RUNTIME</span><b>BROWSER / THREE.JS</b><span>INSTALL</span><b>NONE</b><span>PRICE</span><b>FREE</b></div>
+  <a class="down" href="#archive"><i></i>ARCHIVE</a>
+</header>
+
+<section id="archive">
+  <div class="wrap">
+    <div class="sh rv"><h2 class="serif">Brief</h2><span>調査概要 // MISSION BRIEFING</span></div>
+    <div class="brief rv">
+      <div>
+        <p>舞台は、乗員のいなくなった巨大な宇宙船。入り組んだ通路の先に、<b>鍵のかかった最後の扉</b>が一つだけある。</p>
+        <p>勝利条件は怪物を倒すことではなく、<b>出口にたどり着くこと</b>。ただし扉の前には門番がいる。倒さなければ、扉は開かない。</p>
+        <p>デッキは進むほど深く、構造も色も変わり、船は少しずつ怪物に侵食されていく。</p>
+      </div>
+      <table>
+        <tr><td>DECKS</td><td><b data-n="50">0</b>+</td></tr>
+        <tr><td>SPECIMENS / 確認個体</td><td><b data-n="19">0</b></td></tr>
+        <tr><td>BOSSES / 門番</td><td><b data-n="7">0</b></td></tr>
+        <tr><td>EXIT / 出口</td><td><b data-n="1">0</b></td></tr>
+        <tr><td>MODELS / 3Dモデル</td><td>0 (すべてコードで生成)</td></tr>
+        <tr><td>SOUND / 音</td><td>リアルタイム合成</td></tr>
+      </table>
+    </div>
+
+    <div class="sh rv"><h2 class="serif">Specimen Index</h2><span>標本一覧 // 一部を抜粋</span></div>
+    <div class="specs rv" id="specs"></div>
+    <div class="more">... 他にも多数の個体を確認。</div>
+    <div class="sh rv" style="margin-top:70px"><h2 class="serif">Comparison</h2><span>比較表 // SPECIMEN COMPARISON</span></div>
+    <table class="cmp rv"><tr><td>No.</td><td>NAME</td><td>CLASS</td><td>ROLE</td><td>THREAT</td></tr>
+      <tr><td>001</td><td>HOUND</td><td>ENEMY</td><td>追跡・突進</td><td>B</td></tr>
+      <tr><td>002</td><td>BROOD</td><td>ENEMY</td><td>重装・足止め</td><td>B</td></tr>
+      <tr><td>003</td><td>BRUTE</td><td>MID-BOSS</td><td>門番・叩きつけ</td><td>A</td></tr>
+      <tr><td>004</td><td>BUTTERFLY</td><td>MID-BOSS</td><td>浮遊・斬撃</td><td>A</td></tr>
+      <tr><td>005</td><td>CREATURE-01</td><td>BOSS</td><td>最奥の本体</td><td>S</td></tr></table>
+  </div>
+</section>
+
+<section class="final">
+  <h2 class="serif rv">収容は、まだ終わっていない。</h2>
+  <p class="rv">THE CONTAINMENT IS NOT YET COMPLETE.</p>
+  <div class="cta rv">
+    <a class="btn p" href="/fps.html"><span>PLAY FPS<br><small>ブラウザで遊ぶ</small></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M4 12h15M13 5l7 7-7 7"/></svg></a>
+    <a class="btn g" href="/viewer.html"><span>PLAY 3D<br><small>立体で観察する</small></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M4 12h15M13 5l7 7-7 7"/></svg></a>
+  </div>
+</section>
+
+<footer><span>MONSTER SHIP</span><span>BUILT WITH THREE.JS // NO INSTALL // FREE</span></footer>
+
+<!-- the creature on the hero is main.js; its control buttons are not shown -->
+<div class="ghost"><button id="bWalk"></button><button id="bFire"></button><button id="bAuto"></button><button id="bReset"></button></div>
 
 <script type="importmap">
 { "imports": {
@@ -67,5 +192,37 @@
 } }
 </script>
 <script type="module" src="./main.js"></script>
+<script>
+(() => {
+  const S = [
+    ['creature01', 'CREATURE-01', 'BOSS', 5, '最奥に待つ本体。肉塊と格子の皮膚、触手、鳥の脚の爪。'],
+    ['brute', 'BRUTE', 'MID-BOSS', 3, '中央ホールを守る門番。最初に出会う大型個体。'],
+    ['hound', 'HOUND', 'ENEMY', 2, '骨板の背骨を持つ四足の走者。足音を聞いたら振り返るな。'],
+    ['butterfly', 'BUTTERFLY', 'MID-BOSS', 4, '濡れて破れた4枚の翅。低く浮かび、鉤爪で斬りつける。'],
+    ['widow', 'WIDOW', 'BOSS', 5, '巨大な蜘蛛。糸で足を止め、獲物を待つ。'],
+    ['brood', 'BROOD', 'ENEMY', 2, '六脚の重い蜘蛛。遅いが、硬い。'],
+    ['pale_thing', 'PALE THING', 'MID-BOSS', 4, '目を縫われた白い影。撃った音に反応して突進する。'],
+    ['warden', 'WARDEN', 'BOSS', 5, '人と等身大。こちらと同じ武器を使う知能型。']
+  ];
+  document.getElementById('specs').innerHTML = S.map((s, i) => `<article class="spec"><div class="im"><img src="specimens/${s[0]}.jpg" alt="${s[1]}" loading="lazy"></div><div class="bd">
+    <div class="no"><span>SPECIMEN ${String(i + 1).padStart(2, '0')}</span><u class="${s[2] === 'BOSS' ? 'boss' : ''}">${s[2]}</u></div><h3 class="serif">${s[1]}</h3><p>${s[4]}</p>
+    <div class="thr"><span>THREAT</span>${[1, 2, 3, 4, 5].map(k => `<i class="${k <= s[3] ? 'on' : ''} ${k <= s[3] && s[3] >= 5 ? 'r' : ''}"></i>`).join('')}</div></div></article>`).join('');
+  addEventListener('wheel', e => { if (e.target && e.target.tagName === 'CANVAS') e.stopImmediatePropagation(); }, { capture: true, passive: true });
+  const io = new IntersectionObserver(es => es.forEach(e => {
+    if (!e.isIntersecting) return; e.target.classList.add('in'); io.unobserve(e.target);
+    e.target.querySelectorAll('[data-n]').forEach(el => { const to = +el.dataset.n, t0 = performance.now(); (function f(t) { const k = Math.min(1, (t - t0) / 1400); el.textContent = Math.round(to * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(f); })(t0); });
+  }), { threshold: .15 });
+  document.querySelectorAll('.rv').forEach(el => io.observe(el));
+  const cv = document.getElementById('fx'), g = cv.getContext('2d'); let W, H; const P = [];
+  const size = () => { W = cv.width = innerWidth; H = cv.height = innerHeight; }; size(); addEventListener('resize', size);
+  const mk = init => ({ x: Math.random() * W, y: init ? Math.random() * H : H + 10, r: .5 + Math.random() * 1.8, v: .12 + Math.random() * .5, dx: (Math.random() - .5) * .3, ph: Math.random() * 6.28, a: .2 + Math.random() * .5 });
+  for (let i = 0; i < 70; i++) P.push(mk(true));
+  if (!matchMedia('(prefers-reduced-motion:reduce)').matches) (function loop(t) {
+    g.clearRect(0, 0, W, H);
+    for (const p of P) { p.y -= p.v; p.x += p.dx + Math.sin(t / 1100 + p.ph) * .3; if (p.y < -10) Object.assign(p, mk(false)); g.beginPath(); g.fillStyle = `rgba(228,214,170,${p.a * .55})`; g.arc(p.x, p.y, p.r, 0, 6.283); g.fill(); }
+    requestAnimationFrame(loop);
+  })(0);
+})();
+</script>
 </body>
 </html>

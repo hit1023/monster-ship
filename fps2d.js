@@ -1,5 +1,5 @@
 /* CREATURE-01 // 2D  --  DOOM-style raycaster using sprites baked from the 3D models */
-import { stageDef } from './stages.js';
+import { stageDef, customMap, customDef } from './stages.js';
 import { track } from './telemetry.js';
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -19,11 +19,12 @@ const cc = (cx, cz) => ({ x: (cx + 0.5) * CS, z: (cz + 0.5) * CS });
 const solidAt = (x, z) => G(Math.floor(x / CS), Math.floor(z / CS)) !== 0;
 let STAGE = 1, SM = 1, BRAID = 0.9, carry = null, carryIn = 0, endWin = false;
 const BOSSES = [{ k: 'boss', name: 'CREATURE-01', sp: 1, hp: 1 }, { k: 'worm', name: 'DUNE WORM', sp: 1.15, hp: 1.7 }, { k: 'many', name: 'MANY-ARM', sp: 1.35, hp: 2.0 }];
-let SD = stageDef(1);
+const CUSTOM = customMap();   // a map from the editor (#custom in the address)
+let SD = CUSTOM ? customDef(CUSTOM) : stageDef(1);
 const bossDef = () => BOSSES[SD.boss] || BOSSES[SD.boss % 3];   // bosses beyond the baked ones fall back until their sprites exist
 const FOG = { r: 10, g: 8, b: 14 };
 const setStage = n => {
-  STAGE = n; SM = 1 + 0.18 * (n - 1); SD = stageDef(n); BRAID = SD.layout.braid || 0.9;
+  if (CUSTOM) n = Math.max(1, CUSTOM.level | 0 || 1); STAGE = n; SM = 1 + 0.18 * (n - 1); SD = CUSTOM ? customDef(CUSTOM) : stageDef(n); BRAID = SD.layout.braid || 0.9;
   { const sm = typeof document !== 'undefined' && document.getElementById('startMsg'); if (sm && sm.textContent.indexOf('Failed') < 0) sm.textContent = SD.bossless ? 'The ship is overrun. Find the last door. A BRUTE guards it and the door stays shut until it falls. Medkits sit in dead ends. Head shots hurt more.' : 'The ship is overrun. Find the BRUTE in the central hall, unlock the reactor, and kill ' + bossDef().name + '. Medkits sit in dead ends. Head shots hurt more.'; }
   Object.assign(HALL, SD.rects.hall); Object.assign(REACT, SD.rects.react); Object.assign(SPAWN, SD.rects.spawn); DOOR.cz = REACT.z1 + 1; MW = SD.size.w; MH = SD.size.h; CX = (SPAWN.x0 + SPAWN.x1) >> 1; SZ = (SPAWN.z0 + SPAWN.z1) >> 1; HLZ = (HALL.z0 + HALL.z1) >> 1; DOOR.cx = CX;
   const T = SD.theme; FOG.r = Math.min(80, ((T.bg >> 16) & 255) * 2.5); FOG.g = Math.min(80, ((T.bg >> 8) & 255) * 2.5); FOG.b = Math.min(80, (T.bg & 255) * 2.5);
@@ -770,7 +771,7 @@ function endGame(win) {
   track('end', { mode: '2d', stage: STAGE, diff: diffKey, win: !!win, t: Math.round(playTime * 10) / 10, kills, acc: shotsF ? Math.min(100, Math.round(shotsH / shotsF * 100)) : 0, score: Math.round(score), x: Math.round(P.x * 10) / 10, z: Math.round(P.z * 10) / 10 });
   document.body.classList.remove('cine'); $('cineBars').classList.remove('on'); $('bossCard').classList.remove('on');
   const acc = shotsF ? Math.min(100, Math.round(shotsH / shotsF * 100)) : 0, D = DIFFS[diffKey], timeB = win ? Math.max(0, Math.round((600 - playTime) * 10)) : 0, bossB = win ? 5000 : 0, accB = Math.round(acc * 10);
-  const stageTotal = Math.round((score - carryIn + timeB + bossB + accB) * D.mult), total = Math.round((score + timeB + bossB + accB) * D.mult), prev = best(), isBest = total > prev; if (isBest) localStorage.setItem('c3d.best2d.' + diffKey, total);
+  const stageTotal = Math.round((score - carryIn + timeB + bossB + accB) * D.mult), total = Math.round((score + timeB + bossB + accB) * D.mult), prev = best(), isBest = total > prev; if (isBest && !CUSTOM) localStorage.setItem('c3d.best2d.' + diffKey, total);
   const rank = !win ? 'F' : stageTotal >= 14000 ? 'S' : stageTotal >= 10000 ? 'A' : stageTotal >= 7000 ? 'B' : 'C';
   endWin = win; if (win) carry = { score: Math.round(score + timeB + bossB + accB), owned: { ...wst.owned }, ammo: { ...wst.ammo }, mag: wst.mag }; $('bRestart').textContent = win ? 'NEXT STAGE' : 'RETRY';
   $('endTitle').textContent = win ? 'STAGE ' + STAGE + ' CLEAR' : 'YOU DIED';

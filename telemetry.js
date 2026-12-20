@@ -9,6 +9,7 @@ function pid() {
   } catch (e) { return 'anon'; }
 }
 export function track(ev, d) {
+  if (/custom/.test(location.hash)) return;   // maps from the editor are not counted in the stats
   try {
     const body = JSON.stringify(Object.assign({ pid: pid(), ev }, d));
     if (navigator.sendBeacon && navigator.sendBeacon('api/log', new Blob([body], { type: 'text/plain' }))) return;

@@ -110,3 +110,19 @@ export function stageDef(n) {
   const m = base.size, mid = ((base.mid || 0) + lap) % 5;
   return { ...base, n, mid, boss: boss < 0 ? 0 : boss, bossless: boss < 0, layout, size: m ? { w: m.w, h: m.h } : { w: N, h: N }, rects: m ? { hall: { ...m.hall }, react: { ...m.react }, spawn: { ...m.spawn } } : { hall: { ...HALL }, react: { ...react }, spawn: { ...SPAWN } } };
 }
+
+/* CUSTOM MAPS (made in /admin/editor.html): the editor stores one map in localStorage "c3d.custom" and opens the game with #custom in the address.
+   The map is data like any other stage: ascii rows, the three key rooms, a theme taken from one of the stages above, a mid-boss and an optional boss. */
+export function customMap() {
+  try {
+    if (typeof location === 'undefined' || !/custom/.test(location.hash)) return null;
+    const c = JSON.parse(localStorage.getItem('c3d.custom'));
+    if (!c || !Array.isArray(c.rows) || c.rows.length !== c.h || c.rows.some(r => r.length !== c.w)) return null;
+    return c;
+  } catch (e) { return null; }
+}
+export function customDef(c) {
+  const base = STAGES[Math.max(0, Math.min(STAGES.length - 1, c.theme | 0))], n = Math.max(1, c.level | 0 || 1), boss = c.boss >= 0 && c.boss <= 6 ? c.boss : -1;
+  return { ...base, n, id: 'custom', title: String(c.name || 'CUSTOM MAP').toUpperCase().slice(0, 24), sub: 'A custom map.', mid: Math.max(0, Math.min(4, c.mid | 0)), boss: boss < 0 ? 0 : boss, bossless: boss < 0,
+    layout: { type: 'ascii', rows: c.rows, braid: 0.9 }, size: { w: c.w, h: c.h }, rects: { hall: { ...c.hall }, react: { ...c.react }, spawn: { ...c.spawn } }, custom: true };
+}

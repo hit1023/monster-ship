@@ -1,8 +1,8 @@
 """Anonymous play-stats collector for MONSTER SHIP. POST /api/log (public, via nginx); GET /stats and /dash are for the home LAN only."""
-import os, time, collections
+import os, time, collections, hmac, hashlib, secrets, asyncio
 import psycopg
 from fastapi import FastAPI, Request, Response
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 import ipaddress, pathlib
 from pydantic import BaseModel, Field, ValidationError
 
@@ -102,3 +102,70 @@ def stats(req: Request, days: int = 7):
                 f"""SELECT mode,stage,round(x::numeric/4)*4,round(z::numeric/4)*4,count(*) FROM plays
                     WHERE ev='end' AND NOT win AND x IS NOT NULL AND {w} GROUP BY 1,2,3,4 ORDER BY 5 DESC LIMIT 40""", days)],
         }
+
+
+# ---- admin session (the public nginx asks /api/admin/check before it serves /admin/*, /fps2d.html and the stats pages) ----
+ADMIN_USER = os.environ.get("ADMIN_USER", "")
+ADMIN_HASH = os.environ.get("ADMIN_HASH", "")      # pbkdf2:iterations:salt_hex:hash_hex (no dollar signs: compose would expand them)
+ADMIN_SECRET = os.environ.get("ADMIN_SECRET", "")  # signs the session cookie
+COOKIE, TTL = "ms_admin", 7 * 86400
+fails: dict[str, collections.deque] = {}
+
+
+def _sig(p: str) -> str:
+    return hmac.new(ADMIN_SECRET.encode(), p.encode(), hashlib.sha256).hexdigest()
+
+
+def _pw_ok(user: str, pw: str) -> bool:
+    ok_user = hmac.compare_digest(user.encode(), ADMIN_USER.encode())
+    try:
+        _, it, salt, h = ADMIN_HASH.split(":")
+        got = hashlib.pbkdf2_hmac("sha256", pw.encode(), bytes.fromhex(salt), int(it)).hex()
+        ok_pw = hmac.compare_digest(got, h)
+    except Exception:
+        ok_pw = False
+    return bool(ADMIN_USER and ADMIN_SECRET and ok_user and ok_pw)
+
+
+def _valid(tok: str | None) -> bool:
+    if not tok or not ADMIN_SECRET: return False
+    try:
+        user, exp, sig = tok.rsplit(".", 2)
+        return hmac.compare_digest(sig, _sig(f"{user}.{exp}")) and int(exp) > time.time() and user == ADMIN_USER
+    except Exception:
+        return False
+
+
+class Login(BaseModel):
+    user: str = Field(max_length=64)
+    password: str = Field(max_length=256)
+
+
+def _ip(req: Request) -> str:
+    return (req.headers.get("x-forwarded-for", "").split(",")[0].strip() or (req.client.host if req.client else "?"))
+
+
+@app.post("/api/admin/login")
+async def admin_login(body: Login, req: Request):
+    ip, now = _ip(req), time.time(); q = fails.setdefault(ip, collections.deque())
+    while q and now - q[0] > 900: q.popleft()
+    if len(q) >= 5: return JSONResponse({"ok": False, "error": "locked"}, status_code=429)
+    if not _pw_ok(body.user, body.password):
+        q.append(now); await asyncio.sleep(0.8)
+        if len(fails) > 2000: fails.clear()
+        return JSONResponse({"ok": False}, status_code=401)
+    fails.pop(ip, None)
+    exp = int(now) + TTL; p = f"{ADMIN_USER}.{exp}"
+    r = JSONResponse({"ok": True})
+    r.set_cookie(COOKIE, f"{p}.{_sig(p)}", max_age=TTL, httponly=True, samesite="strict", path="/", secure=req.headers.get("x-forwarded-proto") == "https")
+    return r
+
+
+@app.post("/api/admin/logout")
+def admin_logout():
+    r = JSONResponse({"ok": True}); r.delete_cookie(COOKIE, path="/"); return r
+
+
+@app.get("/api/admin/check")
+def admin_check(req: Request):
+    return Response(status_code=204 if _valid(req.cookies.get(COOKIE)) else 401)

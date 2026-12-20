@@ -5,7 +5,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { stageDef } from './stages.js';
+import { stageDef, customMap, customDef } from './stages.js';
 
 /* ------------------------------------------------------------------ utils */
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -581,7 +581,8 @@ const pillars = [];
    DERELICT SHIP: maze, collision, line of sight, flow field, geometry, dressing
    ========================================================================= */
 const CS = 3.5, WH = 3.3;
-const STAGE = Math.max(1, (+localStorage.getItem('c3d.stage') || 1) | 0), SD = stageDef(STAGE);
+const CUSTOM = customMap();   // a map from the editor (address ends in #custom): played with its own level, never saved as progress
+const STAGE = CUSTOM ? Math.max(1, CUSTOM.level | 0 || 1) : Math.max(1, (+localStorage.getItem('c3d.stage') || 1) | 0), SD = CUSTOM ? customDef(CUSTOM) : stageDef(STAGE);
 /* INFESTATION: the ship is clean at first and is taken over by the creatures as the stages go on.  0 up to stage 4, full at stage 36 and after.
    The whole scene is rebuilt on every stage (the page reloads), so this one number decides the wall/floor textures, the tints, the fog and the growths. */
 const INF = Math.max(0, Math.min(1, (STAGE - 4) / 32)), INFQ = INF * INF * (3 - 2 * INF);
@@ -2727,7 +2728,7 @@ function resetGame() {
   spawnT = 5; score = 0; combo = 0; comboT = 0; bossBonus = 0; kills = 0; shotsF = 0; shotsH = 0; playTime = 0; overT = 0; dmgA = 0;
   tentacles.forEach(t => { t.wave = t.wave0; });
   resetBrute(); resetWorld();
-  carryIn = 0; const cy = STAGE > 1 ? JSON.parse(localStorage.getItem('c3d.carry') || 'null') : null;
+  carryIn = 0; const cy = (STAGE > 1 && !CUSTOM) ? JSON.parse(localStorage.getItem('c3d.carry') || 'null') : null;
   if (cy) { score = carryIn = cy.score; Object.assign(wst.owned, cy.owned); Object.assign(wst.ammo, cy.ammo); wst.mag = cy.mag; applyModel(); hudKey = ''; }
 }
 function begin() {
@@ -2742,12 +2743,13 @@ function endGame(win) {
   track('end', { mode: '3d', stage: STAGE, diff: diffKey, win: !!win, t: Math.round(playTime * 10) / 10, kills, acc, score: Math.round(score), x: Math.round(player.pos.x * 10) / 10, z: Math.round(player.pos.z * 10) / 10 });
   $('endTitle').textContent = win ? 'STAGE ' + STAGE + ' CLEAR' : 'YOU DIED';
   const D = DIFFS[diffKey], timeB = win ? Math.max(0, Math.round((600 - playTime) * 10)) : 0, bossB = win ? 5000 : 0, accB = Math.round(acc * 10);
-  const stageTotal = Math.round((score - carryIn + timeB + bossB + accB) * D.mult), total = Math.round((score + timeB + bossB + accB) * D.mult), prev = best(), isBest = total > prev; if (isBest) localStorage.setItem('c3d.best.' + diffKey, total);
+  const stageTotal = Math.round((score - carryIn + timeB + bossB + accB) * D.mult), total = Math.round((score + timeB + bossB + accB) * D.mult), prev = best(), isBest = total > prev; if (isBest && !CUSTOM) localStorage.setItem('c3d.best.' + diffKey, total);
   const rank = !win ? 'F' : stageTotal >= 14000 ? 'S' : stageTotal >= 10000 ? 'A' : stageTotal >= 7000 ? 'B' : 'C';
-  endWin = win; if (win) localStorage.setItem('c3d.carry', JSON.stringify({ score: Math.round(score + timeB + bossB + accB), owned: wst.owned, ammo: wst.ammo, mag: wst.mag }));
+  endWin = win; if (win && !CUSTOM) localStorage.setItem('c3d.carry', JSON.stringify({ score: Math.round(score + timeB + bossB + accB), owned: wst.owned, ammo: wst.ammo, mag: wst.mag }));
   $('bRestart').textContent = win ? 'NEXT STAGE' : 'RETRY';
   $('endMsg').innerHTML = `<span class="rank">${rank}</span><br>SCORE <b>${total}</b>${isBest ? ' &nbsp; NEW BEST' : ' &nbsp; BEST ' + prev}<br><span class="sub">${diffKey.toUpperCase()} &nbsp;/&nbsp; TIME ${playTime.toFixed(1)}s &nbsp;/&nbsp; KILLS ${kills} &nbsp;/&nbsp; ACCURACY ${acc}%<br>KILLS ${score} + CLEAR ${bossB} + SPEED ${timeB} + AIM ${accB} &nbsp; x${D.mult}</span>`;
   shareInfo = win ? { rank, total, stage: STAGE, time: playTime.toFixed(1), diff: diffKey.toUpperCase() } : null; $('bShare').style.display = win ? '' : 'none'; $('handle').style.display = win ? '' : 'none'; $('handle').value = localStorage.getItem('c3d.handle') || '';
+  window.__botResult = { win: !!win, t: +playTime.toFixed(1), hp: Math.round(Math.max(0, player.hp)), dmg: Math.round(botS.dmg), kills, acc, stage: STAGE, diff: diffKey, rank };
   if (win) sfx.sting('win'); else sfx.sting('lose');
   show('end', true); if (win) { clearFx(rank); flashA = 1; flashRGB = '255,225,150'; camShake = 0.6; }
 }
@@ -2759,8 +2761,8 @@ $('bShare').onclick = () => {
 };
 function setDiff(k) { diffKey = k; localStorage.setItem('c3d.diff', k); document.querySelectorAll('#diff button').forEach(b => b.classList.toggle('on', b.dataset.d === k)); $('bestTxt').textContent = best() ? 'BEST ' + best() : ''; }
 document.querySelectorAll('#diff button').forEach(b => b.onclick = () => setDiff(b.dataset.d)); setDiff(diffKey);
-$('bStart').onclick = begin; $('bRestart').onclick = () => { if (endWin) { localStorage.setItem('c3d.stage', STAGE + 1); location.reload(); } else { state = 'over'; begin(); } };
-if (STAGE > 1) { const dv = $('diff'); if (dv) { dv.style.display = 'none'; const np = document.createElement('p'); np.style.cssText = 'color:#8a8f9c;font-size:12px;letter-spacing:.2em;margin:6px 0'; np.textContent = 'DIFFICULTY // ' + diffKey.toUpperCase(); dv.parentNode.insertBefore(np, dv); } $('startTitle').textContent = 'STAGE ' + STAGE + ' // ' + SD.title; $('startMsg').textContent = 'Deeper in the derelict. The layout has changed and the enemies are tougher. Your weapons and ammo carry over.'; const a = document.createElement('p'); a.innerHTML = '<a href="#" id="resetStage" style="color:var(--dim);font-size:10px;letter-spacing:.2em">// RESET TO STAGE 1</a>'; $('bStart').after(a); $('resetStage').onclick = e => { e.preventDefault(); localStorage.removeItem('c3d.stage'); localStorage.removeItem('c3d.carry'); location.reload(); }; }
+$('bStart').onclick = begin; $('bRestart').onclick = () => { if (endWin) { if (!CUSTOM) localStorage.setItem('c3d.stage', STAGE + 1); location.reload(); } else { state = 'over'; begin(); } };
+if (STAGE > 1 && !CUSTOM) { const dv = $('diff'); if (dv) { dv.style.display = 'none'; const np = document.createElement('p'); np.style.cssText = 'color:#8a8f9c;font-size:12px;letter-spacing:.2em;margin:6px 0'; np.textContent = 'DIFFICULTY // ' + diffKey.toUpperCase(); dv.parentNode.insertBefore(np, dv); } $('startTitle').textContent = 'STAGE ' + STAGE + ' // ' + SD.title; $('startMsg').textContent = 'Deeper in the derelict. The layout has changed and the enemies are tougher. Your weapons and ammo carry over.'; const a = document.createElement('p'); a.innerHTML = '<a href="#" id="resetStage" style="color:var(--dim);font-size:10px;letter-spacing:.2em">// RESET TO STAGE 1</a>'; $('bStart').after(a); $('resetStage').onclick = e => { e.preventDefault(); localStorage.removeItem('c3d.stage'); localStorage.removeItem('c3d.carry'); location.reload(); }; }
 document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === canvas; });
 document.addEventListener('pointerlockerror', () => { softLock = true; });
 let dashW = false, lastW = -9;   /* double-tap W to dash */
@@ -3987,6 +3989,81 @@ const hipPos = V3(), footTarget = V3(), ankle = V3(), tgt = V3();
 function localDir(from, world) { tmp.copy(world); root.worldToLocal(tmp); tmp2.copy(from); root.worldToLocal(tmp2); return tmp.sub(tmp2); }
 
 let _stepN = 0;
+/* ---- autopilot for balance testing (?bot): finds the guard, kills it, opens the last door, beats the big boss and leaves.  Not used in normal play. */
+const BOT = /(^|[?&#])bot\b/.test(location.search + location.hash), BOT_DT = 1 / 30; let _botT = 0;
+const botCfg = { turn: 7, err: 0.035, react: 0.25, skill: 1 };   // turn rate (rad/s), aim noise (rad), reaction delay (s)
+const botS = { field: new Int16Array(MW * MH), fieldT: 0, goal: null, strafe: 1, strafeT: 0, seen: new Map(), lastPos: V3(0, 0, 0), stuckT: 0, unstick: 0, dmg: 0, lastHp: 100 };
+function botTargets() {
+  const out = [], P = player.pos;
+  const add = (pos, y, r, e, boss) => { const d = Math.hypot(pos.x - P.x, pos.z - P.z); if (d < 34 && losClear(P.x, P.z, pos.x, pos.z)) out.push({ pos, y, d, e, boss }); };
+  for (const e of infected) if (!e.dead && e.hp > 0 && (e.state === 'chase' || e.state === 'attack' || Math.hypot(e.pos.x - P.x, e.pos.z - P.z) < 7)) add(e.pos, 1.5 * (e.sc || 1), 0.5, e);   // only fight what is coming for you
+  for (const s of skitters) if (s.hp > 0 && !s.dying) add(s.pos, (s.g ? s.g.position.y : 0) + 0.5, 0.4, s);
+  for (const s of huggers) if (s.hp > 0 && !s.dead) add(s.pos, (s.h || 0.8), 0.4, s);
+  for (const s of sloughs) if (s.hp > 0 && !s.dead) add(s.pos, 1.1, 0.5, s);
+  for (const s of shellbacks) if (s.hp > 0 && !s.dead) add(s.pos, 1.3, 0.5, s);
+  if (gStage === 'mid' && !brute.dead && !brute.asleep) add(brute.pos, 1.7, 1, brute, true);
+  if (gStage === 'main' && !boss.dead && !boss.dormant && cineT <= 0) { const p = isWorm ? V3(worm.hx, 0, worm.hz) : boss.pos; add(p, isWorm || isMany ? 1.0 : 2.4, 2, boss, true); }
+  out.sort((a, b) => a.d - b.d); return out;
+}
+function botGoal() {
+  if (hugOn) return null;
+  const P = player.pos;
+  if (player.hp < 55) { let best = null, bd = 1e9; for (const p of pickups) if (p.alive && (p.kind || 'med') === 'med') { const d = Math.hypot(p.x - P.x, p.z - P.z); if (d < bd) { bd = d; best = p; } } if (best && bd < 45) return { x: best.x, z: best.z }; }
+  const near = (f, lim) => { let best = null, bd = lim; for (const p of pickups) if (p.alive && f(p.kind || 'med')) { const d = Math.hypot(p.x - P.x, p.z - P.z); if (d < bd) { bd = d; best = p; } } return best && { x: best.x, z: best.z }; };
+  if (wst.mag + wst.ammo.bullets < 40) { const a = near(k => k !== 'med' && !k.startsWith('w'), 40); if (a) return a; }
+  { const a = near(k => k.startsWith('w') && !wst.owned[k.slice(1)], 22); if (a) return a; }
+  if (gStage === 'mid') {
+    if (!brute.dead) return { x: brute.pos.x, z: brute.pos.z };
+    if (!doorState.open) return null;
+    return cellCenter(CX, REACT.z0 + 1);                      // walk through the opened door into the reactor / bossless exit
+  }
+  if (boss.dead) return cellCenter(CX, REACT.z1 + 3);           // leave through the last door
+  return { x: boss.pos.x, z: boss.pos.z };
+}
+function botThink(dt) {
+  const P = player.pos, S = botS;
+  if (player.hp < S.lastHp) S.dmg += S.lastHp - player.hp; S.lastHp = player.hp;
+  const tg = botTargets(), t0 = tg[0];
+  // aim
+  let aimOK = false;
+  if (t0) {
+    const dx = t0.pos.x - P.x, dz = t0.pos.z - P.z, dy = t0.y - 1.7, dist = Math.hypot(dx, dz) || 1e-3;
+    const seen = S.seen.get(t0.e) ?? 0; S.seen.set(t0.e, seen + dt);
+    if (seen >= botCfg.react) {
+      const wantYaw = Math.atan2(-dx, -dz) + (Math.random() - 0.5) * botCfg.err * 2, wantPitch = Math.atan2(dy, dist) + (Math.random() - 0.5) * botCfg.err * 2;
+      const ey = ((wantYaw - player.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI, ep = wantPitch - player.pitch, mx = botCfg.turn * dt;
+      player.yaw += Math.max(-mx, Math.min(mx, ey)); player.pitch += Math.max(-mx, Math.min(mx, ep));
+      const dd = Math.max(dist, 2.5); aimOK = Math.abs(ey) * dd < (t0.boss ? 1.2 : 0.5) && Math.abs(ep) * dd < (t0.boss ? 1.5 : 0.6);
+    }
+  } else { S.seen.clear(); player.pitch *= 0.9; }
+  // weapons: the strongest owned weapon that has ammo for the situation
+  const pick = t0 && (t0.boss || t0.d < 9) ? (wst.owned.plasma && wst.ammo.cells >= 2 ? 'plasma' : wst.owned.shotgun && wst.ammo.shells >= 1 && t0.d < 14 ? 'shotgun' : 'rifle') : 'rifle';
+  if (pick !== wst.cur && wst.swT <= 0 && !wst.pend) { const ok = pick === 'rifle' ? (wst.mag > 0 || wst.ammo.bullets > 0) : true; if (ok) switchTo(pick); }
+  if (wst.cur === 'rifle' && wst.mag <= 0 && wst.ammo.bullets > 0 && wst.reloadT <= 0 && !wst.pend) { if (typeof startReload === 'function') startReload(); }
+  mouseDown = !!(t0 && aimOK && t0.d < (wst.cur === 'shotgun' ? 13 : 24));
+  // movement
+  keys.clear();
+  let dir = null;
+  if (t0 && t0.boss) {                       // boss fight: keep distance and strafe
+    const ax = P.x - t0.pos.x, az = P.z - t0.pos.z, ad = Math.hypot(ax, az) || 1; S.strafeT -= dt; if (S.strafeT <= 0) { S.strafe = Math.random() < 0.5 ? 1 : -1; S.strafeT = 0.8 + Math.random() * 1.2; }
+    const want = t0.boss ? (isWidow || isHellcat ? 10 : 9) : 9;
+    const k = ad < want - 1.5 ? 1 : ad > want + 3 ? -1 : 0;
+    dir = { x: ax / ad * k + (-az / ad) * S.strafe * 0.8, z: az / ad * k + (ax / ad) * S.strafe * 0.8 };
+  } else {
+    S.fieldT -= dt; const g = botGoal();
+    if (g) { if (!S.goal || S.fieldT <= 0 || Math.hypot(S.goal.x - g.x, S.goal.z - g.z) > 3) { S.goal = g; S.fieldT = 0.6; bfs(Math.floor(g.x / CS), Math.floor(g.z / CS), S.field); } }
+    const cx = Math.floor(P.x / CS), cz = Math.floor(P.z / CS); let best = S.field[cz * MW + cx], bx = -1, bz = -1;
+    if (g && best > 0) for (const [dx, dz] of dirs4) { const a = cx + dx, b = cz + dz; if (G(a, b) !== 0) continue; const d = S.field[b * MW + a]; if (d < best) { best = d; bx = a; bz = b; } }
+    if (bx >= 0) { const c = cellCenter(bx, bz); dir = { x: c.x - P.x, z: c.z - P.z }; }
+    else if (g && Math.hypot(g.x - P.x, g.z - P.z) > 0.5) dir = { x: g.x - P.x, z: g.z - P.z };   // same cell as the goal: walk straight to it
+    if (dir) { keys.add('ShiftLeft'); }
+    if (!t0 && dir) { const L = Math.hypot(dir.x, dir.z) || 1; const aw = Math.atan2(-dir.x, -dir.z), ey = ((aw - player.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI; const mx = botCfg.turn * dt; player.yaw += Math.max(-mx, Math.min(mx, ey)); keys.add('ShiftLeft'); }
+  }
+  // stuck handling
+  S.stuckT += dt; if (S.stuckT > 1.5) { S.stuckT = 0; if (Math.hypot(P.x - S.lastPos.x, P.z - S.lastPos.z) < 0.6 && dir) S.unstick = 0.7; S.lastPos.set(P.x, P.y, P.z); }
+  if (S.unstick > 0) { S.unstick -= dt; dir = { x: Math.random() - 0.5, z: Math.random() - 0.5 }; }
+  if (dir) { const L = Math.hypot(dir.x, dir.z); if (L > 1e-3) { const fx = -Math.sin(player.yaw), fz = -Math.cos(player.yaw), rx = Math.cos(player.yaw), rz = -Math.sin(player.yaw), f = (dir.x * fx + dir.z * fz) / L, r = (dir.x * rx + dir.z * rz) / L; if (f > 0.3) keys.add('KeyW'); else if (f < -0.3) keys.add('KeyS'); if (r > 0.3) keys.add('KeyD'); else if (r < -0.3) keys.add('KeyA'); } }
+}
 function updatePlayer(dt) {
   if (player.hp <= 0) { player.pitch = lerp(player.pitch, -0.5, dt * 2); return; }
   const fx = -Math.sin(player.yaw), fz = -Math.cos(player.yaw), rx = Math.cos(player.yaw), rz = -Math.sin(player.yaw);
@@ -4075,12 +4152,13 @@ function poseBoss(dt, t) {
   key.position.set(boss.pos.x - 3.5, 6, boss.pos.z + 5); key.target.position.set(boss.pos.x, 0, boss.pos.z);
   underGlow.position.set(boss.pos.x, 0.25, boss.pos.z + 0.4);
 }
-function animate() {
-  requestAnimationFrame(animate);
+function animate() { requestAnimationFrame(animate); step(); }
+let _botFrame = 0;
+function step() {
   if (BAKE) return;
-  const raw = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime, now = performance.now();
+  const raw = BOT ? BOT_DT : Math.min(clock.getDelta(), 0.05), t = BOT ? (_botT += BOT_DT) : clock.elapsedTime, now = performance.now();
   timeU.value = t;
-  const playing = state === 'play' && (locked || softLock || now - beginT < 700);
+  const playing = state === 'play' && (BOT || locked || softLock || now - beginT < 700);
   if (state === 'play' && !playing) {            // paused (pointer lock released)
     $('startTitle').textContent = 'PAUSED'; $('startMsg').textContent = 'Click to resume.'; $('bStart').textContent = 'RESUME'; show('start', true); mouseDown = false;
   }
@@ -4099,7 +4177,7 @@ function animate() {
 
   /* ---- game update */
   if (playing) {
-    if (cineT <= 0) updatePlayer(dt);
+    if (cineT <= 0) { if (BOT) botThink(dt); updatePlayer(dt); }
     else { player.yaw = lerpAngle(player.yaw, Math.atan2(-(boss.pos.x - player.pos.x), -(boss.pos.z - player.pos.z)), 1 - Math.exp(-dt * 3)); player.pitch = lerp(player.pitch, isWorm ? (cineT < 1.6 ? -0.32 : 0.32) : isMany ? 0.26 : 0.12, 1 - Math.exp(-dt * 3)); }
     updateSecrets(dt); if (cineT <= 0) popT -= dt; if (!boss.dead && popT <= 0) popManager();
   }
@@ -4155,7 +4233,7 @@ function animate() {
   $('boss').style.opacity = (gStage === 'mid' ? !brute.asleep : !boss.dormant) ? 1 : 0;
 
   updateWorld(dt, t); drawMap(t); updateObjective();
-  composer.render();
+  if (!BOT || (_botFrame++ % 45) === 0) composer.render();
 }
 glueInit();
 initWorld();
@@ -4386,3 +4464,5 @@ if (BAKE) {
 
 if (MK) { const sm = $('startMsg'); if (sm) sm.textContent = sm.textContent.replace(/BRUTE/g, MIDNAME); }
 if (SD.bossless) { const sm = $('startMsg'); if (sm && STAGE === 1) sm.textContent = 'The ship is overrun. Find the last door. A ' + MIDNAME + ' guards it and the door stays shut until it falls. Medkits sit in dead ends. Head shots hurt more.'; else if (sm) sm.textContent = 'A new deck, a bigger crowd. Find the last door. A ' + MIDNAME + ' guards it. Your weapons and ammo carry over.'; }
+
+window.__bot = { step, think: botThink, goal: botGoal, S: botS, cfg: botCfg, get on() { return BOT; } };

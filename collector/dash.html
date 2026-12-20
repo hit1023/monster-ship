@@ -29,7 +29,7 @@ let days=+(new URLSearchParams(location.search).get('days')||7),mode='3d',D=null
 const $=id=>document.getElementById(id),pct=(a,b)=>b?Math.round(a/b*100):0;
 for(const d of [1,7,30,90]){const b=document.createElement('button');b.textContent=d+'d';b.dataset.d=d;b.onclick=()=>{days=d;load()};$('tabs').appendChild(b)}
 for(const m of ['3d','2d']){const b=document.createElement('button');b.textContent=m.toUpperCase();b.dataset.m=m;b.onclick=()=>{mode=m;draw()};$('seg').appendChild(b)}
-async function load(){const r=await fetch('/stats?days='+days);D=await r.json();draw()}
+async function load(){const r=await fetch((location.pathname.indexOf('/admin/')===0?'/admin/stats/data':'/stats')+'?days='+days);D=await r.json();draw()}
 function draw(){
  for(const b of $('tabs').children)b.classList.toggle('on',+b.dataset.d===days);
  for(const b of $('seg').children)b.classList.toggle('on',b.dataset.m===mode);

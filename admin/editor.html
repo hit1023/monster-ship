@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>MONSTER SHIP / Map editor</title>
+<style>
+  :root{ --bg:#0f0d0a; --card:#191611; --card2:#14120e; --line:#2c271e; --ink:#ece4d4; --dim:#8f8570; --hl:#e4e98a; --red:#ff6a4a; --ok:#8fd49a; --warn:#f0c060; }
+  *{box-sizing:border-box;scrollbar-color:#3a3427 #0f0d0a;scrollbar-width:thin}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:13px/1.5 ui-monospace,"SF Mono",Menlo,Consolas,monospace;-webkit-font-smoothing:antialiased}
+  body{display:grid;grid-template-columns:262px 1fr 312px;grid-template-rows:52px 1fr;height:100vh;overflow:hidden}
+  header{grid-column:1/4;display:flex;align-items:center;gap:18px;padding:0 20px;border-bottom:1px solid var(--line);background:var(--card2)}
+  header h1{margin:0;font-size:13px;letter-spacing:.2em} header h1 b{color:var(--hl)}
+  header a{color:var(--dim);text-decoration:none;font-size:11px;letter-spacing:.14em} header a:hover{color:var(--ink)}
+  header .sp{flex:1} #pos{color:var(--dim);font-size:11px;letter-spacing:.1em;min-width:170px;text-align:right}
+  aside{overflow:auto;padding:16px;border-right:1px solid var(--line);background:var(--card2)} aside.r{border-right:0;border-left:1px solid var(--line)}
+  h2{margin:18px 0 10px;font-size:10px;letter-spacing:.26em;color:var(--dim);font-weight:600} h2:first-child{margin-top:0} h2:before{content:"// ";color:var(--hl)}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  button,select,input{font:inherit;color:var(--ink)}
+  button{background:#201c15;border:1px solid var(--line);border-radius:10px;padding:9px 10px;cursor:pointer;letter-spacing:.08em;font-size:11px;transition:.12s;text-align:left}
+  button:hover{border-color:#5a4f36;background:#28231a} button.on{background:var(--hl);border-color:var(--hl);color:#191807;font-weight:700}
+  button.pri{background:var(--hl);border-color:var(--hl);color:#191807;font-weight:700;text-align:center} button.pri:hover{background:#f0f59a}
+  button.dng:hover{border-color:var(--red);color:var(--red)} button kbd{float:right;opacity:.55;font:inherit}
+  input,select{width:100%;background:#14110c;border:1px solid var(--line);border-radius:8px;padding:7px 9px;font-size:12px}
+  input:focus,select:focus{outline:none;border-color:#6a5f3e}
+  label{display:block;margin:0 0 8px;font-size:11px;color:var(--dim);letter-spacing:.08em} label>*{margin-top:4px}
+  .row{display:flex;gap:8px;align-items:center} .row>*{flex:1}
+  .sw{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:8px;vertical-align:-1px}
+  main{position:relative;overflow:auto;background:#0b0907;background-image:radial-gradient(#1a1710 1px,transparent 1px);background-size:22px 22px}
+  #cv{display:block;margin:28px auto;box-shadow:0 0 0 1px var(--line),0 30px 80px -30px #000;cursor:crosshair;image-rendering:pixelated;touch-action:none}
+  .msg{padding:9px 11px;border-radius:9px;margin-bottom:6px;font-size:11px;line-height:1.55;border:1px solid} .msg.e{color:#ffb39e;border-color:#5a2a1e;background:#241410} .msg.w{color:var(--warn);border-color:#4a3a18;background:#1f1a0e} .msg.o{color:var(--ok);border-color:#1f3a25;background:#0f1a12}
+  .kv{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;font-size:11px;color:var(--dim)} .kv b{color:var(--ink);font-weight:500;text-align:right}
+  textarea{width:100%;height:160px;background:#14110c;border:1px solid var(--line);border-radius:8px;color:var(--ink);font:11px/1.4 ui-monospace,Menlo,monospace;padding:8px;resize:vertical}
+  .slot{display:flex;gap:6px;margin-bottom:6px} .slot button:first-child{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .slot button:last-child{flex:0 0 36px;text-align:center}
+  .hint{font-size:10px;color:var(--dim);line-height:1.7;margin-top:10px}
+  @media (max-width:1000px){ body{grid-template-columns:1fr;grid-template-rows:52px auto 60vh auto;overflow:auto;height:auto} header{grid-column:1} aside{border:0} }
+</style>
+</head>
+<body>
+<header>
+  <h1><b>//</b> MAP EDITOR</h1>
+  <input id="name" style="max-width:220px" value="MY MAP" maxlength="24" spellcheck="false">
+  <span class="sp"></span><span id="pos">&nbsp;</span>
+  <a href="/admin/">DASHBOARD</a>
+</header>
+
+<aside>
+  <h2>TOOLS</h2>
+  <div class="grid2" id="tools">
+    <button data-t="floor" class="on">FLOOR <kbd>F</kbd></button>
+    <button data-t="wall">WALL <kbd>W</kbd></button>
+    <button data-t="spawn"><span class="sw" style="background:#5fbf7a"></span>START <kbd>S</kbd></button>
+    <button data-t="hall"><span class="sw" style="background:#5f8fd0"></span>HALL <kbd>H</kbd></button>
+    <button data-t="react"><span class="sw" style="background:#d0553c"></span>REACTOR <kbd>R</kbd></button>
+    <button data-t="line">LINE <kbd>L</kbd></button>
+  </div>
+  <div class="hint">Left drag paints, right drag erases. START / HALL / REACTOR are dragged as rectangles. The door is placed for you under the reactor, in the start column.</div>
+  <h2>BRUSH</h2>
+  <div class="grid2" id="brush"><button data-b="1" class="on">1 CELL</button><button data-b="2">2 CELLS</button><button data-b="3">3 CELLS</button><button id="mirror">MIRROR LEFT/RIGHT</button></div>
+  <h2>MAP</h2>
+  <label>SIZE (odd numbers)<div class="row"><input id="w" type="number" min="21" max="61" step="2" value="31"><input id="h" type="number" min="21" max="49" step="2" value="23"></div></label>
+  <div class="row" style="margin-bottom:8px"><label style="margin:0">SEED<input id="seed" type="number" value="1337"></label><label style="margin:0">LOOPS<input id="braid" type="number" min="0" max="1" step="0.05" value="0.85"></label></div>
+  <div class="grid2"><button id="bGen" class="pri">NEW MAZE</button><button id="bClear" class="dng">CLEAR</button></div>
+  <div class="grid2" style="margin-top:8px"><button id="bUndo">UNDO <kbd>Z</kbd></button><button id="bRedo">REDO <kbd>Y</kbd></button></div>
+  <h2>VIEW</h2>
+  <label>ZOOM<input id="zoom" type="range" min="8" max="34" value="18"></label>
+  <div class="grid2"><button id="bPath" class="on">ROUTE</button><button id="bDead" class="on">DEAD ENDS</button></div>
+</aside>
+
+<main id="mn"><canvas id="cv"></canvas></main>
+
+<aside class="r">
+  <h2>TEST PLAY</h2>
+  <div class="grid2"><button id="bTest3" class="pri">PLAY FPS</button><button id="bTest2">PLAY 2D</button></div>
+  <div class="hint">Opens the game in a new tab with this map. Stats, best score and progress are not touched.</div>
+  <h2>CHECK</h2><div id="check"></div>
+  <div class="kv" id="kv"></div>
+  <h2>STAGE SETTINGS</h2>
+  <label>LOOK (colours of a stage)<select id="theme"></select></label>
+  <label>MID-BOSS (the guard)<select id="mid"><option value="0">BRUTE</option><option value="1">GORGER</option><option value="2">PALE THING</option><option value="3">SKIN-WALKER</option><option value="4">BUTTERFLY</option></select></label>
+  <label>BIG BOSS<select id="boss"><option value="-1">None (the guard is the gate)</option><option value="0">CREATURE-01</option><option value="1">DUNE WORM</option><option value="2">MANY-ARM</option><option value="3">WIDOW</option><option value="4">CHOIR</option><option value="5">WARDEN</option><option value="6">HELLCAT</option></select></label>
+  <label>DIFFICULTY (as stage number)<input id="level" type="number" min="1" max="60" value="1"></label>
+  <h2>SAVED MAPS</h2>
+  <div class="grid2" style="margin-bottom:8px"><button id="bSave" class="pri">SAVE</button><button id="bShare">JSON</button></div>
+  <div id="slots"></div>
+  <div id="jbox" hidden><textarea id="json" spellcheck="false"></textarea><div class="grid2" style="margin-top:8px"><button id="bCopy">COPY</button><button id="bLoadJson" class="pri">LOAD THIS JSON</button></div></div>
+  <div class="hint">Saved maps live in this browser only. Use JSON to move one to another browser or to hand it over to be added to the game.</div>
+</aside>
+
+<script type="module">
+import { STAGES } from '../stages.js';
+const $ = id => document.getElementById(id);
+const cv = $('cv'), g = cv.getContext('2d');
+const LS = 'c3d.editor.maps';
+let W = 31, H = 23, cells = new Uint8Array(W * H);          // 1 floor, 0 wall
+let spawn, hall, react;
+let tool = 'floor', brush = 1, mirror = false, cs = 18, showPath = true, showDead = true;
+let hist = [], fut = [];
+
+/* ---------- model ---------- */
+const idx = (x, z) => z * W + x, inb = (x, z) => x >= 0 && z >= 0 && x < W && z < H;
+const cx = () => (spawn.x0 + spawn.x1) >> 1;
+const door = () => ({ x: cx(), z: react.z1 + 1 });
+function layout() {                                          // key rooms in the same pattern the game uses: start at the bottom, hall in the middle, reactor on top
+  const c = (W - 1) >> 1, hz = (H - 1) >> 1, rw = W >= 29 ? 5 : 4;
+  spawn = { x0: c - 2, x1: c + 2, z0: H - 5, z1: H - 3 };
+  hall = { x0: c - 3, x1: c + 3, z0: hz - 2, z1: hz + 2 };
+  react = { x0: c - rw, x1: c + rw, z0: 1, z1: H >= 25 ? 5 : 4 };
+}
+function carve(r) { for (let z = r.z0; z <= r.z1; z++) for (let x = r.x0; x <= r.x1; x++) if (inb(x, z)) cells[idx(x, z)] = 1; }
+const inRing = (x, z) => x >= react.x0 - 1 && x <= react.x1 + 1 && z >= react.z0 - 1 && z <= react.z1 + 1 && !(x >= react.x0 && x <= react.x1 && z >= react.z0 && z <= react.z1);
+function bake() {                                            // the map as the game will see it: 0 wall, 1 floor, 2 door
+  const m = cells.slice(), d = door();
+  for (const r of [spawn, hall, react]) for (let z = r.z0; z <= r.z1; z++) for (let x = r.x0; x <= r.x1; x++) if (inb(x, z)) m[idx(x, z)] = 1;
+  for (let x = 0; x < W; x++) { m[idx(x, 0)] = 0; m[idx(x, H - 1)] = 0; } for (let z = 0; z < H; z++) { m[idx(0, z)] = 0; m[idx(W - 1, z)] = 0; }
+  for (let z = react.z0 - 1; z <= react.z1 + 1; z++) for (let x = react.x0 - 1; x <= react.x1 + 1; x++) if (inb(x, z) && !(x >= react.x0 && x <= react.x1 && z >= react.z0 && z <= react.z1)) m[idx(x, z)] = 0;   // seal the reactor
+  if (inb(d.x, d.z)) { m[idx(d.x, d.z)] = 2; if (inb(d.x, d.z + 1)) m[idx(d.x, d.z + 1)] = 1; }
+  return m;
+}
+function snap() { return JSON.stringify({ W, H, c: Array.from(cells), spawn, hall, react }); }
+function push() { hist.push(snap()); if (hist.length > 80) hist.shift(); fut = []; }
+function restore(s) { const o = JSON.parse(s); W = o.W; H = o.H; cells = Uint8Array.from(o.c); spawn = o.spawn; hall = o.hall; react = o.react; $('w').value = W; $('h').value = H; resize(); }
+const undo = () => { if (!hist.length) return; fut.push(snap()); restore(hist.pop()); };
+const redo = () => { if (!fut.length) return; hist.push(snap()); restore(fut.pop()); };
+
+/* ---------- generate ---------- */
+function rng(seed) { let s = seed >>> 0 || 1; return () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296; }
+function maze(seed, braid) {
+  const r = rng(seed), m = new Uint8Array(W * H), nx = (W - 1) >> 1, nz = (H - 1) >> 1, vis = new Uint8Array(nx * nz), st = [[nx >> 1, nz - 1]];
+  vis[(nz - 1) * nx + (nx >> 1)] = 1; m[idx(2 * (nx >> 1) + 1, H - 2)] = 1;
+  while (st.length) {
+    const [x, z] = st[st.length - 1], nb = [];
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const a = x + dx, b = z + dz; if (a >= 0 && b >= 0 && a < nx && b < nz && !vis[b * nx + a]) nb.push([a, b, dx, dz]); }
+    if (!nb.length) { st.pop(); continue; }
+    const [a, b, dx, dz] = nb[Math.floor(r() * nb.length)]; vis[b * nx + a] = 1; m[idx(2 * a + 1, 2 * b + 1)] = 1; m[idx(2 * x + 1 + dx, 2 * z + 1 + dz)] = 1; st.push([a, b]);
+  }
+  for (let z = 1; z < H - 1; z++) for (let x = 1; x < W - 1; x++) if (!m[idx(x, z)] && ((x % 2 === 0) !== (z % 2 === 0))) {
+    const a = x % 2 === 0 ? [x - 1, z, x + 1, z] : [x, z - 1, x, z + 1];
+    if (m[idx(a[0], a[1])] && m[idx(a[2], a[3])] && r() < braid) m[idx(x, z)] = 1;
+  }
+  cells = m; for (const q of [spawn, hall, react]) carve(q);
+  for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) if (inRing(x, z)) cells[idx(x, z)] = 0;           // the reactor is sealed
+  const d = door(); for (let z = d.z; z < hall.z0; z++) cells[idx(d.x, z)] = 1;          // always link the door to the hall
+  for (let z = react.z1 + 1; z <= react.z1 + 1; z++) cells[idx(d.x, z)] = 1;
+  // knock a wall through wherever a corridor would stop (no dead ends)
+  for (let pass = 0; pass < 3; pass++) for (let z = 2; z < H - 2; z++) for (let x = 2; x < W - 2; x++) {
+    if (!m[idx(x, z)] && !cells[idx(x, z)]) continue; if (!cells[idx(x, z)]) continue;
+    const o = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dz]) => cells[idx(x + dx, z + dz)]); if (o.length !== 1) continue;
+    if (x === d.x && z === d.z + 1) continue;
+    const cand = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dz]) => !cells[idx(x + dx, z + dz)] && !inRing(x + dx, z + dz) && x + 2 * dx > 0 && z + 2 * dz > 0 && x + 2 * dx < W - 1 && z + 2 * dz < H - 1 && cells[idx(x + 2 * dx, z + 2 * dz)]);
+    if (cand.length) { const [dx, dz] = cand[Math.floor(r() * cand.length)]; cells[idx(x + dx, z + dz)] = 1; }
+  }
+}
+
+/* ---------- checks ---------- */
+const N4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+function flood(m, sx, sz) {
+  const dist = new Int32Array(W * H).fill(-1), q = [[sx, sz]]; dist[idx(sx, sz)] = 0;
+  for (let i = 0; i < q.length; i++) { const [x, z] = q[i]; for (const [dx, dz] of N4) { const a = x + dx, b = z + dz; if (inb(a, b) && m[idx(a, b)] !== 0 && dist[idx(a, b)] < 0) { dist[idx(a, b)] = dist[idx(x, z)] + 1; q.push([a, b]); } } }
+  return dist;
+}
+let info = { path: [], dead: [], msgs: [] };
+function analyse() {
+  const m = bake(), d = door(), msgs = [], E = t => msgs.push(['e', t]), Wn = t => msgs.push(['w', t]);
+  const sc = [cx(), (spawn.z0 + spawn.z1) >> 1], dist = flood(m, sc[0], sc[1]);
+  for (const [n, r] of [['START', spawn], ['HALL', hall], ['REACTOR', react]]) if (r.x0 < 1 || r.z0 < 1 || r.x1 > W - 2 || r.z1 > H - 2) E(n + ' touches the map edge.');
+  const ov = (a, b) => a.x0 <= b.x1 && a.x1 >= b.x0 && a.z0 <= b.z1 && a.z1 >= b.z0;
+  if (ov(spawn, react) || ov(spawn, hall) || ov(hall, react)) E('START, HALL and REACTOR overlap.');
+  if (spawn.x1 - spawn.x0 < 2 || spawn.z1 - spawn.z0 < 1) Wn('START is very small.');
+  if (react.x1 - react.x0 < 6 || react.z1 - react.z0 < 3) Wn('REACTOR is small for a boss fight (best 9 x 4 or more).');
+  if (!inb(d.x, d.z) || d.x < react.x0 || d.x > react.x1) E('The door column is outside the reactor. Move START so its centre column is under the reactor.');
+  const front = inb(d.x, d.z + 1) ? dist[idx(d.x, d.z + 1)] : -1;
+  if (front < 0) E('The door cannot be reached from START.');
+  const hc = [(hall.x0 + hall.x1) >> 1, (hall.z0 + hall.z1) >> 1];
+  if (dist[idx(hc[0], hc[1])] < 0) E('The HALL cannot be reached from START.');
+  let open = 0, un = 0; for (let i = 0; i < W * H; i++) if (m[i] === 1) { open++; if (dist[i] < 0) un++; }
+  if (un > 0 && front >= 0) Wn(un + ' open cells are cut off from START (wasted space or hidden pockets).');
+  const dead = [];
+  for (let z = 1; z < H - 1; z++) for (let x = 1; x < W - 1; x++) if (m[idx(x, z)] === 1 && dist[idx(x, z)] >= 0) {
+    const o = N4.filter(([dx, dz]) => m[idx(x + dx, z + dz)] !== 0).length; if (o === 1 && !(x === d.x && z === d.z + 1)) dead.push([x, z]);
+  }
+  if (dead.length) Wn(dead.length + ' dead ends. Players find them frustrating: open them up (the maze generator does this for you).');
+  const ratio = open / ((W - 2) * (H - 2)); if (ratio < 0.28) Wn('Very tight: only ' + Math.round(ratio * 100) + '% is open.'); if (ratio > 0.8) Wn('Very open: ' + Math.round(ratio * 100) + '% is open, little cover.');
+  if (front >= 0 && front < 16) Wn('The door is only ' + front + ' steps from START. That is a short run.');
+  const path = []; if (front >= 0) { let x = d.x, z = d.z + 1; path.push([x, z]); while (dist[idx(x, z)] > 0) { for (const [dx, dz] of N4) { const a = x + dx, b = z + dz; if (inb(a, b) && dist[idx(a, b)] === dist[idx(x, z)] - 1 && m[idx(a, b)] !== 0) { x = a; z = b; path.push([x, z]); break; } } } }
+  if (!msgs.some(x => x[0] === 'e') && !msgs.length) msgs.push(['o', 'No problems found.']); else if (!msgs.some(x => x[0] === 'e')) msgs.unshift(['o', 'Playable. Some things to consider:']);
+  info = { path, dead, msgs, stats: { open, ratio, front, dead: dead.length } };
+  $('check').innerHTML = msgs.map(([k, t]) => `<div class="msg ${k}">${t}</div>`).join('');
+  $('kv').innerHTML = `<span>SIZE</span><b>${W} x ${H}</b><span>OPEN CELLS</span><b>${open} (${Math.round(ratio * 100)}%)</b><span>ROUTE TO DOOR</span><b>${front >= 0 ? front + ' steps' : '-'}</b><span>DEAD ENDS</span><b>${dead.length}</b>`;
+  return !msgs.some(x => x[0] === 'e');
+}
+
+/* ---------- draw ---------- */
+function resize() { cs = +$('zoom').value; cv.width = W * cs; cv.height = H * cs; draw(); }
+function draw() {
+  const m = bake(); g.fillStyle = '#0d0b08'; g.fillRect(0, 0, cv.width, cv.height);
+  const col = { 0: '#17140f', 1: '#4d4331', 2: '#e4e98a' };
+  for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) { g.fillStyle = col[m[idx(x, z)]]; g.fillRect(x * cs, z * cs, cs, cs); }
+  const tint = (r, c) => { g.fillStyle = c; g.fillRect(r.x0 * cs, r.z0 * cs, (r.x1 - r.x0 + 1) * cs, (r.z1 - r.z0 + 1) * cs); };
+  tint(spawn, 'rgba(95,191,122,.30)'); tint(hall, 'rgba(95,143,208,.28)'); tint(react, 'rgba(208,85,60,.32)');
+  if (showPath && info.path.length) { g.fillStyle = 'rgba(228,233,138,.28)'; for (const [x, z] of info.path) g.fillRect(x * cs + cs * .3, z * cs + cs * .3, cs * .4, cs * .4); }
+  if (showDead) { g.fillStyle = '#ff6a4a'; for (const [x, z] of info.dead) { g.beginPath(); g.arc((x + .5) * cs, (z + .5) * cs, Math.max(2, cs * .22), 0, 6.283); g.fill(); } }
+  if (cs >= 12) { g.strokeStyle = 'rgba(255,255,255,.045)'; g.lineWidth = 1; g.beginPath(); for (let x = 0; x <= W; x++) { g.moveTo(x * cs + .5, 0); g.lineTo(x * cs + .5, H * cs); } for (let z = 0; z <= H; z++) { g.moveTo(0, z * cs + .5); g.lineTo(W * cs, z * cs + .5); } g.stroke(); }
+  g.font = `bold ${Math.max(8, cs * .5)}px ui-monospace,monospace`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = 'rgba(255,255,255,.75)';
+  for (const [r, t] of [[spawn, 'START'], [hall, 'HALL'], [react, 'REACTOR']]) g.fillText(t, (r.x0 + r.x1 + 1) / 2 * cs, (r.z0 + r.z1 + 1) / 2 * cs);
+  const d = door(); g.fillStyle = '#191807'; g.fillText('D', (d.x + .5) * cs, (d.z + .5) * cs);
+  if (drag && ['spawn', 'hall', 'react'].includes(tool)) { const r = rectOf(drag.a, drag.b); g.strokeStyle = '#fff'; g.setLineDash([5, 4]); g.lineWidth = 2; g.strokeRect(r.x0 * cs + 1, r.z0 * cs + 1, (r.x1 - r.x0 + 1) * cs - 2, (r.z1 - r.z0 + 1) * cs - 2); g.setLineDash([]); }
+  if (drag && tool === 'line') { const a = drag.a, b = drag.b; g.strokeStyle = '#fff'; g.lineWidth = 2; g.setLineDash([5, 4]); g.beginPath(); g.moveTo((a.x + .5) * cs, (a.z + .5) * cs); g.lineTo((b.x + .5) * cs, (b.z + .5) * cs); g.stroke(); g.setLineDash([]); }
+}
+function refresh() { analyse(); draw(); }
+
+/* ---------- input ---------- */
+let drag = null;
+const cellAt = e => { const r = cv.getBoundingClientRect(); return { x: Math.max(0, Math.min(W - 1, Math.floor((e.clientX - r.left) / cs))), z: Math.max(0, Math.min(H - 1, Math.floor((e.clientY - r.top) / cs))) }; };
+const rectOf = (a, b) => ({ x0: Math.min(a.x, b.x), z0: Math.min(a.z, b.z), x1: Math.max(a.x, b.x), z1: Math.max(a.z, b.z) });
+function paint(c, v) {
+  const o = brush >> 1, put = (x, z) => { if (x > 0 && z > 0 && x < W - 1 && z < H - 1) cells[idx(x, z)] = v; };
+  for (let dz = 0; dz < brush; dz++) for (let dx = 0; dx < brush; dx++) { const x = c.x - o + dx, z = c.z - o + dz; put(x, z); if (mirror) put(W - 1 - x, z); }
+}
+function line(a, b, v) { const n = Math.max(Math.abs(b.x - a.x), Math.abs(b.z - a.z), 1); for (let i = 0; i <= n; i++) paint({ x: Math.round(a.x + (b.x - a.x) * i / n), z: Math.round(a.z + (b.z - a.z) * i / n) }, v); }
+cv.addEventListener('contextmenu', e => e.preventDefault());
+cv.addEventListener('pointerdown', e => {
+  cv.setPointerCapture(e.pointerId); const c = cellAt(e), erase = e.button === 2; push();
+  drag = { a: c, b: c, last: c, v: erase ? 0 : (tool === 'wall' ? 0 : 1), erase };
+  if (tool === 'floor' || tool === 'wall') { paint(c, drag.v); refresh(); }
+});
+cv.addEventListener('pointermove', e => {
+  const c = cellAt(e); $('pos').textContent = `X ${c.x}  Z ${c.z}`;
+  if (!drag) return; drag.b = c;
+  if (tool === 'floor' || tool === 'wall') { line(drag.last, c, drag.v); drag.last = c; refresh(); } else draw();
+});
+cv.addEventListener('pointerup', e => {
+  if (!drag) return; const c = cellAt(e); drag.b = c;
+  if (tool === 'line') line(drag.a, c, drag.erase ? 0 : 1);
+  if (['spawn', 'hall', 'react'].includes(tool)) { const r = rectOf(drag.a, c); if (r.x1 - r.x0 >= 2 && r.z1 - r.z0 >= 1) { ({ spawn, hall, react })[tool]; if (tool === 'spawn') spawn = r; else if (tool === 'hall') hall = r; else react = r; carve(r); } else hist.pop(); }
+  drag = null; refresh();
+});
+addEventListener('keydown', e => {
+  if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+  const k = e.key.toLowerCase(), map = { f: 'floor', w: 'wall', s: 'spawn', h: 'hall', r: 'react', l: 'line' };
+  if ((e.metaKey || e.ctrlKey) && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
+  if (k === 'y' && !e.metaKey) { redo(); return; } if (k === 'z' && !e.metaKey && !e.ctrlKey) { undo(); return; }
+  if (map[k] && !e.metaKey && !e.ctrlKey) setTool(map[k]);
+});
+function setTool(t) { tool = t; document.querySelectorAll('#tools button').forEach(b => b.classList.toggle('on', b.dataset.t === t)); }
+document.querySelectorAll('#tools button').forEach(b => b.onclick = () => setTool(b.dataset.t));
+document.querySelectorAll('#brush button[data-b]').forEach(b => b.onclick = () => { brush = +b.dataset.b; document.querySelectorAll('#brush button[data-b]').forEach(x => x.classList.toggle('on', x === b)); });
+$('mirror').onclick = () => { mirror = !mirror; $('mirror').classList.toggle('on', mirror); };
+$('zoom').oninput = resize;
+$('bPath').onclick = () => { showPath = !showPath; $('bPath').classList.toggle('on', showPath); draw(); };
+$('bDead').onclick = () => { showDead = !showDead; $('bDead').classList.toggle('on', showDead); draw(); };
+$('bUndo').onclick = undo; $('bRedo').onclick = redo;
+
+function newSize() {
+  let w = Math.max(21, Math.min(61, +$('w').value | 0)), h = Math.max(21, Math.min(49, +$('h').value | 0)); if (!(w & 1)) w++; if (!(h & 1)) h++;
+  $('w').value = w; $('h').value = h; W = w; H = h; cells = new Uint8Array(W * H); layout();
+}
+$('bGen').onclick = () => { push(); const sameSize = W === (+$('w').value | 0) && H === (+$('h').value | 0); if (!sameSize) newSize(); maze(+$('seed').value | 0, +$('braid').value); $('seed').value = (+$('seed').value | 0) + 1; resize(); refresh(); };
+$('bClear').onclick = () => { push(); newSize(); cells.fill(0); for (const r of [spawn, hall, react]) carve(r); const d = door(); for (let z = d.z; z < spawn.z0; z++) cells[idx(d.x, z)] = 1; resize(); refresh(); };
+
+/* ---------- stage settings, slots, test play ---------- */
+STAGES.forEach((s, i) => { const o = document.createElement('option'); o.value = i; o.textContent = (i + 1) + '  ' + s.title; $('theme').appendChild(o); });
+function mapData() {
+  const m = bake(), rows = []; for (let z = 0; z < H; z++) { let r = ''; for (let x = 0; x < W; x++) r += m[idx(x, z)] === 0 ? '#' : m[idx(x, z)] === 2 ? 'D' : '.'; rows.push(r); }
+  return { v: 1, name: $('name').value.trim() || 'MY MAP', w: W, h: H, rows, hall: { ...hall }, react: { ...react }, spawn: { ...spawn }, theme: +$('theme').value, mid: +$('mid').value, boss: +$('boss').value, level: Math.max(1, Math.min(60, +$('level').value | 0 || 1)) };
+}
+function loadData(o) {
+  if (!o || !Array.isArray(o.rows) || !o.w || !o.h) throw new Error('not a map');
+  push(); W = o.w; H = o.h; cells = new Uint8Array(W * H); o.rows.forEach((r, z) => { for (let x = 0; x < W; x++) cells[idx(x, z)] = r[x] === '#' ? 0 : 1; });
+  spawn = o.spawn; hall = o.hall; react = o.react; $('name').value = o.name || 'MY MAP'; $('theme').value = o.theme | 0; $('mid').value = o.mid | 0; $('boss').value = o.boss ?? -1; $('level').value = o.level || 1;
+  $('w').value = W; $('h').value = H; resize(); refresh();
+}
+const store = () => { try { return JSON.parse(localStorage.getItem(LS)) || {}; } catch (e) { return {}; } };
+function slots() {
+  const s = store(), names = Object.keys(s);
+  $('slots').innerHTML = names.length ? names.map(n => `<div class="slot"><button data-l="${encodeURIComponent(n)}">${n.replace(/</g, '&lt;')}</button><button class="dng" data-d="${encodeURIComponent(n)}">X</button></div>`).join('') : '<div class="hint">Nothing saved yet.</div>';
+  $('slots').querySelectorAll('[data-l]').forEach(b => b.onclick = () => loadData(store()[decodeURIComponent(b.dataset.l)]));
+  $('slots').querySelectorAll('[data-d]').forEach(b => b.onclick = () => { const n = decodeURIComponent(b.dataset.d); if (!confirm('Delete "' + n + '"?')) return; const t = store(); delete t[n]; localStorage.setItem(LS, JSON.stringify(t)); slots(); });
+}
+$('bSave').onclick = () => { const d = mapData(), t = store(); t[d.name] = d; localStorage.setItem(LS, JSON.stringify(t)); slots(); };
+$('bShare').onclick = () => { const b = $('jbox'); b.hidden = !b.hidden; if (!b.hidden) $('json').value = JSON.stringify(mapData()); };
+$('bCopy').onclick = () => { $('json').select(); navigator.clipboard && navigator.clipboard.writeText($('json').value); };
+$('bLoadJson').onclick = () => { try { loadData(JSON.parse($('json').value)); } catch (e) { alert('That is not a map: ' + e.message); } };
+function test(page) {
+  if (!analyse()) { if (!confirm('This map has problems (see CHECK). Play anyway?')) return; }
+  localStorage.setItem('c3d.custom', JSON.stringify(mapData())); window.open(page + '#custom', '_blank');
+}
+$('bTest3').onclick = () => test('/fps.html'); $('bTest2').onclick = () => test('/fps2d.html');
+for (const id of ['theme', 'mid', 'boss', 'level', 'name']) $(id).onchange = () => { };
+$('w').onchange = $('h').onchange = () => { };
+
+/* ---------- start: continue the last test map, else a fresh maze ---------- */
+newSize(); $('theme').value = 0;
+try { const last = JSON.parse(localStorage.getItem('c3d.custom')); if (last && last.rows && last.rows.length === last.h) loadData(last); else throw 0; hist = []; }
+catch (e) { maze(1337, 0.85); resize(); refresh(); }
+slots(); $('zoom').value = Math.max(10, Math.min(24, Math.floor(Math.min(innerWidth - 640, 900) / W))); resize(); refresh();
+</script>
+</body>
+</html>
