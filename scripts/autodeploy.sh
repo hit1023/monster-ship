@@ -11,6 +11,7 @@ log() { echo "$(date '+%F %T') $*"; }
 sync_site() {
   for f in $FILES; do install -m 644 "$f" "$SITE/$f"; done
   rsync -a --delete sprites/ "$SITE/sprites/"
+  [ -d docs/monsters ] && rsync -a --delete docs/monsters/ "$SITE/monsters/"
 }
 health() { for _ in $(seq 1 20); do curl -fsS -m 3 http://127.0.0.1:8895/fps.html 2>/dev/null | grep -q "MONSTER SHIP" && curl -fsS -m 3 http://127.0.0.1:8895/stages.js >/dev/null 2>&1 && return 0; sleep 2; done; return 1; }
 
