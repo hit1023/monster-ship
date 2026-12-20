@@ -14,7 +14,7 @@ async function run(name, fn) {
   if (uniq.length) { bad++; console.error('FAIL ' + name + '\n  ' + uniq.slice(0, 5).join('\n  ')); } else console.log('ok   ' + name);
   await ctx.close();
 }
-for (const stage of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 15, 18, 24, 50]) {   // 15 WARDEN, 18 CHOIR, 24 worm on a later lap, 50 deep run
+for (const stage of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 15, 18, 21, 24, 50]) {   // 15 WARDEN, 18 CHOIR, 21 HELLCAT, 24 worm on a later lap, 50 deep run
   await run('3D stage ' + stage, async (page) => {
     await page.addInitScript((n) => localStorage.setItem('c3d.stage', String(n)), stage);
     await page.goto(BASE + '/fps.html'); await page.waitForFunction(() => window.__fps, null, { timeout: 30000 });

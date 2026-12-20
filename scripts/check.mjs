@@ -19,7 +19,7 @@ for (const f of ['fps.js', 'fps2d.js', 'stages.js', 'audio.js', 'main.js', 'tele
 // 2. stage table
 const { STAGES, stageDef, bossFor } = await import(pathToFileURL(join(tmp, 'stages.mjs')).href);
 for (const s of STAGES) {
-  if (s.mid !== undefined && !(s.mid >= 0 && s.mid <= 3)) fail(`${s.id}: mid ${s.mid} is not a known mid-boss`);
+  if (s.mid !== undefined && !(s.mid >= 0 && s.mid <= 4)) fail(`${s.id}: mid ${s.mid} is not a known mid-boss`);
   if (!s.theme || s.theme.bg === undefined) fail(`${s.id}: missing theme`);
   if (s.layout.type === 'ascii') { const w = new Set(s.layout.rows.map(r => r.length)); if (w.size !== 1) fail(`${s.id}: ascii rows differ in length`); }
 }
@@ -29,12 +29,12 @@ for (let n = 1; n <= 60; n++) {
   const d = stageDef(n), isB = n > 1 && n % 3 === 0;
   if (!d) { fail('stageDef(' + n + ') returned nothing'); continue; }
   if (d.bossless === isB) fail(`stage ${n}: bossless=${d.bossless} but boss expected=${isB}`);
-  if (!(d.boss >= 0 && d.boss <= 5)) fail(`stage ${n}: boss ${d.boss} is not a known boss`);
-  if (!(d.mid >= 0 && d.mid <= 3)) fail(`stage ${n}: mid ${d.mid} is not a known mid-boss`);
+  if (!(d.boss >= 0 && d.boss <= 6)) fail(`stage ${n}: boss ${d.boss} is not a known boss`);
+  if (!(d.mid >= 0 && d.mid <= 4)) fail(`stage ${n}: mid ${d.mid} is not a known mid-boss`);
   if (isB) seen.add(d.boss);
   if (isB && d.boss === 1 && d.id !== 'hull') fail(`stage ${n}: worm outside the yard`);
 }
-if (seen.size !== 6) fail('not every boss appears in stages 1-60 (got ' + [...seen].join() + ')');
+if (seen.size !== 7) fail('not every boss appears in stages 1-60 (got ' + [...seen].join() + ')');
 console.log('ok   stages (' + STAGES.length + ' maps, 60 stages checked)');
 
 // 3. files the pages load

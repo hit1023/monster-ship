@@ -54,12 +54,12 @@ const MAP_D = { w: 39, h: 23, hall: { x0: 16, z0: 9, x1: 22, z1: 13 }, react: { 
 const MAP_E = { w: 25, h: 33, hall: { x0: 9, z0: 14, x1: 15, z1: 18 }, react: { x0: 8, z0: 1, x1: 16, z1: 5 }, spawn: { x0: 10, z0: 27, x1: 14, z1: 29 } };
 const MAP_F = { w: 41, h: 25, hall: { x0: 17, z0: 10, x1: 23, z1: 14 }, react: { x0: 15, z0: 1, x1: 25, z1: 6 }, spawn: { x0: 18, z0: 19, x1: 22, z1: 21 } };
 
-/* boss ids: 0 CREATURE-01, 1 DUNE WORM, 2 MANY-ARM, 3 WIDOW, 4 CHOIR, 5 WARDEN.
-   mid ids: 0 BRUTE, 1 GORGER, 2 PALE THING, 3 SKIN-WALKER.
+/* boss ids: 0 CREATURE-01, 1 DUNE WORM, 2 MANY-ARM, 3 WIDOW, 4 CHOIR, 5 WARDEN, 6 HELLCAT.
+   mid ids: 0 BRUTE, 1 GORGER, 2 PALE THING, 3 SKIN-WALKER, 4 BUTTERFLY.
    The 12 entries below are the maps and themes of one lap; they repeat forever with a new seed (stage 13 is lap 2 of entry 1, and so on up to stage 50 and beyond).
    Bosses are not stored here: a real boss waits at every stage that is a multiple of 3 (3, 6, 9, ...), picked from BOSS_ORDER, and every other stage ends when its mid-boss dies (bossless)
    and is about a bigger crowd of small enemies instead.  The mid-boss of a map shifts by one each lap so a repeated map does not repeat its monster. */
-const BOSS_ORDER = [2, 1, 3, 0, 5, 4];   // MANY-ARM, DUNE WORM, WIDOW, CREATURE-01, WARDEN, CHOIR, then around again (a lap of the order is 18 stages)
+const BOSS_ORDER = [2, 1, 3, 0, 5, 4, 6];   // MANY-ARM, DUNE WORM, WIDOW, CREATURE-01, WARDEN, CHOIR, HELLCAT, then around again (a lap of the order is 21 stages)
 export const bossFor = n => (n > 1 && n % 3 === 0) ? BOSS_ORDER[(n / 3 - 1) % BOSS_ORDER.length] : -1;
 export const STAGES = [
   { id: 'derelict', title: 'DERELICT', sub: 'The ship is overrun.',
@@ -74,7 +74,7 @@ export const STAGES = [
   { id: 'cryo', mid: 2, title: 'CRYO DECK', sub: 'Frost on every panel. Nothing here sleeps.',
     layout: { type: 'ascii', rows: crossroads() }, react: 'small',
     theme: { bg: 0x030a12, dens: 0.04, hemi: [0x3a6aa0, 0x081420, 0.65], wall: 0xa8d0ff, floor: 0x90b8e8, ceil: 0x7aa0d0, exposure: 0.92 }, skin: { h: 0.55, s: 0.8, glow: 0x30d8ff } },
-  { id: 'biolab', title: 'BIO LAB', sub: 'Something grew in the tanks.',
+  { id: 'biolab', mid: 4, title: 'BIO LAB', sub: 'Something grew in the tanks.',
     layout: { type: 'maze', seed: 33007, braid: 0.65 }, react: 'wide', size: MAP_C,
     theme: { bg: 0x030e06, dens: 0.048, hemi: [0x3a8a50, 0x082010, 0.6], wall: 0xa8ecb8, floor: 0x90d8a0, ceil: 0x78b888, exposure: 0.92 }, skin: { h: 0.25, s: 1.0, glow: 0xf0e020 } },
   { id: 'hull', mid: 3, title: 'OUTER HULL', sub: 'Open yard. Nowhere to hide. Something moves under the plating.',
@@ -107,6 +107,6 @@ export function stageDef(n) {
   const base = STAGES[idx], lap = Math.floor((n - 1) / STAGES.length);
   const react = base.react === 'wide' ? WIDE_REACT : SMALL_REACT;
   const layout = base.layout.type === 'maze' ? { ...base.layout, seed: base.layout.seed + lap * 7919, braid: Math.max(0.5, base.layout.braid - lap * 0.05) } : base.layout;
-  const m = base.size, mid = ((base.mid || 0) + lap) % 4;
+  const m = base.size, mid = ((base.mid || 0) + lap) % 5;
   return { ...base, n, mid, boss: boss < 0 ? 0 : boss, bossless: boss < 0, layout, size: m ? { w: m.w, h: m.h } : { w: N, h: N }, rects: m ? { hall: { ...m.hall }, react: { ...m.react }, spawn: { ...m.spawn } } : { hall: { ...HALL }, react: { ...react }, spawn: { ...SPAWN } } };
 }

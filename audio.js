@@ -111,6 +111,29 @@ export const sfx = {
       sfx.groan(mode === 'die', v);
     } catch (e) {}
   },
+  /* ---- more effects (2026-12-20) */
+  step(inf = 0, run = 0) { try { const v = run ? 1 : 0.7; nz(0.05, 700, 160, 0.18 * v, { type: 'lowpass', rev: 0.15 }); osc(70 + Math.random() * 20, 40, 0.07, 0.22 * v, 'sine'); if (inf > 0.3) nz(0.09, 900, 250, 0.1 * inf, { type: 'bandpass', q: 2 }); else nz(0.02, 3500, 1500, 0.08 * v, { type: 'highpass' }); } catch (e) {} },
+  ricochet() { try { osc(3200 + Math.random() * 800, 1400, 0.1, 0.16, 'triangle', { rev: 0.5 }); nz(0.03, 9000, 4000, 0.18, { type: 'highpass' }); osc(5200, 2600, 0.06, 0.08, 'sine', { at: 0.03 }); } catch (e) {} },
+  rifle(v = 1) { try { nz(0.012, 8000, 3000, 0.55 * v, { type: 'highpass' }); nz(0.22, 3200, 400, 0.45 * v, { rev: 0.7 }); osc(190, 60, 0.14, 0.5 * v, 'square', { lp: 1200 }); } catch (e) {} },
+  flap(v = 1) { try { nz(0.18, 500, 120, 0.14 * v, { type: 'bandpass', q: 1.2, rev: 0.4 }); osc(70, 45, 0.16, 0.1 * v, 'sine'); } catch (e) {} },
+  hiss(v = 1) { try { nz(0.45, 6500, 3500, 0.2 * v, { type: 'highpass', rev: 0.3 }); osc(340, 240, 0.4, 0.06 * v, 'sawtooth', { vib: 30, vibd: 40, lp: 1600 }); } catch (e) {} },
+  growl(v = 1) { try { vocal(95, 70, 0.7, 0.3 * v, O, { rough: 34, dist: 2.5, breath: 500 }); } catch (e) {} },
+  heartbeat(v = 1) { try { osc(62, 38, 0.18, 0.55 * v, 'sine'); osc(55, 34, 0.2, 0.4 * v, 'sine', { at: 0.17 }); nz(0.12, 300, 70, 0.1 * v, { type: 'lowpass' }); } catch (e) {} },
+  drip(v = 1) { try { const f = 1400 + Math.random() * 900; osc(f, f * 0.45, 0.09, 0.1 * v, 'sine', { rev: 0.7 }); osc(f * 1.5, f * 0.7, 0.06, 0.04 * v, 'sine', { at: 0.01, rev: 0.7 }); } catch (e) {} },
+  squelch(v = 1) { try { nz(0.22, 1300, 260, 0.2 * v, { type: 'bandpass', q: 5, rev: 0.3 }); osc(160, 70, 0.2, 0.16 * v, 'sawtooth', { vib: 22, vibd: 60, lp: 600 }); } catch (e) {} },
+  creak(v = 1) { try { osc(180 + Math.random() * 80, 90, 0.9, 0.09 * v, 'sawtooth', { vib: 14, vibd: 40, lp: 700, rev: 0.6 }); nz(0.8, 900, 300, 0.05 * v, { type: 'bandpass', q: 8, rev: 0.6 }); } catch (e) {} },
+  vent(v = 1) { try { nz(1.1, 3200, 700, 0.1 * v, { type: 'bandpass', q: 1.4, rev: 0.5 }); osc(55, 50, 1.1, 0.05 * v, 'sine'); } catch (e) {} },
+  spark(v = 1) { try { nz(0.12, 8000, 2500, 0.18 * v, { type: 'highpass', rev: 0.3 }); osc(2400, 600, 0.08, 0.06 * v, 'square', { lp: 3000 }); } catch (e) {} },
+  whisper(v = 1) { try { nz(0.9, 4200, 2600, 0.06 * v, { type: 'bandpass', q: 6, rev: 0.9 }); nz(0.7, 3000, 1800, 0.05 * v, { type: 'bandpass', q: 7, at: 0.2, rev: 0.9 }); } catch (e) {} },
+  kill() { try { nz(0.09, 2400, 400, 0.14, { type: 'bandpass', q: 2 }); osc(520, 260, 0.1, 0.07, 'triangle', { rev: 0.3 }); } catch (e) {} },
+  medkit() { try { osc(523, 523, 0.12, 0.16, 'triangle', { rev: 0.5 }); osc(659, 659, 0.12, 0.16, 'triangle', { at: 0.1, rev: 0.5 }); osc(784, 784, 0.25, 0.18, 'triangle', { at: 0.2, rev: 0.6 }); } catch (e) {} },
+  ammo() { try { nz(0.04, 4200, 1800, 0.25, { type: 'bandpass', q: 3 }); osc(300, 200, 0.05, 0.16, 'square', { lp: 1100 }); nz(0.05, 3600, 1500, 0.22, { type: 'bandpass', q: 3, at: 0.06 }); } catch (e) {} },
+  click(v = 1) { try { nz(0.015, 6000, 3000, 0.2 * v, { type: 'bandpass', q: 3 }); osc(900, 600, 0.03, 0.08 * v, 'square', { lp: 2000 }); } catch (e) {} },
+  sting(kind = 'start') { try {
+    if (kind === 'start') { osc(110, 110, 1.6, 0.18, 'sawtooth', { lp: 500, rev: 0.8 }); osc(165, 165, 1.6, 0.12, 'sawtooth', { lp: 600, rev: 0.8, at: 0.05 }); nz(1.4, 400, 90, 0.12, { rev: 0.8 }); }
+    else if (kind === 'win') { [0, 0.16, 0.32, 0.5].forEach((t, i) => osc([392, 494, 587, 784][i], [392, 494, 587, 784][i], 0.5, 0.2, 'triangle', { at: t, rev: 0.7 })); osc(98, 98, 1.2, 0.2, 'sine', { at: 0.5 }); }
+    else { osc(196, 70, 1.8, 0.3, 'sawtooth', { dist: 2, lp: 700, rev: 0.9 }); osc(185, 66, 1.8, 0.2, 'sawtooth', { dist: 2, lp: 700, rev: 0.9, at: 0.03 }); nz(1.6, 900, 80, 0.2, { rev: 0.9 }); }
+  } catch (e) {} },
   groan(dying, v = 1) { try { vocal(dying ? 170 : 120, dying ? 55 : 80, dying ? 1.0 : 0.6, 0.4 * v, O, { rough: 26, dist: 3, breath: 700 }); } catch (e) {} },
   roar(big) { try {
     const L = big ? 3.2 : 2.0, k = big ? 1 : 0.75, W = [[420, 800, 6, 1], [900, 1100, 7, 0.7], [2400, 1900, 9, 0.25]], OO = [[800, 380, 6, 1], [1100, 700, 7, 0.6], [2400, 2200, 9, 0.2]];
@@ -132,6 +155,16 @@ const THEMES = {
   hive: { root: 36, scale: [0, 1, 4, 5, 7, 8, 11], bpm: 84, riff: [0, 1, 0, 0, 1, 0, 4, 0, 0, 1, 0, 5, 0, 0, 1, 0], pad: [0, 1, 4, 5], lead: 0.15 },
   boss: { root: 38, scale: [0, 1, 3, 5, 7, 8, 10], bpm: 128, riff: [0, 0, 0, 1, 0, 0, 3, 0, 0, 0, 1, 0, 5, 0, 3, 1], pad: [0, 1, 0, 5], lead: 0.4 },
 };
+Object.assign(THEMES, {
+  /* more tracks.  wave = riff waveform, drums = std | four | heart | break | soft | none */
+  cryo: { root: 45, scale: [0, 2, 4, 6, 7, 9, 11], bpm: 68, riff: [0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 2, 0, 0, 0, 5, 0], pad: [0, 4, 2, 5], lead: 0.55, wave: 'triangle', drums: 'soft' },
+  machine: { root: 36, scale: [0, 3, 5, 7, 10], bpm: 118, riff: [0, 0, 2, 0, 0, 2, 0, 3, 0, 0, 2, 0, 4, 0, 2, 0], pad: [0, 2, 1, 3], lead: 0.2, wave: 'square', drums: 'four' },
+  infested: { root: 33, scale: [0, 1, 3, 6, 7, 8, 10], bpm: 62, riff: [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 3, 0, 0, 1, 0], pad: [0, 1, 5, 0], lead: 0.1, wave: 'sawtooth', drums: 'heart', lp: 0.6 },
+  swamp: { root: 35, scale: [0, 2, 3, 5, 6, 8, 9, 11], bpm: 74, riff: [0, 0, 0, 3, 0, 0, 5, 0, 0, 0, 2, 0, 0, 4, 0, 0], pad: [0, 3, 1, 4], lead: 0.3, wave: 'triangle', drums: 'heart', lp: 0.8 },
+  boss2: { root: 41, scale: [0, 1, 4, 5, 7, 8, 10], bpm: 140, riff: [0, 0, 1, 0, 0, 1, 0, 3, 0, 0, 1, 0, 4, 0, 3, 1], pad: [0, 1, 0, 4], lead: 0.45, wave: 'sawtooth', drums: 'four' },
+  boss3: { root: 34, scale: [0, 2, 3, 5, 7, 8, 11], bpm: 124, riff: [0, 0, 3, 0, 2, 0, 3, 0, 0, 0, 5, 0, 4, 0, 2, 0], pad: [0, 5, 3, 4], lead: 0.4, wave: 'sawtooth', drums: 'break' },
+  midfight: { root: 38, scale: [0, 1, 3, 5, 7, 8, 10], bpm: 108, riff: [0, 0, 1, 0, 0, 3, 0, 0, 0, 1, 0, 0, 5, 0, 3, 0], pad: [0, 3, 1, 5], lead: 0.3, wave: 'sawtooth', drums: 'break' },
+});
 const mt = { on: false, theme: 'derelict', inten: 0.3, step: 0, next: 0, timer: 0, drone: null };
 const mf = (root, sc, deg, oct = 0) => 440 * Math.pow(2, (root + sc[((deg % sc.length) + sc.length) % sc.length] + 12 * (oct + Math.floor(deg / sc.length)) - 69) / 12);
 function mNote(f, t, dur, gain, type, lp, dest) { const c = AC, x = c.createOscillator(), g = c.createGain(), fl = c.createBiquadFilter(); x.type = type; x.frequency.value = f; fl.type = 'lowpass'; fl.frequency.setValueAtTime(lp, t); fl.frequency.exponentialRampToValueAtTime(Math.max(80, lp * 0.3), t + dur); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(gain, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); x.connect(fl).connect(g).connect(dest || musicBus); x.start(t); x.stop(t + dur + 0.05); }
@@ -146,8 +179,14 @@ function tick() {
     const s = mt.step, t = mt.next, i = mt.inten, rv = th.riff[s % 16], bar = Math.floor(s / 16) % th.pad.length;
     if (s % 16 === 0) { const pf = mf(th.root + 12, th.scale, th.pad[bar]); for (const m of [1, 1.5, 2.003]) mNote(pf * m, t, sp * 16, 0.05 + i * 0.03, 'sawtooth', 700 + i * 900, musicBus); }
     const rg = th.riff[s % 16];
-    if (i > 0.15 || s % 4 === 0) { if (s % 2 === 0 || i > 0.5) mNote(mf(th.root, th.scale, rg + (th.pad[bar] > 0 ? 0 : 0)), t, sp * 1.7, 0.16 + i * 0.12, 'sawtooth', 500 + i * 1200); }
-    if (i > 0.35) { if (s % 8 === 0 || (i > 0.7 && s % 4 === 0)) mDrum('k', t, 0.5 + i * 0.3); if (s % 8 === 4) mDrum('s', t, 0.25 + i * 0.15); if (i > 0.55) mDrum('h', t, 0.08); }
+    if (i > 0.15 || s % 4 === 0) { if (s % 2 === 0 || i > 0.5) mNote(mf(th.root, th.scale, rg + (th.pad[bar] > 0 ? 0 : 0)), t, sp * (th.drums === 'soft' ? 3.2 : 1.7), 0.16 + i * 0.12, th.wave || 'sawtooth', (500 + i * 1200) * (th.lp || 1)); }
+    const dm = th.drums || 'std';
+    if (dm === 'none') {}
+    else if (dm === 'four') { if (s % 4 === 0) mDrum('k', t, 0.45 + i * 0.3); if (s % 8 === 4) mDrum('s', t, 0.25 + i * 0.15); if (s % 2 === 1 && i > 0.3) mDrum('h', t, 0.07); }
+    else if (dm === 'heart') { if (s % 16 === 0 || s % 16 === 2) mDrum('k', t, 0.45 + i * 0.25); if (i > 0.6 && s % 8 === 6) mDrum('h', t, 0.06); }
+    else if (dm === 'break') { if ([0, 6, 10].includes(s % 16)) mDrum('k', t, 0.5 + i * 0.3); if (s % 16 === 4 || s % 16 === 12) mDrum('s', t, 0.3 + i * 0.15); if (s % 2 === 0 && i > 0.4) mDrum('h', t, 0.07); }
+    else if (dm === 'soft') { if (s % 16 === 0) mDrum('k', t, 0.22); if (i > 0.5 && s % 8 === 4) mDrum('h', t, 0.05); }
+    else if (i > 0.35) { if (s % 8 === 0 || (i > 0.7 && s % 4 === 0)) mDrum('k', t, 0.5 + i * 0.3); if (s % 8 === 4) mDrum('s', t, 0.25 + i * 0.15); if (i > 0.55) mDrum('h', t, 0.08); }
     else if (s % 16 === 0) mDrum('k', t, 0.35);
     if (th.lead && i > 0.5 && s % 4 === 2 && Math.random() < th.lead * i * 1.6) mNote(mf(th.root + 12, th.scale, [4, 5, 6, 7, 9][(Math.random() * 5) | 0]), t, sp * 3, 0.06, 'triangle', 2500);
     mt.next += sp; mt.step++;
