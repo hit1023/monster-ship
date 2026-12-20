@@ -28,6 +28,11 @@
   .hd i{position:absolute;left:-90px;top:-38vh;width:180px;height:70px;background:radial-gradient(ellipse at 50% 0%,rgba(255,40,24,.95),rgba(255,40,24,0) 70%);border-radius:50%}
   #dmg{position:fixed;inset:0;pointer-events:none;opacity:0;
     background:radial-gradient(ellipse at 50% 50%,transparent 35%,rgba(255,20,10,.65) 100%)}
+  #hug{position:fixed;inset:0;pointer-events:none;opacity:0;z-index:3;overflow:hidden;
+    background:radial-gradient(ellipse at 50% 55%,#1a0a0c 0%,#2a1015 45%,#3a161c 70%,#120508 100%)}
+  #hug i{position:absolute;bottom:-10vh;width:15vw;height:70vh;border-radius:50% 50% 40% 40%;background:linear-gradient(#4a1c22,#2a0d12);box-shadow:inset 0 0 40px rgba(0,0,0,.7);transform-origin:50% 100%}
+  #hug i:nth-child(1){left:2vw;transform:rotate(-22deg)}#hug i:nth-child(2){left:22vw;height:62vh;transform:rotate(-8deg)}
+  #hug i:nth-child(3){left:42vw;height:74vh;transform:rotate(2deg)}#hug i:nth-child(4){left:62vw;height:62vh;transform:rotate(10deg)}#hug i:nth-child(5){left:82vw;transform:rotate(22deg)}
   /* crosshair */
   #xh{position:fixed;left:50%;top:50%;width:0;height:0;pointer-events:none}
   #xh i{position:absolute;background:rgba(255,240,235,.9);box-shadow:0 0 3px rgba(0,0,0,.8)}
@@ -104,7 +109,7 @@
 <body>
 <div id="stage"></div>
 <div class="vig"></div>
-<div id="dmg"></div><div class="hd" id="hd"><i></i></div>
+<div id="dmg"></div><div id="hug"><i></i><i></i><i></i><i></i><i></i></div><div class="hd" id="hd"><i></i></div>
 <div id="xh"><i></i><i></i><i></i><i></i></div>
 <div id="hm"></div>
 

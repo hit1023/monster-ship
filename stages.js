@@ -54,53 +54,59 @@ const MAP_D = { w: 39, h: 23, hall: { x0: 16, z0: 9, x1: 22, z1: 13 }, react: { 
 const MAP_E = { w: 25, h: 33, hall: { x0: 9, z0: 14, x1: 15, z1: 18 }, react: { x0: 8, z0: 1, x1: 16, z1: 5 }, spawn: { x0: 10, z0: 27, x1: 14, z1: 29 } };
 const MAP_F = { w: 41, h: 25, hall: { x0: 17, z0: 10, x1: 23, z1: 14 }, react: { x0: 15, z0: 1, x1: 25, z1: 6 }, spawn: { x0: 18, z0: 19, x1: 22, z1: 21 } };
 
-/* boss: 0 CREATURE-01, 1 DUNE WORM, 2 MANY-ARM, 3 WIDOW, 4 CHOIR, 5 WARDEN.
-   mid: 0 BRUTE, 1 GORGER, 2 PALE THING, 3 SKIN-WALKER.
-   12 stages.  A real boss only waits at the stages that are multiples of 3 (3, 6, 9, 12; the pattern repeats on later laps); every other stage ends when its mid-boss dies (bossless: true)
-   and is about a bigger crowd of small enemies instead.  WARDEN and CHOIR are built but not placed yet. */
+/* boss ids: 0 CREATURE-01, 1 DUNE WORM, 2 MANY-ARM, 3 WIDOW, 4 CHOIR, 5 WARDEN.
+   mid ids: 0 BRUTE, 1 GORGER, 2 PALE THING, 3 SKIN-WALKER.
+   The 12 entries below are the maps and themes of one lap; they repeat forever with a new seed (stage 13 is lap 2 of entry 1, and so on up to stage 50 and beyond).
+   Bosses are not stored here: a real boss waits at every stage that is a multiple of 3 (3, 6, 9, ...), picked from BOSS_ORDER, and every other stage ends when its mid-boss dies (bossless)
+   and is about a bigger crowd of small enemies instead.  The mid-boss of a map shifts by one each lap so a repeated map does not repeat its monster. */
+const BOSS_ORDER = [2, 1, 3, 0, 5, 4];   // MANY-ARM, DUNE WORM, WIDOW, CREATURE-01, WARDEN, CHOIR, then around again (a lap of the order is 18 stages)
+export const bossFor = n => (n > 1 && n % 3 === 0) ? BOSS_ORDER[(n / 3 - 1) % BOSS_ORDER.length] : -1;
 export const STAGES = [
-  { id: 'derelict', title: 'DERELICT', sub: 'The ship is overrun.', boss: 0, bossless: true,
+  { id: 'derelict', title: 'DERELICT', sub: 'The ship is overrun.',
     layout: { type: 'maze', seed: 1337, braid: 0.9 }, react: 'small', size: WIDE_MAP,
     theme: { bg: 0x040206, dens: 0.052, hemi: [0x2b3558, 0x180b16, 0.55], wall: 0xffffff, floor: 0xffffff, ceil: 0xffffff, exposure: 0.78 } },
-  { id: 'sands', mid: 1, title: 'SAND DECK', sub: 'Dust blows through a breached hold.', boss: 0, bossless: true,
+  { id: 'sands', mid: 1, title: 'SAND DECK', sub: 'Dust blows through a breached hold.',
     layout: { type: 'maze', seed: 9256, braid: 0.8 }, react: 'wide', size: MAP_A,
     theme: { bg: 0x120a03, dens: 0.046, hemi: [0x9a7040, 0x2a1608, 0.65], wall: 0xffd2a0, floor: 0xffdcb0, ceil: 0xd8a878, exposure: 0.9 }, skin: { h: 0.10, s: 0.9, glow: 0xff9a20 } },
-  { id: 'hive', mid: 3, title: 'THE HIVE', sub: 'The walls are alive here.', boss: 2,
+  { id: 'hive', mid: 3, title: 'THE HIVE', sub: 'The walls are alive here.',
     layout: { type: 'maze', seed: 17175, braid: 0.7 }, react: 'wide', size: MAP_B,
     theme: { bg: 0x12030a, dens: 0.05, hemi: [0x803040, 0x240610, 0.6], wall: 0xe89aa8, floor: 0xd88090, ceil: 0xc87080, exposure: 0.9 }, skin: { h: 0.02, s: 1.2, glow: 0xc8ff30 } },
-  { id: 'cryo', mid: 2, title: 'CRYO DECK', sub: 'Frost on every panel. Nothing here sleeps.', boss: 0, bossless: true,
+  { id: 'cryo', mid: 2, title: 'CRYO DECK', sub: 'Frost on every panel. Nothing here sleeps.',
     layout: { type: 'ascii', rows: crossroads() }, react: 'small',
     theme: { bg: 0x030a12, dens: 0.04, hemi: [0x3a6aa0, 0x081420, 0.65], wall: 0xa8d0ff, floor: 0x90b8e8, ceil: 0x7aa0d0, exposure: 0.92 }, skin: { h: 0.55, s: 0.8, glow: 0x30d8ff } },
-  { id: 'biolab', title: 'BIO LAB', sub: 'Something grew in the tanks.', boss: 0, bossless: true,
+  { id: 'biolab', title: 'BIO LAB', sub: 'Something grew in the tanks.',
     layout: { type: 'maze', seed: 33007, braid: 0.65 }, react: 'wide', size: MAP_C,
     theme: { bg: 0x030e06, dens: 0.048, hemi: [0x3a8a50, 0x082010, 0.6], wall: 0xa8ecb8, floor: 0x90d8a0, ceil: 0x78b888, exposure: 0.92 }, skin: { h: 0.25, s: 1.0, glow: 0xf0e020 } },
-  { id: 'hull', mid: 3, title: 'OUTER HULL', sub: 'Open yard. Nowhere to hide. Something moves under the plating.', boss: 1,
+  { id: 'hull', mid: 3, title: 'OUTER HULL', sub: 'Open yard. Nowhere to hide. Something moves under the plating.',
     layout: { type: 'ascii', rows: yard() }, react: 'wide',
     theme: { bg: 0x120703, dens: 0.034, hemi: [0xa05a30, 0x200c04, 0.7], wall: 0xeeb088, floor: 0xe0a070, ceil: 0xb88060, exposure: 0.95 }, skin: { h: 0.07, s: 0.7, glow: 0xffe8c0 } },
-  { id: 'cargo', mid: 1, title: 'CARGO BAY', sub: 'Crates stacked to the ceiling. Something has been feeding.', boss: 0, bossless: true,
+  { id: 'cargo', mid: 1, title: 'CARGO BAY', sub: 'Crates stacked to the ceiling. Something has been feeding.',
     layout: { type: 'maze', seed: 5151, braid: 0.75 }, react: 'small', size: MAP_D,
     theme: { bg: 0x0a0804, dens: 0.045, hemi: [0x8a7a50, 0x1c1608, 0.6], wall: 0xe0d0a0, floor: 0xc8b888, ceil: 0xa89868, exposure: 0.88 }, skin: { h: 0.14, s: 0.8, glow: 0xffc040 } },
-  { id: 'engine', mid: 2, title: 'ENGINE ROOM', sub: 'The pumps are still running. Listen.', boss: 0, bossless: true,
+  { id: 'engine', mid: 2, title: 'ENGINE ROOM', sub: 'The pumps are still running. Listen.',
     layout: { type: 'maze', seed: 6262, braid: 0.6 }, react: 'small', size: MAP_E,
     theme: { bg: 0x030a0a, dens: 0.05, hemi: [0x307a80, 0x08181a, 0.6], wall: 0x98d8d8, floor: 0x80c0c4, ceil: 0x68a0a8, exposure: 0.9 }, skin: { h: 0.5, s: 0.7, glow: 0xff7a30 } },
-  { id: 'nest', mid: 0, title: 'THE NEST', sub: 'She sings to the web.', boss: 3,
+  { id: 'nest', mid: 0, title: 'THE NEST', sub: 'She sings to the web.',
     layout: { type: 'maze', seed: 7373, braid: 0.65 }, react: 'small', size: MAP_A,
     theme: { bg: 0x08030e, dens: 0.05, hemi: [0x6a3a9a, 0x140820, 0.6], wall: 0xc8a8f0, floor: 0xa888d8, ceil: 0x8868b8, exposure: 0.9 }, skin: { h: 0.78, s: 1.0, glow: 0xff60e0 } },
-  { id: 'sewer', mid: 3, title: 'WASTE TUNNELS', sub: 'It wears whatever it caught last.', boss: 0, bossless: true,
+  { id: 'sewer', mid: 3, title: 'WASTE TUNNELS', sub: 'It wears whatever it caught last.',
     layout: { type: 'maze', seed: 8484, braid: 0.55 }, react: 'small', size: MAP_C,
     theme: { bg: 0x050a03, dens: 0.052, hemi: [0x5a8a30, 0x101a06, 0.6], wall: 0xc4e098, floor: 0xa8c878, ceil: 0x88a860, exposure: 0.88 }, skin: { h: 0.2, s: 1.1, glow: 0xc0ff30 } },
-  { id: 'deck', mid: 0, title: 'CONTROL DECK', sub: 'The bridge is silent. Something still walks it.', boss: 0, bossless: true,
+  { id: 'deck', mid: 0, title: 'CONTROL DECK', sub: 'The bridge is silent. Something still walks it.',
     layout: { type: 'maze', seed: 4242, braid: 0.6 }, react: 'small', size: TALL_MAP,
     theme: { bg: 0x04070c, dens: 0.045, hemi: [0x4a6a90, 0x0c121c, 0.6], wall: 0xc4ccdc, floor: 0xaab4c8, ceil: 0x8c98ae, exposure: 0.85 }, skin: { h: 0.78, s: 0.9, glow: 0xff3a30 } },
-  { id: 'core', mid: 0, title: 'REACTOR CORE', sub: 'The source of it all.', boss: 0,
+  { id: 'core', mid: 0, title: 'REACTOR CORE', sub: 'The source of it all.',
     layout: { type: 'maze', seed: 1999, braid: 0.5 }, react: 'small', size: MAP_F,
     theme: { bg: 0x060205, dens: 0.05, hemi: [0x5a2a48, 0x180810, 0.6], wall: 0xf0c8d8, floor: 0xd8a8bc, ceil: 0xa87890, exposure: 0.82 }, skin: { h: 0.93, s: 1.1, glow: 0xff3a60 } },
 ];
 
 export function stageDef(n) {
-  const base = STAGES[(n - 1) % STAGES.length], lap = Math.floor((n - 1) / STAGES.length);
+  const boss = bossFor(n);
+  let idx = (n - 1) % STAGES.length;
+  if (boss === 1) idx = STAGES.findIndex(s => s.id === 'hull');   // the worm needs the open yard whatever lap it comes on
+  const base = STAGES[idx], lap = Math.floor((n - 1) / STAGES.length);
   const react = base.react === 'wide' ? WIDE_REACT : SMALL_REACT;
   const layout = base.layout.type === 'maze' ? { ...base.layout, seed: base.layout.seed + lap * 7919, braid: Math.max(0.5, base.layout.braid - lap * 0.05) } : base.layout;
-  const m = base.size;
-  return { ...base, n, layout, size: m ? { w: m.w, h: m.h } : { w: N, h: N }, rects: m ? { hall: { ...m.hall }, react: { ...m.react }, spawn: { ...m.spawn } } : { hall: { ...HALL }, react: { ...react }, spawn: { ...SPAWN } } };
+  const m = base.size, mid = ((base.mid || 0) + lap) % 4;
+  return { ...base, n, mid, boss: boss < 0 ? 0 : boss, bossless: boss < 0, layout, size: m ? { w: m.w, h: m.h } : { w: N, h: N }, rects: m ? { hall: { ...m.hall }, react: { ...m.react }, spawn: { ...m.spawn } } : { hall: { ...HALL }, react: { ...react }, spawn: { ...SPAWN } } };
 }

@@ -1041,6 +1041,8 @@ function drawMap(t) {
   const blip = (x, z) => { if (Math.hypot(x - player.pos.x, z - player.pos.z) < 30) { mapX.beginPath(); mapX.arc(x / CS * S, z / CS * S, 2, 0, 6.3); mapX.fill(); } };
   for (const e of infected) if (!e.dead) blip(e.pos.x, e.pos.z);
   for (const s of skitters) blip(s.pos.x, s.pos.z);
+  for (const s of huggers) blip(s.pos.x, s.pos.z);
+  for (const s of sloughs) blip(s.pos.x, s.pos.z);
   if (!brute.asleep && !brute.dead && gStage === 'mid') blip(brute.pos.x, brute.pos.z);
   mapX.save(); mapX.translate(player.pos.x / CS * S, player.pos.z / CS * S); mapX.rotate(-player.yaw); mapX.fillStyle = '#fff'; mapX.beginPath(); mapX.moveTo(0, -5); mapX.lineTo(3.5, 4); mapX.lineTo(-3.5, 4); mapX.closePath(); mapX.fill(); mapX.restore();
 }
@@ -1722,6 +1724,182 @@ function updateSkitters(dt, t) {
   }
 }
 
+
+/* ----------------------------------------------------------------- facehugger
+   A flat, eight-legged thing with a long tail.  It scuttles at you, crouches (the telegraph), then leaps at face height.
+   If the leap lands it clamps over the face: the screen goes dark, it squeezes for damage, and any shot tears it off (it has 20 hp, so one clean hit kills it).
+   If you can not shoot it off in about 7 seconds it lets go on its own. */
+const HUG_FROM = 7;                     // the first stage that has them; the count grows with the stage number
+const huggers = []; let hugOn = null, hugCover = 0;
+const hugSkin = new THREE.MeshStandardMaterial({ color: 0xd2bba6, roughness: 0.55, emissive: 0x3a2c26, emissiveIntensity: 0.5 });   // pale beige-pink, wet leather
+const hugTip = new THREE.MeshStandardMaterial({ color: 0xe6d2c0, roughness: 0.4, emissive: 0x4a3a30, emissiveIntensity: 0.5 });
+const hugTemplate = (() => {
+  const g = new THREE.Group();
+  const body = blob(0.2, 0.16, 0.32, hugSkin, { amp: 0.06, freq: 5, ws: 30, hs: 20 }); body.position.y = 0.33; g.add(body);          // domed back with lengthwise wrinkles
+  const belly = blob(0.15, 0.07, 0.26, hugSkin, { amp: 0.05, freq: 4, ws: 22, hs: 14 }); belly.position.set(0, 0.22, 0.02); g.add(belly);
+  const mouth = taperTube([V3(0, 0.24, 0.26), V3(0, 0.2, 0.38), V3(0, 0.09, 0.44), V3(0, 0.0, 0.43)], 0.045, 0.034, hugTip, { seg: 12, rad: 10 }); g.add(mouth);   // the tube hanging under the head
+  const lip = sphere(0.04, darkMat, 10, 8); lip.position.set(0, 0.0, 0.43); g.add(lip);
+  for (let i = 0; i < 8; i++) {                           // long finger-legs, four a side: up to a high knee, down to a hooked claw
+    const side = i < 4 ? 1 : -1, k = i % 4;
+    const hip = new THREE.Group(); hip.name = 'hg' + i; hip.position.set(side * 0.13, 0.3, 0.2 - k * 0.13); hip.rotation.y = -side * (0.9 - k * 0.6);   // front legs reach forward, rear legs back
+    const a = new Limb(0.05, 0.04, hugSkin, 8); a.set(V3(0, 0, 0), V3(side * 0.22, 0.16, 0)); hip.add(a.g);
+    const kn = sphere(0.055, hugTip, 10, 8); kn.position.set(side * 0.22, 0.16, 0); hip.add(kn);
+    const b = new Limb(0.04, 0.016, hugSkin, 8); b.set(V3(side * 0.22, 0.16, 0), V3(side * 0.5, -0.3, 0)); hip.add(b.g);
+    const claw = cone(0.02, 0.13, hugTip, 6); claw.position.set(side * 0.5, -0.31, 0); claw.rotation.z = side * 0.35; claw.rotation.x = Math.PI; hip.add(claw);
+    g.add(hip);
+  }
+  const tail = taperTube([V3(0, 0.3, -0.26), V3(0, 0.36, -0.6), V3(0, 0.46, -0.95), V3(0, 0.4, -1.3)], 0.05, 0.01, hugSkin, { seg: 16, rad: 8 }); g.add(tail);
+  return g;
+})();
+function spawnHugger(c) {
+  const g = hugTemplate.clone(true); g.scale.setScalar(0.8);
+  const s = { g, pos: V3(c.x, 0, c.z), hp: 20, st: 'run', t: 0, cd: 1 + Math.random(), yaw: Math.random() * 6.28, h: 0, vx: 0, vz: 0, vy: 0, flash: 0, tick: 0, ph: Math.random() * 6.28,
+              hips: [0, 1, 2, 3, 4, 5, 6, 7].map(i => g.getObjectByName('hg' + i)) };
+  g.position.copy(s.pos); scene.add(g); huggers.push(s); return s;
+}
+function killHugger(s, silent) {
+  const c = V3(s.pos.x, s.h + 0.2, s.pos.z);
+  for (let i = 0; i < 3; i++) spark(c.clone().add(V3((Math.random() - 0.5) * 0.4, Math.random() * 0.3, (Math.random() - 0.5) * 0.4)), 0.6, 0xe8c8a0);
+  if (hugOn === s) hugOn = null;
+  scene.remove(s.g); huggers.splice(huggers.indexOf(s), 1);
+  if (!silent) { kills++; addScore(80); sfx.squeak(); }
+}
+function updateHuggers(dt, t) {
+  const play = player.hp > 0 && state === 'play';
+  if (hugOn) {
+    const s = hugOn; s.t += dt; s.tick -= dt; camShake = Math.max(camShake, 0.3);
+    if (s.tick <= 0) { s.tick = 1; hurtPlayer(4); }
+    if (s.t > 7 || !play) { hugOn = null; s.st = 'rest'; s.cd = 3; s.pos.set(player.pos.x, 0, player.pos.z); s.h = 0; s.g.visible = true; if (play) hurtPlayer(10); }
+  }
+  hugCover += ((hugOn ? 1 : 0) - hugCover) * Math.min(1, dt * (hugOn ? 9 : 2.2));
+  const hv = $('hug'); if (hv) hv.style.opacity = hugCover < 0.01 ? 0 : Math.min(0.97, hugCover).toFixed(2);
+  const G = 15;
+  for (const s of huggers) {
+    s.flash = Math.max(0, s.flash - dt * 6);
+    if (s === hugOn) { s.g.visible = false; continue; }
+    const dx = player.pos.x - s.pos.x, dz = player.pos.z - s.pos.z, dist = Math.hypot(dx, dz) || 1e-3;
+    let want = Math.atan2(dx, dz), run = 0, crouch = 0;
+    if (play && dist < 26 && !hugOn) {
+      if (s.st === 'run') {
+        steerDir(s.pos, _sd); const lat = Math.sin(t * 5 + s.ph) * 0.35; let vx = _sd.x - _sd.z * lat, vz = _sd.z + _sd.x * lat; const vl = Math.hypot(vx, vz) || 1; vx /= vl; vz /= vl;
+        s.pos.x += vx * 5.4 * dt; s.pos.z += vz * 5.4 * dt; resolve(s.pos, 0.3); want = Math.atan2(vx, vz); run = 1;
+        for (const o of huggers) if (o !== s) { const ox = s.pos.x - o.pos.x, oz = s.pos.z - o.pos.z, od = Math.hypot(ox, oz); if (od < 0.7 && od > 1e-3) { s.pos.x += ox / od * (0.7 - od) * 0.5; s.pos.z += oz / od * (0.7 - od) * 0.5; } }
+        s.cd -= dt;
+        if (s.cd <= 0 && dist < 4.6 && dist > 1.4 && losClear(s.pos.x, s.pos.z, player.pos.x, player.pos.z)) { s.st = 'wind'; s.t = 0.55; sfx.squeak(0.8); }
+      } else if (s.st === 'wind') {
+        crouch = 1; s.t -= dt;
+        if (s.t <= 0) {                                   // aim at the face as it is now; strafing away is the dodge
+          const hs = 9.5, T = Math.max(0.2, dist / hs); s.vx = dx / dist * hs; s.vz = dz / dist * hs; s.vy = (1.55 - 0.14 + 0.5 * G * T * T) / T; s.st = 'leap'; s.h = 0.14; sfx.bite();
+        }
+      } else if (s.st === 'leap') {
+        s.pos.x += s.vx * dt; s.pos.z += s.vz * dt; s.h += s.vy * dt; s.vy -= G * dt; want = Math.atan2(s.vx, s.vz);
+        const pd = Math.hypot(player.pos.x - s.pos.x, player.pos.z - s.pos.z);
+        if (pd < 0.8 && s.h > 0.9 && s.h < 2.2) { hugOn = s; s.t = 0; s.tick = 0.5; s.g.visible = false; sfx.thud(0.3); hurtPlayer(6); dmgA = 1; continue; }
+        if (resolve(s.pos, 0.3) || s.h <= 0) { s.h = 0; s.st = 'rest'; s.cd = 1.6; }
+      } else if (s.st === 'rest') {
+        s.cd -= dt; crouch = 0.5; if (s.cd <= 0) { s.st = 'run'; s.cd = 1.2 + Math.random() * 0.8; }
+      }
+    }
+    let da = want - s.yaw; da = Math.atan2(Math.sin(da), Math.cos(da)); s.yaw += da * (1 - Math.exp(-dt * 12));
+    const air = s.st === 'leap';
+    s.g.position.set(s.pos.x, s.h, s.pos.z); s.g.rotation.set(air ? -0.55 : 0, s.yaw, 0, 'YXZ'); s.g.scale.set(0.8 * (1 + s.flash * 0.15), 0.8 * (1 - crouch * 0.35), 0.8 * (1 + s.flash * 0.15));
+    const ph = t * 22 + s.ph;
+    for (let i = 0; i < 8; i++) { const sd = i < 4 ? 1 : -1, p = ph + (i % 2 ? Math.PI : 0) + i * 0.8; s.hips[i].rotation.y = -sd * (0.9 - (i % 4) * 0.6) + (air ? sd * -0.5 : Math.sin(p) * 0.35 * run); s.hips[i].rotation.z = air ? sd * 0.5 : crouch * sd * -0.25; }
+  }
+}
+
+
+/* ----------------------------------------------------------------- slough
+   A venom-spitting insectoid (reference sheet VT-01): a lumpy, spiked, ten-segment body, six asymmetric legs (the front pair is the biggest), a long snout with a ring of teeth, and two swollen venom sacs.
+   It keeps its distance: it walks in until it has a clear line, rears the snout (the telegraph, sacs swell), spits a heavy glob of venom, then backs off while it refills. */
+const SLOUGH_FROM = 5;                  // first stage that has them
+const sloughs = [];
+const slSkin = new THREE.MeshStandardMaterial({ color: 0x35361f, roughness: 0.32, emissive: 0x0e1208, emissiveIntensity: 0.6 });
+const slSkin2 = new THREE.MeshStandardMaterial({ color: 0x3d2b33, roughness: 0.4, emissive: 0x140c10, emissiveIntensity: 0.6 });
+const slSac = new THREE.MeshStandardMaterial({ color: 0x9aae3c, roughness: 0.15, transparent: true, opacity: 0.82, emissive: 0x7a9a10, emissiveIntensity: 1.1 });
+const slFlap = new THREE.MeshStandardMaterial({ color: 0x7a4a58, roughness: 0.5, emissive: 0x2a1218, emissiveIntensity: 0.6 });
+const sloughTemplate = (() => {
+  const g = new THREE.Group(), body = new THREE.Group(); body.position.y = 0.34; g.add(body);
+  for (let i = 0; i < 10; i++) {                              // thorax 3 + abdomen 7, tapering
+    const z = 0.42 - i * 0.12, k = i < 3 ? 1 : 1 - (i - 3) * 0.075, sg = blob(0.2 * k, 0.17 * k, 0.1, i % 2 ? slSkin : slSkin2, { amp: 0.09, freq: 6, ws: 20, hs: 14 });
+    sg.position.set((i % 3 - 1) * 0.008, 0.02 * Math.sin(i), z); body.add(sg);
+  }
+  for (let i = 0; i < 26; i++) {                              // random spikes and warts, no mirroring
+    const z = 0.45 - Math.random() * 1.1, a = -0.2 + Math.random() * 2.6 - 0.65, r = 0.15 + Math.random() * 0.06;
+    const sp = Math.random() < 0.4 ? cone(0.025 + Math.random() * 0.02, 0.08 + Math.random() * 0.12, boneMat, 5) : sphere(0.025 + Math.random() * 0.03, slSac, 8, 6);
+    sp.position.set(Math.cos(a) * r * 1.1, 0.05 + Math.sin(a) * r, z); sp.rotation.z = a - Math.PI / 2; body.add(sp);
+  }
+  const sacs = [];
+  for (const [x, y, z, r] of [[-0.2, -0.02, 0.05, 0.17], [0.19, -0.04, -0.18, 0.12]]) { const sc = sphere(r, slSac, 14, 10); sc.position.set(x, y, z); sc.castShadow = false; body.add(sc); sacs.push(sc); }
+  const snout = new THREE.Group(); snout.name = 'snout'; snout.position.set(0, 0.0, 0.5); body.add(snout);
+  snout.add(taperTube([V3(0, 0, 0), V3(0, -0.03, 0.22), V3(0, -0.12, 0.46), V3(0, -0.2, 0.6)], 0.12, 0.07, slSkin2, { seg: 12, rad: 10 }));
+  const mouth = sphere(0.07, darkMat, 10, 8); mouth.position.set(0, -0.2, 0.62); snout.add(mouth);
+  for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283, t = cone(0.012, 0.06, toothMat, 5); t.position.set(Math.cos(a) * 0.07, -0.2 + Math.sin(a) * 0.07, 0.6); t.rotation.x = Math.PI / 2; snout.add(t); }
+  for (let i = 0; i < 3; i++) { const fl = blob(0.2 - i * 0.04, 0.025, 0.22, slFlap, { amp: 0.06, freq: 4, ws: 14, hs: 8 }); fl.position.set((i - 1) * 0.04, -0.02 - i * 0.02, -0.72 - i * 0.12); fl.rotation.y = (i - 1) * 0.25; body.add(fl); }   // frilled tail
+  const legSet = [[0.3, 1.25, 0.12], [0.05, 0.95, 0.09], [-0.24, 0.8, 0.07]];     // z, length, thickness: the front pair is the biggest
+  for (let i = 0; i < 6; i++) {
+    const side = i < 3 ? 1 : -1, [lz, L, th] = legSet[i % 3], jit = (Math.random() - 0.5) * 0.15;
+    const hip = new THREE.Group(); hip.name = 'sl' + i; hip.position.set(side * 0.15, 0.28, lz); hip.rotation.y = -side * (0.7 - (i % 3) * 0.7) + jit;
+    const a = new Limb(th * 0.6, th * 0.45, slSkin, 8); a.set(V3(0, 0, 0), V3(side * 0.26 * L, 0.1, 0)); hip.add(a.g);
+    const kn = sphere(th * 0.55, slSkin2, 8, 6); kn.position.set(side * 0.26 * L, 0.1, 0); hip.add(kn);
+    const b = new Limb(th * 0.45, th * 0.2, slSkin, 8); b.set(V3(side * 0.26 * L, 0.1, 0), V3(side * 0.44 * L, -0.28, 0)); hip.add(b.g);
+    for (const o of [-0.02, 0.025]) { const c = cone(0.016 * L, 0.11 * L, clawMat, 5); c.position.set(side * 0.44 * L, -0.29, o); c.rotation.z = side * 0.5; c.rotation.x = Math.PI; hip.add(c); }
+    body.add(hip);
+  }
+  return g;
+})();
+function spawnSlough(c) {
+  const g = sloughTemplate.clone(true); g.scale.setScalar(1.5);
+  const s = { g, pos: V3(c.x, 0, c.z), hp: 55, st: 'walk', t: 0, cd: 1 + Math.random() * 2, yaw: Math.random() * 6.28, flash: 0, ph: Math.random() * 6.28, aim: 0, dead: 0,
+              snout: g.getObjectByName('snout'), hips: [0, 1, 2, 3, 4, 5].map(i => g.getObjectByName('sl' + i)) };
+  g.position.copy(s.pos); scene.add(g); sloughs.push(s); return s;
+}
+function killSlough(s, silent) {
+  const c = V3(s.pos.x, 0.5, s.pos.z);
+  for (let i = 0; i < 5; i++) spark(c.clone().add(V3((Math.random() - 0.5) * 0.8, Math.random() * 0.6, (Math.random() - 0.5) * 0.8)), 0.8, 0xb8d83a);
+  if (!silent && Math.hypot(s.pos.x - player.pos.x, s.pos.z - player.pos.z) < 2.6) hurtPlayer(7, s.pos.x, s.pos.z);   // the sacs burst
+  scene.remove(s.g); sloughs.splice(sloughs.indexOf(s), 1);
+  if (!silent) { kills++; addScore(150); sfx.squeak(); }
+}
+function spitVenom(s) {
+  const o = V3(0, 0.1, 0.55).applyAxisAngle(UP, s.yaw); o.x += s.pos.x; o.z += s.pos.z; o.y = 0.9;
+  const m = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), acidM); m.position.copy(o);
+  const dir = V3(player.pos.x - o.x, 1.2 - o.y, player.pos.z - o.z).normalize(); dir.x += (Math.random() - 0.5) * 0.05; dir.y += (Math.random() - 0.5) * 0.03; dir.normalize();
+  scene.add(m); projectiles.push({ m, v: dir.multiplyScalar(10), life: 2.8, dmg: 11, col: 0xb8d83a, acid: true }); sfx.spit();
+}
+function updateSloughs(dt, t) {
+  const play = player.hp > 0 && state === 'play';
+  for (const s of sloughs) {
+    s.flash = Math.max(0, s.flash - dt * 6);
+    const dx = player.pos.x - s.pos.x, dz = player.pos.z - s.pos.z, dist = Math.hypot(dx, dz) || 1e-3;
+    let want = Math.atan2(dx, dz), mv = 0;
+    if (play && dist < 30) {
+      const los = losClear(s.pos.x, s.pos.z, player.pos.x, player.pos.z);
+      s.cd -= dt;
+      if (s.st === 'walk') {
+        let dir = 0;                                                  // +1 toward, -1 away
+        if (dist > 11 || !los) dir = 1; else if (dist < 5.5) dir = -1;
+        if (dir) {
+          steerDir(s.pos, _sd); const vx = dir > 0 ? _sd.x : -dx / dist, vz = dir > 0 ? _sd.z : -dz / dist;
+          s.pos.x += vx * 3.2 * dt; s.pos.z += vz * 3.2 * dt; resolve(s.pos, 0.55); mv = 1; if (dir > 0) want = Math.atan2(vx, vz);
+        }
+        for (const o of sloughs) if (o !== s) { const ox = s.pos.x - o.pos.x, oz = s.pos.z - o.pos.z, od = Math.hypot(ox, oz); if (od < 1.1 && od > 1e-3) { s.pos.x += ox / od * (1.1 - od) * 0.5; s.pos.z += oz / od * (1.1 - od) * 0.5; } }
+        if (s.cd <= 0 && los && dist < 13 && dist > 3) { s.st = 'aim'; s.t = 0.8; sfx.squeak(0.5); }
+      } else if (s.st === 'aim') {                                    // rear up, sacs swell: the telegraph
+        s.t -= dt; s.aim = Math.min(1, s.aim + dt * 4);
+        if (s.t <= 0) { spitVenom(s); s.st = 'walk'; s.cd = 2.4 + Math.random() * 1.2; }
+      }
+    }
+    if (s.st === 'walk') s.aim = Math.max(0, s.aim - dt * 3);
+    let da = want - s.yaw; da = Math.atan2(Math.sin(da), Math.cos(da)); s.yaw += da * (1 - Math.exp(-dt * 8));
+    const fl = 1.5 * (1 + s.flash * 0.1);
+    s.g.position.set(s.pos.x, 0, s.pos.z); s.g.rotation.set(0, s.yaw, 0, 'YXZ'); s.g.scale.setScalar(fl);
+    s.snout.rotation.x = -0.55 * s.aim + Math.sin(t * 2 + s.ph) * 0.04; s.g.rotation.x = -0.12 * s.aim;
+    const ph = t * 9 + s.ph;
+    for (let i = 0; i < 6; i++) { const sd = i < 3 ? 1 : -1, p = ph + (i % 2 ? Math.PI : 0) + (i % 3) * 0.9; s.hips[i].rotation.y = -sd * (0.7 - (i % 3) * 0.7) + Math.sin(p) * 0.28 * mv; s.hips[i].rotation.z = Math.max(0, Math.cos(p)) * sd * -0.22 * mv; }
+  }
+}
+
 /* ------------------------------------------------------------------ damage */
 let hdT = 0;
 let ringHintT = 0; function ringHint() { const n = performance.now(); if (n - ringHintT > 9000) { ringHintT = n; toast('RED RING = IMPACT ZONE  //  GET OUT', 1500); } }
@@ -1760,6 +1938,7 @@ function shootPlayer() { shotsF++; sfx.shot(); vmKick = 1; vmFlashT = 1; vmFlash
 function traceShot(spread, scale) {
   camera.getWorldPosition(_o); camera.getWorldDirection(_dd);
   _dd.x += (Math.random() - 0.5) * spread; _dd.y += (Math.random() - 0.5) * spread; _dd.z += (Math.random() - 0.5) * spread; _dd.normalize();
+  if (hugOn) { const h0 = hugOn; h0.hp -= 30 * scale; h0.flash = 1; shotsH++; hitmarker(true); sfx.hit(true); if (h0.hp <= 0) killHugger(h0, false); return; }   // blind: every shot lands on the thing on your face
   let best = { t: 60, kind: null };
   { const t = rayWorld(_o, _dd, 60); if (t < best.t) best = { t, kind: 'wall' }; }
   for (const e of infected) if (!e.dead && state === 'play') { if (e.state === 'patrol' && Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z) < 20) alertInfected(e); }
@@ -1772,6 +1951,12 @@ function traceShot(spread, scale) {
     if (th < best.t) best = { t: th, kind: 'skit', sk, dmg: 36, head: true };
     else if (tb < best.t) best = { t: tb, kind: 'skit', sk, dmg: 14, head: false };
   }
+  for (const sl of sloughs) {
+    const sn = V3(0, 0.45, 0.75 * 1.5).applyAxisAngle(UP, sl.yaw); sn.x += sl.pos.x; sn.z += sl.pos.z; sn.y = 0.62 - 0.35 * sl.aim * -1;
+    const th = raySphere(_o, _dd, sn, 0.3), tb = raySphere(_o, _dd, V3(sl.pos.x, 0.6, sl.pos.z), 0.8);
+    if (th < best.t) best = { t: th, kind: 'slough', sl, dmg: 34, head: true }; else if (tb < best.t) best = { t: tb, kind: 'slough', sl, dmg: 15, head: false };
+  }
+  for (const hg of huggers) { const t = raySphere(_o, _dd, V3(hg.pos.x, hg.h + 0.2, hg.pos.z), 0.34); if (t < best.t) best = { t, kind: 'hug', hg, dmg: 30, head: true }; }
   for (const b of barrels) if (b.alive) { const t = raySphere(_o, _dd, V3(b.x, 0.5, b.z), 0.5); if (t < best.t) best = { t, kind: 'barrel', b, dmg: 12 }; }
   if (best.dmg) best.dmg *= scale;
   const hit = _o.clone().addScaledVector(_dd, best.t); if (best.kind === 'wall') secretShot(hit, _dd);
@@ -1786,6 +1971,10 @@ function traceShot(spread, scale) {
   } else if (best.kind === 'skit') {
     best.sk.hp -= best.dmg; best.sk.flash = 1; shotsH++; hitmarker(best.head); sfx.hit(best.head); spark(hit, 0.5, 0xff4a30);
     if (best.sk.hp <= 0) killSkitter(best.sk, false);
+  } else if (best.kind === 'slough') {
+    best.sl.hp -= best.dmg; best.sl.flash = 1; shotsH++; hitmarker(best.head); sfx.hit(best.head); spark(hit, 0.5, 0xb8d83a); if (best.sl.hp <= 0) killSlough(best.sl, false);
+  } else if (best.kind === 'hug') {
+    best.hg.hp -= best.dmg; best.hg.flash = 1; shotsH++; hitmarker(true); sfx.hit(true); spark(hit, 0.5, 0xc8ff30); if (best.hg.hp <= 0) killHugger(best.hg, false);
   } else if (best.kind === 'barrel') { spark(hit, 0.5, 0xffb040); best.b.hp -= best.dmg; if (best.b.hp <= 0) explodeBarrel(best.b); shotsH++; hitmarker(false); }
   else if (best.kind === 'wall') spark(hit, 0.3, 0xffd0a0);
 }
@@ -1953,6 +2142,8 @@ function splashAt(pos, R, dmg) {
   const fall = (d, r) => Math.max(0.25, 1 - d / (R + r));
   for (const e of infected) if (!e.dead) { const d = Math.hypot(e.pos.x - pos.x, (e.sc * 1.1) - pos.y, e.pos.z - pos.z); if (d < R + 0.5) { e.hp -= dmg * fall(d, 0.5); e.flash = 1; alertInfected(e); if (e.hp <= 0) killInfected(e); } }
   for (const s of [...skitters]) { const d = Math.hypot(s.pos.x - pos.x, s.g.position.y + 0.45 * Math.cos(Math.PI * (s.cl || 0)) - pos.y, s.pos.z - pos.z); if (d < R + 0.5) { s.hp -= dmg * fall(d, 0.5); s.flash = 1; if (s.hp <= 0) killSkitter(s, false); } }
+  for (const q of [...sloughs]) { const d = Math.hypot(q.pos.x - pos.x, 0.6 - pos.y, q.pos.z - pos.z); if (d < R + 0.9) { q.hp -= dmg * fall(d, 0.9); q.flash = 1; if (q.hp <= 0) killSlough(q, false); } }
+  for (const h of [...huggers]) { const d = Math.hypot(h.pos.x - pos.x, h.h + 0.2 - pos.y, h.pos.z - pos.z); if (d < R + 0.4) { h.hp -= dmg * fall(d, 0.4); h.flash = 1; if (h.hp <= 0) killHugger(h, false); } }
   if (gStage === 'mid' && !brute.dead) { const d = Math.hypot(brute.pos.x - pos.x, 1.0 - pos.y, brute.pos.z - pos.z); if (d < R + 1.4) damageBrute(dmg * fall(d, 1.4), false); }
   if (gStage === 'main' && !boss.dormant && !boss.dead) { const d = Math.hypot(boss.pos.x - pos.x, 1.3 - pos.y, boss.pos.z - pos.z); if (d < R + 1.4) damageBoss(dmg * fall(d, 1.4), false); }
 }
@@ -1999,6 +2190,8 @@ function updateBolts(dt) {
       const test = (c, r) => { const t = raySphere(p, dir, c, r + 0.1); return t <= step; };
       for (const e of infected) if (!e.dead && infectedSpheres(e).some(s => test(s.c, s.r))) { hit = true; break; }
       if (!hit) for (const s of skitters) if (test(V3(s.pos.x, s.g.position.y + 0.45 * Math.cos(Math.PI * (s.cl || 0)), s.pos.z), 0.5)) { hit = true; break; }
+      if (!hit) for (const q of sloughs) if (test(V3(q.pos.x, 0.6, q.pos.z), 0.8)) { hit = true; break; }
+      if (!hit) for (const h of huggers) if (test(V3(h.pos.x, h.h + 0.2, h.pos.z), 0.3)) { hit = true; break; }
       if (!hit) for (const b of barrels) if (b.alive && test(V3(b.x, 0.5, b.z), 0.5)) { hit = true; break; }
       if (!hit && gStage === 'mid' && !brute.dead && bruteSpheres().some(s => test(s.c, s.r))) hit = true;
       if (!hit && !boss.dormant && !boss.dead && bossSpheres().some(s => test(s.c, s.r))) hit = true;
@@ -2213,6 +2406,8 @@ function resetGame() {
   { const sc = cellCenter(CX, SZ); player.pos.set(sc.x, 0, sc.z); } player.yaw = 0; player.pitch = 0; player.hp = 100;
   for (const p of projectiles) scene.remove(p.m); projectiles.length = 0;
   for (const s of [...skitters]) killSkitter(s, true);
+  for (const s of [...huggers]) killHugger(s, true); hugOn = null; hugCover = 0;
+  for (const s of [...sloughs]) killSlough(s, true);
   spawnT = 5; score = 0; combo = 0; comboT = 0; bossBonus = 0; kills = 0; shotsF = 0; shotsH = 0; playTime = 0; overT = 0; dmgA = 0;
   tentacles.forEach(t => { t.wave = t.wave0; });
   resetBrute(); resetWorld();
@@ -3481,7 +3676,7 @@ function animate() {
     else { player.yaw = lerpAngle(player.yaw, Math.atan2(-(boss.pos.x - player.pos.x), -(boss.pos.z - player.pos.z)), 1 - Math.exp(-dt * 3)); player.pitch = lerp(player.pitch, isWorm ? (cineT < 1.6 ? -0.32 : 0.32) : isMany ? 0.26 : 0.12, 1 - Math.exp(-dt * 3)); }
     updateSecrets(dt); if (cineT <= 0) popT -= dt; if (!boss.dead && popT <= 0) popManager();
   }
-  if (sim) { updateBoss(dt); updateBrute(dt); updateInfected(dt, t); updateSkitters(dt, t); updateProjectilesGame(dt); }
+  if (sim) { updateBoss(dt); updateBrute(dt); updateInfected(dt, t); updateSkitters(dt, t); updateHuggers(dt, t); updateSloughs(dt, t); updateProjectilesGame(dt); }
   if (state === 'play' && player.hp <= 0) { overT -= raw; if (overT <= 0) endGame(false); }
   if (state === 'play' && boss.dead && boss.deadTime > 1.0) endGame(true);
   if (state === 'play' && gStage === 'mid' && brute.dead && brute.deadTime > 1.2 && !doorState.open) { if (SD.bossless) { addScore(2000); endGame(true); } else { doorState.open = true; doorState.t = 0; grid[DOOR.cz * MW + DOOR.cx] = 0; addScore(2000); sfx.thud(); camShake = 0.5; toast('REACTOR DOOR UNLOCKED'); } }
@@ -3526,7 +3721,7 @@ function animate() {
   $('bossBar').classList.toggle('enr', gStage === 'mid' ? (brute.hp < brute.max * 0.4 || brute.state === 'stun') : enr);
   $('hpFill').style.width = player.hp + '%'; $('me').classList.toggle('low', player.hp < 30);
   comboT = Math.max(0, comboT - dt); if (comboT <= 0) combo = 0;
-  musicTick(); $('statTxt').textContent = `STAGE ${STAGE}  /  SCORE ${score}${combo > 1 ? '  x' + (1 + Math.min(combo - 1, 5) * 0.2).toFixed(1) : ''}  /  HOSTILES ${aliveInfected() + skitters.length}  /  KILLS ${kills}`;
+  musicTick(); $('statTxt').textContent = `STAGE ${STAGE}  /  SCORE ${score}${combo > 1 ? '  x' + (1 + Math.min(combo - 1, 5) * 0.2).toFixed(1) : ''}  /  HOSTILES ${aliveInfected() + skitters.length + huggers.length + sloughs.length}  /  KILLS ${kills}`;
   $('boss').style.opacity = (gStage === 'mid' ? !brute.asleep : !boss.dormant) ? 1 : 0;
 
   updateWorld(dt, t); drawMap(t); updateObjective();
@@ -3559,6 +3754,10 @@ function resetWorld() {
   const bl = !!SD.bossless, nInf = bl ? Math.min(24, Math.round((6 + STAGE * 2) * 1.5)) : Math.min(12, 6 + STAGE * 2), nSk = bl ? Math.min(8, 4 + STAGE) : Math.min(4, 2 + STAGE);   // stages without a boss are about the crowd
   for (let i = 0; i < nInf && i < cells.length; i++) spawnInfected(kinds[i % kinds.length], cellCenter(cells[i][0], cells[i][1]));
   for (let i = 0; i < nSk; i++) { const c = cells[nInf + i]; if (c) spawnSkitter(cellCenter(c[0], c[1])); }
+  const nHug = STAGE >= HUG_FROM ? Math.min(8, 2 + Math.floor((STAGE - HUG_FROM) / 2)) : 0;   // from the second half of the run on
+  for (let i = 0; i < nHug; i++) { const c = cells[nInf + nSk + i]; if (c) spawnHugger(cellCenter(c[0], c[1])); }
+  const nSl = STAGE >= SLOUGH_FROM ? Math.min(6, 1 + Math.floor((STAGE - SLOUGH_FROM) / 2)) : 0;
+  for (let i = 0; i < nSl; i++) { const c = cells[nInf + nSk + nHug + i]; if (c) spawnSlough(cellCenter(c[0], c[1])); }
   popT = 14;
 }
 function updateObjective() {
@@ -3576,7 +3775,7 @@ function glueInit() {}
 window.addEventListener('error', e => { try { toast('ERROR: ' + String(e.message).slice(0, 90), 8000); } catch (_) {} });
 renderer.debug.onShaderError = (gl, prog, vs, fs) => { try { toast('SHADER ERROR (see console)', 10000); } catch (_) {} };
 
-window.__fps = { wd, ch, mid, brute,  secrets, openSecret, bRoot, get gStage() { return gStage; }, hatches, ma, worm, updateWorm, get cineT() { return cineT; }, set cineT(v) { cineT = v; }, get barrels() { return barrels; }, explodeBarrel, renderer, losClear, solidAt, summonCeiling, fireNova, get score() { return score; }, addScore, DIFFS, setDiff, endGame, wst, WEAPONS, switchTo, tryFire, giveAll() { wst.owned.shotgun = wst.owned.plasma = true; wst.ammo.shells = 20; wst.ammo.cells = 60; hudKey = ''; }, bolts, makeLoot, pickups, damageBrute, brute, infected, spawnInfected, killInfected, grid, flow, doorState, pickups, wakeBrute, startMain, resetWorld, get gStage() { return gStage; }, boss, player, skitters, shootPlayer, spawnSkitter, begin, damageBoss, hurtPlayer, get state() { return state; }, camera, scene, CS, MW, MH, cellCenter, HALL, REACT };
+window.__fps = { wd, ch, mid, brute,  secrets, openSecret, bRoot, get gStage() { return gStage; }, hatches, ma, worm, updateWorm, get cineT() { return cineT; }, set cineT(v) { cineT = v; }, get barrels() { return barrels; }, explodeBarrel, renderer, losClear, solidAt, summonCeiling, fireNova, get score() { return score; }, addScore, DIFFS, setDiff, endGame, wst, WEAPONS, switchTo, tryFire, giveAll() { wst.owned.shotgun = wst.owned.plasma = true; wst.ammo.shells = 20; wst.ammo.cells = 60; hudKey = ''; }, bolts, makeLoot, pickups, damageBrute, brute, infected, spawnInfected, killInfected, grid, flow, doorState, pickups, wakeBrute, startMain, resetWorld, get gStage() { return gStage; }, boss, player, skitters, huggers, spawnHugger, sloughs, spawnSlough, get hugOn() { return hugOn; }, shootPlayer, spawnSkitter, begin, damageBoss, hurtPlayer, get state() { return state; }, camera, scene, CS, MW, MH, cellCenter, HALL, REACT };
 
 /* =========================================================================
    SPRITE BAKE  (open fps.html?bake)  -- renders the 3D creatures into 8-direction sprite atlases for the 2D version
