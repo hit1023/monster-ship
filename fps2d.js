@@ -24,7 +24,7 @@ const bossDef = () => BOSSES[SD.boss] || BOSSES[SD.boss % 3];   // bosses beyond
 const FOG = { r: 10, g: 8, b: 14 };
 const setStage = n => {
   STAGE = n; SM = 1 + 0.18 * (n - 1); SD = stageDef(n); BRAID = SD.layout.braid || 0.9;
-  { const sm = typeof document !== 'undefined' && document.getElementById('startMsg'); if (sm && sm.textContent.indexOf('Failed') < 0) sm.textContent = SD.bossless ? 'The ship is overrun. Find the BRUTE in the central hall and kill it. Medkits sit in dead ends. Head shots hurt more.' : 'The ship is overrun. Find the BRUTE in the central hall, unlock the reactor, and kill ' + bossDef().name + '. Medkits sit in dead ends. Head shots hurt more.'; }
+  { const sm = typeof document !== 'undefined' && document.getElementById('startMsg'); if (sm && sm.textContent.indexOf('Failed') < 0) sm.textContent = SD.bossless ? 'The ship is overrun. Find the last door. A BRUTE guards it and the door stays shut until it falls. Medkits sit in dead ends. Head shots hurt more.' : 'The ship is overrun. Find the BRUTE in the central hall, unlock the reactor, and kill ' + bossDef().name + '. Medkits sit in dead ends. Head shots hurt more.'; }
   Object.assign(HALL, SD.rects.hall); Object.assign(REACT, SD.rects.react); Object.assign(SPAWN, SD.rects.spawn); DOOR.cz = REACT.z1 + 1; MW = SD.size.w; MH = SD.size.h; CX = (SPAWN.x0 + SPAWN.x1) >> 1; SZ = (SPAWN.z0 + SPAWN.z1) >> 1; HLZ = (HALL.z0 + HALL.z1) >> 1; DOOR.cx = CX;
   const T = SD.theme; FOG.r = Math.min(80, ((T.bg >> 16) & 255) * 2.5); FOG.g = Math.min(80, ((T.bg >> 8) & 255) * 2.5); FOG.b = Math.min(80, (T.bg & 255) * 2.5);
   if (typeof retintWorld === 'function') retintWorld();
@@ -384,7 +384,7 @@ const keys = {}; let mouseDown = false;
 const lockPtr = () => { try { const r = cv.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (e) {} };
 
 /* ---- audio (shared synth in audio.js) */
-import { sfx as S, ac, music, setMuted, isMuted } from './audio.js';
+import { sfx as S, ac, music, setMuted, isMuted, clearFx } from './audio.js';
 const sfx = {
   shot: () => S.shot(), shotgun: () => S.shotgun(), plasma: () => S.plasma(), boom: () => S.boom(), hit: h => S.hit(h), groan: d => S.groan(d), roar: () => S.roar(true),
   pick: () => S.pickup(), hurt: () => S.hurt(), dry: () => S.dry(), reload: () => { S.reload(0); setTimeout(() => S.reload(1), 700); }, swap: () => S.swap(),
@@ -550,7 +550,7 @@ function updateBoss(dt) {
   const dx = P.x - b.x, dz = P.z - b.z, d = Math.hypot(dx, dz) || 1;
   if (b.state === 'dead') {
     b.deadT += dt; if (Math.random() < dt * 5) { flashA = Math.max(flashA, 0.35); flashRGB = Math.random() < 0.5 ? '255,200,120' : '255,255,255'; sfx.boom(); bloodAt(b.x + rnd(-1.5, 1.5), b.z + rnd(-1.5, 1.5), rnd(0.5, 3.5), 4, 'spark'); }
-    if (b.deadT > 3.4 && state === 'play') { score += 0; endGame(true); } return;
+    if (b.deadT > 3.4 && state === 'play') { if (!door.open) { door.open = true; grid[DOOR.cz * MW + DOOR.cx] = 0; toast('THE LAST DOOR IS OPEN', 2400); sfx.boom(); $('obj').textContent = 'THE LAST DOOR IS OPEN // GO BACK SOUTH'; } else if (P.z / CS > DOOR.cz + 1) endGame(true); } return;
   }
   if (b.kind === 'worm') { updateWorm2(dt, dx, dz, d); return; }
   b.yaw = Math.atan2(dx, dz);
@@ -775,7 +775,7 @@ function endGame(win) {
   endWin = win; if (win) carry = { score: Math.round(score + timeB + bossB + accB), owned: { ...wst.owned }, ammo: { ...wst.ammo }, mag: wst.mag }; $('bRestart').textContent = win ? 'NEXT STAGE' : 'RETRY';
   $('endTitle').textContent = win ? 'STAGE ' + STAGE + ' CLEAR' : 'YOU DIED';
   $('endMsg').innerHTML = `<span class="rank">${rank}</span><br>SCORE <b>${total}</b>${isBest ? ' &nbsp; NEW BEST' : ' &nbsp; BEST ' + prev}<br><span class="sub">${diffKey.toUpperCase()} &nbsp;/&nbsp; TIME ${playTime.toFixed(1)}s &nbsp;/&nbsp; KILLS ${kills} &nbsp;/&nbsp; ACCURACY ${acc}%</span>`;
-  show('end', true); window.__result = { win, total, rank, kills, acc, playTime };
+  show('end', true); if (win) clearFx(rank); window.__result = { win, total, rank, kills, acc, playTime };
 }
 
 /* ================================================================= update */
@@ -807,7 +807,7 @@ function update(dt) {
   if ((musicT -= dt) <= 0) { musicT = 0.4; let near = 0; for (const e of liz) if (!e.dead && e.state === 'chase' && Math.hypot(e.x - P.x, e.z - P.z) < 18) near++; music.setTheme(gStage === 'main' ? 'boss' : 'derelict'); music.setIntensity(Math.min(1, 0.2 + near * 0.18 + (gStage === 'main' ? 0.4 : 0))); }
   if (!updateWeapons.fl || (updateWeapons.fl -= dt) <= 0) { updateWeapons.fl = 0.3; bfs(pc, pz, flow); }
   updateHatches(dt); for (const e of liz) updateLiz(e, dt); for (const e of sks) updateSk(e, dt);
-  if (gStage === 'mid') { updateBrute(dt); if (brute.state === 'dead' && brute.deadT > 1.2 && !door.open) { if (SD.bossless) { addScore(2000); endGame(true); return; } door.open = true; grid[DOOR.cz * MW + DOOR.cx] = 0; addScore(2000); toast('REACTOR UNLOCKED', 2200); sfx.boom(); $('obj').textContent = 'ENTER THE REACTOR'; } if (door.open && !SD.bossless && pz <= REACT.z1 && cineT <= 0) startMain(); }
+  if (gStage === 'mid') { updateBrute(dt); if (brute.state === 'dead' && brute.deadT > 1.2 && !door.open) { door.open = true; grid[DOOR.cz * MW + DOOR.cx] = 0; addScore(2000); toast(SD.bossless ? 'THE LAST DOOR IS OPEN' : 'REACTOR UNLOCKED', 2200); sfx.boom(); $('obj').textContent = SD.bossless ? 'GO THROUGH THE LAST DOOR' : 'ENTER THE REACTOR'; } if (door.open && pz <= REACT.z1 && cineT <= 0) { if (SD.bossless) { endGame(true); return; } startMain(); } }
   updateBoss(dt);
   if (gStage === 'mid') { $('boss').style.display = brute.state === 'sleep' || brute.state === 'dead' && brute.deadT > 2 ? 'none' : ''; $('bossFill').style.width = Math.max(0, brute.hp / brute.max * 100) + '%'; }
   else if (cineT <= 0) $('bossFill').style.width = Math.max(0, boss.hp / boss.max * 100) + '%';

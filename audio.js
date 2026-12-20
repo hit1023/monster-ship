@@ -205,3 +205,54 @@ export const music = {
     fl.connect(g).connect(musicBus); mt.d = os;
   },
 };
+
+/* ---- stage-clear celebration (shared by the 3D and 2D pages): confetti, flash, rays, stamped rank, counting score, fanfare. */
+export function clearFx(rank) {
+  try {
+    const end = document.getElementById('end'); if (!end) return;
+    if (!document.getElementById('clearfx-css')) {
+      const st = document.createElement('style'); st.id = 'clearfx-css'; st.textContent = `
+        #end.win:before{content:"";position:absolute;left:50%;top:50%;width:260vmax;height:260vmax;margin:-130vmax 0 0 -130vmax;pointer-events:none;opacity:.22;
+          background:repeating-conic-gradient(from 0deg,#ffcc66 0 6deg,transparent 6deg 24deg);animation:cfxSpin 30s linear infinite;-webkit-mask:radial-gradient(circle,#000 0,transparent 55%);mask:radial-gradient(circle,#000 0,transparent 55%)}
+        #end.win .card{position:relative;animation:cfxPop .7s cubic-bezier(.2,1.6,.4,1) both;box-shadow:0 0 60px rgba(255,170,60,.35),0 0 0 1px rgba(255,200,120,.4)}
+        #end.win #endTitle{font-size:34px;background:linear-gradient(90deg,#ff7a3a,#ffe08a,#ff7a3a);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;
+          animation:cfxTitle .9s ease-out both,cfxShine 2.2s linear .9s infinite;text-shadow:none;filter:drop-shadow(0 0 14px rgba(255,150,50,.6))}
+        #end.win .rank{display:inline-block;animation:cfxStamp .4s cubic-bezier(.2,1.8,.4,1) 2s both;text-shadow:0 0 26px currentColor}
+        .cfx-flash{position:fixed;inset:0;background:#fff;z-index:10000;pointer-events:none;animation:cfxFlash .9s ease-out forwards}
+        @keyframes cfxSpin{to{transform:rotate(360deg)}}
+        @keyframes cfxPop{0%{transform:scale(.4);opacity:0}100%{transform:scale(1);opacity:1}}
+        @keyframes cfxTitle{0%{letter-spacing:.9em;opacity:0}100%{letter-spacing:.2em;opacity:1}}
+        @keyframes cfxShine{to{background-position:-200% 0}}
+        @keyframes cfxStamp{0%{transform:scale(3.2) rotate(-14deg);opacity:0}100%{transform:scale(1) rotate(0);opacity:1}}
+        @keyframes cfxShake{0%,100%{transform:translate(0,0)}15%{transform:translate(-10px,6px)}30%{transform:translate(9px,-7px)}45%{transform:translate(-7px,-5px)}60%{transform:translate(6px,5px)}80%{transform:translate(-3px,2px)}}
+        #end.win.slam .card{animation:cfxShake .5s ease-out}
+        .cfx-flash.s{animation-duration:.5s;opacity:.6}
+        @keyframes cfxFlash{0%{opacity:.85}100%{opacity:0}}`;
+      document.head.appendChild(st);
+    }
+    end.classList.add('win');
+    const fl = document.createElement('div'); fl.className = 'cfx-flash'; document.body.appendChild(fl); setTimeout(() => fl.remove(), 1000);
+    // score counts up with rising ticks, then lands with a DOOM (flash, shake, boom)
+    const b = end.querySelector('#endMsg b');
+    if (b) { const to = +b.textContent || 0, t0 = performance.now(), S0 = 600, S1 = 2000; let lastTick = -1, done = false;
+      const tick = (n) => { const k = Math.min(1, Math.max(0, (n - t0 - S0) / (S1 - S0))), e = k * (2 - k); b.textContent = String(Math.round(to * e));
+        const step = Math.floor(k * 28); if (k > 0 && k < 1 && step !== lastTick) { lastTick = step; const A = ac(); if (A && !muted) { const o = A.createOscillator(), gn = A.createGain(), t = A.currentTime; o.type = 'square'; o.frequency.value = 500 + k * 1100; gn.gain.setValueAtTime(0.07, t); gn.gain.exponentialRampToValueAtTime(0.0001, t + 0.06); o.connect(gn); gn.connect(master || A.destination); o.start(t); o.stop(t + 0.07); } }
+        if (k < 1) requestAnimationFrame(tick); else if (!done) { done = true; b.textContent = String(to); try { sfx.boom(1.6); sfx.thud(); } catch (e2) {} end.classList.add('slam'); const f2 = document.createElement('div'); f2.className = 'cfx-flash s'; document.body.appendChild(f2); setTimeout(() => { f2.remove(); end.classList.remove('slam'); }, 700); } };
+      b.textContent = '0'; requestAnimationFrame(tick); }
+    // confetti
+    const cv = document.createElement('canvas'); cv.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;z-index:9999;pointer-events:none'; document.body.appendChild(cv);
+    const W = cv.width = innerWidth, H = cv.height = innerHeight, g = cv.getContext('2d'), P = [], COL = ['#ff5a3a', '#ffb23a', '#ffe08a', '#7fcf8a', '#5ac8ff', '#ff7ad9', '#ffffff'];
+    const burst = (x, y, n, vx0, vy0, spread) => { for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, s = Math.random() * spread; P.push({ x, y, vx: vx0 + Math.cos(a) * s, vy: vy0 + Math.sin(a) * s, w: 6 + Math.random() * 8, h: 4 + Math.random() * 6, r: Math.random() * 6, vr: (Math.random() - .5) * .5, c: COL[(Math.random() * COL.length) | 0], life: 0 }); } };
+    const rain = () => { for (let i = 0; i < 40; i++) P.push({ x: Math.random() * W, y: -20 - Math.random() * 120, vx: (Math.random() - .5) * 3, vy: 2 + Math.random() * 3, w: 6 + Math.random() * 7, h: 4 + Math.random() * 5, r: Math.random() * 6, vr: (Math.random() - .5) * .4, c: COL[(Math.random() * COL.length) | 0], life: 0 }); };
+    burst(W * .1, H + 10, 110, 9, -26, 9); burst(W * .9, H + 10, 110, -9, -26, 9); burst(W * .5, H * .4, 90, 0, -4, 14);
+    const timers = [setTimeout(() => { burst(W * .25, H + 10, 70, 6, -24, 8); burst(W * .75, H + 10, 70, -6, -24, 8); }, 700), setTimeout(rain, 1300), setTimeout(rain, 2100), setTimeout(rain, 2900)];
+    let last = performance.now(); const loop = (n) => { const dt = Math.min(2, (n - last) / 16.7); last = n; g.clearRect(0, 0, W, H);
+      for (let i = P.length - 1; i >= 0; i--) { const p = P[i]; p.vy += .35 * dt; p.vx *= .995; p.x += p.vx * dt; p.y += p.vy * dt; p.r += p.vr * dt; p.life += dt; if (p.y > H + 40) { P.splice(i, 1); continue; }
+        g.save(); g.translate(p.x, p.y); g.rotate(p.r); g.scale(1, Math.cos(p.r * 2)); g.fillStyle = p.c; g.fillRect(-p.w / 2, -p.h / 2, p.w, p.h); g.restore(); }
+      if (end.classList.contains('show') && (P.length || n - t0c < 3500)) requestAnimationFrame(loop); else { cv.remove(); timers.forEach(clearTimeout); } };
+    const t0c = performance.now(); requestAnimationFrame(loop);
+    // fanfare on top of the sting
+    const A = ac(); if (A && !muted) { [[0, 523], [0.12, 659], [0.24, 784], [0.36, 1047], [0.62, 784], [0.74, 1047], [0.9, 1319]].forEach(([t, f]) => { const o = A.createOscillator(), gn = A.createGain(); o.type = 'square'; o.frequency.value = f; const t1 = A.currentTime + 0.1 + t; gn.gain.setValueAtTime(0.0001, t1); gn.gain.exponentialRampToValueAtTime(0.09, t1 + 0.02); gn.gain.exponentialRampToValueAtTime(0.0001, t1 + 0.35); o.connect(gn); gn.connect(master || A.destination); o.start(t1); o.stop(t1 + 0.4); }); }
+    const off = () => { if (!end.classList.contains('show')) { end.classList.remove('win'); clearInterval(iv); } }; const iv = setInterval(off, 500);
+  } catch (e) {}
+}

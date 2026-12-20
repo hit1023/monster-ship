@@ -876,6 +876,7 @@ function buildShip() {
 const fixtures = [];
 let fixMesh = null; const lightPool = [];
 const hatches = [], pickups = [], dust = {}, doorState = { mesh: null, t: 0, open: false };
+let lastDoor = false;   // the big boss is down and the reactor door has opened again: leave through it to clear the stage
 const _M = new THREE.Matrix4(), _Q = new THREE.Quaternion(), _S = V3(), _P = V3(), _E = new THREE.Euler();
 function instanced(geo, mat, list) {
   const m = new THREE.InstancedMesh(geo, mat, Math.max(1, list.length));
@@ -1496,7 +1497,7 @@ function poseHuman(e, t, dt) {
 }
 
 /* ------------------------------------------------------------------ audio (shared synth in audio.js) */
-import { sfx, ac, music, setMuted, isMuted } from './audio.js';
+import { sfx, ac, music, setMuted, isMuted, clearFx } from './audio.js';
 const VK = { walker: 'brood', runner: 'hound', spitter: 'spore' };
 const vdist3 = (p) => Math.max(0, 1 - Math.hypot(p.x - player.pos.x, p.z - player.pos.z) / 22);
 const dsm = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
@@ -2748,7 +2749,7 @@ function endGame(win) {
   $('endMsg').innerHTML = `<span class="rank">${rank}</span><br>SCORE <b>${total}</b>${isBest ? ' &nbsp; NEW BEST' : ' &nbsp; BEST ' + prev}<br><span class="sub">${diffKey.toUpperCase()} &nbsp;/&nbsp; TIME ${playTime.toFixed(1)}s &nbsp;/&nbsp; KILLS ${kills} &nbsp;/&nbsp; ACCURACY ${acc}%<br>KILLS ${score} + CLEAR ${bossB} + SPEED ${timeB} + AIM ${accB} &nbsp; x${D.mult}</span>`;
   shareInfo = win ? { rank, total, stage: STAGE, time: playTime.toFixed(1), diff: diffKey.toUpperCase() } : null; $('bShare').style.display = win ? '' : 'none'; $('handle').style.display = win ? '' : 'none'; $('handle').value = localStorage.getItem('c3d.handle') || '';
   if (win) sfx.sting('win'); else sfx.sting('lose');
-  show('end', true);
+  show('end', true); if (win) { clearFx(rank); flashA = 1; flashRGB = '255,225,150'; camShake = 0.6; }
 }
 let shareInfo = null;
 $('bShare').onclick = () => {
@@ -2895,11 +2896,12 @@ function bossHome() {
   if (_bossHome) return _bossHome;
   const f = new Int16Array(MW * MH); bfs(CX, SZ, f); const open8 = (x, z) => { let n = 0; for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) if (G(x + dx, z + dz) === 0) n++; return n; };
   let mx = 0; for (const [x, z] of openCells) { const d = f[z * MW + x]; if (d < 9999 && d > mx) mx = d; }
+  const fd = new Int16Array(MW * MH); bfs(DOOR.cx, DOOR.cz + 1, fd);   // the guard stands between the start and the last door
   let best = null, bs = -1;
   for (const [x, z] of openCells) {
-    const d = f[z * MW + x], w = cellCenter(x, z); if (d >= 9999 || d < Math.max(8, mx * 0.55) || inRectW(w, REACT) || inRectW(w, SPAWN)) continue;
+    const d = f[z * MW + x], w = cellCenter(x, z); if (d >= 9999 || fd[z * MW + x] < 4 || fd[z * MW + x] > 14 || d < Math.max(8, mx * 0.4) || inRectW(w, REACT) || inRectW(w, SPAWN)) continue;
     if (losClear(w.x, w.z, cellCenter(CX, SZ).x, cellCenter(CX, SZ).z)) continue;
-    const s = d + open8(x, z) * 3; if (s > bs) { bs = s; best = w; }
+    const s = d + open8(x, z) * 3 - fd[z * MW + x]; if (s > bs) { bs = s; best = w; }
   }
   return (_bossHome = best || cellCenter(CX, HZ));
 }
@@ -3240,7 +3242,7 @@ function poseMid(B, st, de, mv, dt, t) {
 }
 
 function startMain() {
-  gStage = 'main'; grid[DOOR.cz * MW + DOOR.cx] = 2; doorState.open = false; doorState.t = 0; doorState.mesh.visible = true; doorState.mesh.position.y = 0; toast('DOOR SEALED // NO ESCAPE', 2200);   // seal the arena so nobody can snipe from the corridor
+  gStage = 'main'; grid[DOOR.cz * MW + DOOR.cx] = 2; doorState.open = false; lastDoor = false; doorState.t = 0; doorState.mesh.visible = true; doorState.mesh.position.y = 0; toast('DOOR SEALED // NO ESCAPE', 2200);   // seal the arena so nobody can snipe from the corridor
   boss.dormant = false; root.visible = !(isWorm || isMany || isWidow || isChoir || isWarden || isHellcat); if (isWorm) wormInit(); if (isMany) manyInit(); if (isWidow) widowInit(); if (isChoir) choirInit(); if (isWarden) wardenInit(); if (isHellcat) hellcatInit(); { const rc = cellCenter(CX, REACT.z1 > 5 ? 4 : 3); boss.pos.set(rc.x, 0, rc.z + 2); } boss.yaw = Math.PI; popT = 5; boss.attackT = 3.5; boss.hp = boss.max; cineT = 0.001; cin.r1 = cin.r2 = false; boss.p2 = false; boss.nova = 0; boss.stagger = 0; boss.roarOv = 0; boss.boomT = 0; boss.fin = false; mouseDown = false;
   walkBlend = 0; camShake = 1; sfx.boss(); $('bossName').textContent = BNAME; $('bcName').textContent = BINTRO.name; $('bcSub').textContent = BINTRO.sub;
 }
@@ -4103,9 +4105,12 @@ function animate() {
   }
   if (sim) { updateBoss(dt); updateBrute(dt); updateInfected(dt, t); updateSkitters(dt, t); updateHuggers(dt, t); updateSloughs(dt, t); updateShellbacks(dt, t); updateProjectilesGame(dt); }
   if (state === 'play' && player.hp <= 0) { overT -= raw; if (overT <= 0) endGame(false); }
-  if (state === 'play' && boss.dead && boss.deadTime > 1.0) endGame(true);
-  if (state === 'play' && gStage === 'mid' && brute.dead && brute.deadTime > 1.2 && !doorState.open) { if (SD.bossless) { addScore(2000); endGame(true); } else { doorState.open = true; doorState.t = 0; grid[DOOR.cz * MW + DOOR.cx] = 0; addScore(2000); sfx.thud(); camShake = 0.5; toast('REACTOR DOOR UNLOCKED'); } }
-  if (state === 'play' && gStage === 'mid' && !SD.bossless && doorState.open && inRectW(player.pos, REACT)) startMain();
+  if (state === 'play' && boss.dead && boss.deadTime > 1.0) {
+    if (!lastDoor) { lastDoor = true; grid[DOOR.cz * MW + DOOR.cx] = 0; doorState.open = true; doorState.t = 0; doorState.mesh.visible = true; sfx.thud(); camShake = 0.6; toast('THE LAST DOOR IS OPEN', 2600); }
+    else if (player.pos.z > (DOOR.cz + 1) * CS) endGame(true);
+  }
+  if (state === 'play' && gStage === 'mid' && brute.dead && brute.deadTime > 1.2 && !doorState.open) { doorState.open = true; doorState.t = 0; grid[DOOR.cz * MW + DOOR.cx] = 0; addScore(2000); sfx.thud(); camShake = 0.5; toast(SD.bossless ? 'THE LAST DOOR IS OPEN' : 'REACTOR DOOR UNLOCKED'); }
+  if (state === 'play' && gStage === 'mid' && doorState.open && inRectW(player.pos, REACT)) { if (SD.bossless) endGame(true); else startMain(); }
 
   /* ---- camera */
   const moving = (keys.has('KeyW') || keys.has('KeyA') || keys.has('KeyS') || keys.has('KeyD')) && playing;
@@ -4167,7 +4172,7 @@ function popManager() {
   if (skitters.length < skCap && Math.random() < 0.6) { const c = pickFarCell(12, 45); if (c) spawnSkitter(c); }
 }
 function resetWorld() {
-  grid[DOOR.cz * MW + DOOR.cx] = 2; doorState.open = false; doorState.t = 0; doorState.mesh.visible = true; doorState.mesh.position.y = 0;
+  grid[DOOR.cz * MW + DOOR.cx] = 2; doorState.open = false; lastDoor = false; doorState.t = 0; doorState.mesh.visible = true; doorState.mesh.position.y = 0;
   for (const b of barrels) if (!b.alive) { b.alive = true; b.hp = 30; b.g.visible = true; addProp(b.x, b.z, 0.4); }
   placeLoot(); for (let i = pickups.length - 1; i >= 0; i--) { if (pickups[i].drop) { scene.remove(pickups[i].g); pickups.splice(i, 1); } else { pickups[i].alive = true; pickups[i].g.visible = true; } }
   resetWeapons();
@@ -4189,12 +4194,11 @@ function resetWorld() {
 }
 function updateObjective() {
   let t;
-  if (gStage === 'main') t = boss.dead ? BNAME + ' DOWN' : 'DESTROY ' + BNAME;
-  else if (SD.bossless && brute.dead) t = 'DECK CLEAR';
-  else if (doorState.open) t = 'REACTOR DOOR UNLOCKED // GO NORTH';
-  else if (brute.dead) t = 'THE HALL IS CLEAR';
-  else if (brute.asleep) t = 'FIND THE ' + MIDNAME + ' // MARKED ON MAP';
-  else t = 'KILL THE ' + MIDNAME;
+  if (gStage === 'main') t = boss.dead ? 'THE LAST DOOR IS OPEN // GO BACK SOUTH' : 'DESTROY ' + BNAME + ' // IT BLOCKS THE LAST DOOR';
+  else if (doorState.open) t = SD.bossless ? 'THE LAST DOOR IS OPEN // GO NORTH' : 'REACTOR DOOR UNLOCKED // GO NORTH';
+  else if (brute.dead) t = 'THE PATH IS CLEAR';
+  else if (brute.asleep) t = 'REACH THE LAST DOOR // ' + MIDNAME + ' GUARDS IT';
+  else t = 'KILL THE ' + MIDNAME + ' // IT GUARDS THE DOOR';
   const o = $('obj'); if (o.textContent !== t) o.textContent = t;
 }
 function glueInit() {}
@@ -4381,4 +4385,4 @@ if (BAKE) {
 }
 
 if (MK) { const sm = $('startMsg'); if (sm) sm.textContent = sm.textContent.replace(/BRUTE/g, MIDNAME); }
-if (SD.bossless) { const sm = $('startMsg'); if (sm && STAGE === 1) sm.textContent = 'The ship is overrun. Find the ' + MIDNAME + ' in the central hall and kill it. Medkits sit in dead ends. Head shots hurt more.'; else if (sm) sm.textContent = 'A new deck, a bigger crowd. Find the ' + MIDNAME + ' in the central hall and kill it. Your weapons and ammo carry over.'; }
+if (SD.bossless) { const sm = $('startMsg'); if (sm && STAGE === 1) sm.textContent = 'The ship is overrun. Find the last door. A ' + MIDNAME + ' guards it and the door stays shut until it falls. Medkits sit in dead ends. Head shots hurt more.'; else if (sm) sm.textContent = 'A new deck, a bigger crowd. Find the last door. A ' + MIDNAME + ' guards it. Your weapons and ammo carry over.'; }

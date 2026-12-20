@@ -1,7 +1,9 @@
-"""Anonymous play-stats collector for MONSTER SHIP. POST /api/log (public, via nginx) and GET /stats (127.0.0.1 only)."""
+"""Anonymous play-stats collector for MONSTER SHIP. POST /api/log (public, via nginx); GET /stats and /dash are for the home LAN only."""
 import os, time, collections
 import psycopg
 from fastapi import FastAPI, Request, Response
+from fastapi.responses import HTMLResponse
+import ipaddress, pathlib
 from pydantic import BaseModel, Field, ValidationError
 
 DSN = os.environ["DATABASE_URL"]
@@ -58,8 +60,27 @@ async def log(req: Request):
     return Response(status_code=204)
 
 
+DASH = pathlib.Path(__file__).with_name("dash.html").read_text(encoding="utf-8")
+
+
+def lan_only(req: Request):
+    """/stats and /dash are never proxied by the public nginx; this is a second lock for requests that carry a forwarded address."""
+    xf = req.headers.get("x-forwarded-for", "").split(",")[0].strip()
+    host = xf or (req.client.host if req.client else "")
+    try: return ipaddress.ip_address(host).is_private
+    except ValueError: return False
+
+
+@app.get("/dash", response_class=HTMLResponse)
+def dash(req: Request):
+    if not lan_only(req): return HTMLResponse("not found", status_code=404)
+    return DASH
+
+
 @app.get("/stats")
-def stats(days: int = 7):
+def stats(req: Request, days: int = 7):
+    if not lan_only(req): return Response(status_code=404)
+    days = max(1, min(days, 365))
     q = lambda c, s, *a: [list(r) for r in c.execute(s, a).fetchall()]
     with psycopg.connect(DSN) as c:
         w = "ts > now() - make_interval(days => %s)"
@@ -73,6 +94,10 @@ def stats(days: int = 7):
                     count(*) FILTER (WHERE ev='end' AND win), count(*) FILTER (WHERE ev='end' AND NOT win),
                     round((avg(t) FILTER (WHERE ev='end' AND win))::numeric,1), round((avg(t) FILTER (WHERE ev='end' AND NOT win))::numeric,1)
                     FROM plays WHERE {w} GROUP BY 1,2,3 ORDER BY 1,2,3""", days)],
+            "by_day": [dict(zip(["day", "players", "started", "cleared", "died"], [str(r[0])] + r[1:])) for r in q(c,
+                f"""SELECT (ts AT TIME ZONE 'Asia/Tokyo')::date, count(DISTINCT pid), count(*) FILTER (WHERE ev='start'),
+                    count(*) FILTER (WHERE ev='end' AND win), count(*) FILTER (WHERE ev='end' AND NOT win)
+                    FROM plays WHERE {w} GROUP BY 1 ORDER BY 1""", days)],
             "death_spots": [dict(zip(["mode", "stage", "x", "z", "n"], r)) for r in q(c,
                 f"""SELECT mode,stage,round(x::numeric/4)*4,round(z::numeric/4)*4,count(*) FROM plays
                     WHERE ev='end' AND NOT win AND x IS NOT NULL AND {w} GROUP BY 1,2,3,4 ORDER BY 5 DESC LIMIT 40""", days)],

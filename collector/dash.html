@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>MONSTER SHIP // STATS</title>
+<style>
+:root{--bg:#14110f;--card:#1d1916;--line:#2e2823;--tx:#e9e2d9;--dim:#8f857a;--ac:#ff6a3a;--ok:#7fcf8a;--bad:#e85a4f}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.5 ui-monospace,Menlo,Consolas,monospace;padding:24px;max-width:1100px;margin:auto}
+h1{font-size:18px;letter-spacing:.12em;margin:0 0 4px}h2{font-size:12px;letter-spacing:.14em;color:var(--dim);font-weight:400;margin:0 0 12px}
+h2:before{content:"// ";color:var(--ac)}.sub{color:var(--dim);margin-bottom:20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:16px}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.kpi b{display:block;font-size:30px;font-weight:600}.kpi span{color:var(--dim);font-size:12px}
+.tabs{display:flex;gap:6px;margin:12px 0 20px;flex-wrap:wrap}.tabs button,.seg button{background:var(--card);color:var(--dim);border:1px solid var(--line);border-radius:999px;padding:5px 14px;font:inherit;cursor:pointer}
+.tabs button.on,.seg button.on{color:var(--tx);border-color:var(--ac)}
+table{width:100%;border-collapse:collapse}th,td{text-align:right;padding:6px 8px;border-bottom:1px solid var(--line)}th{color:var(--dim);font-weight:400;font-size:12px}
+th:first-child,td:first-child{text-align:left}.bar{position:relative;height:8px;background:var(--line);border-radius:4px;min-width:90px}.bar i{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:var(--ok)}
+.hard{color:var(--bad)}.days{display:flex;align-items:flex-end;gap:3px;height:90px}.days div{flex:1;max-width:44px;background:var(--ac);border-radius:3px 3px 0 0;min-height:2px;position:relative}
+.days div:hover:after{content:attr(data-t);position:absolute;bottom:100%;left:50%;transform:translateX(-50%);background:#000;padding:2px 6px;border-radius:6px;white-space:nowrap;font-size:11px}
+.maps{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}.maps canvas{width:100%;background:#0e0c0a;border-radius:8px;border:1px solid var(--line)}
+.dim{color:var(--dim)}.seg{display:flex;gap:6px;margin-bottom:12px}
+</style></head><body>
+<h1>MONSTER SHIP // STATS</h1><div class="sub" id="sub">loading</div>
+<div class="tabs" id="tabs"></div>
+<div class="row" id="kpi"></div>
+<div class="card" style="margin-top:16px"><h2>PER DAY (players / runs)</h2><div class="days" id="days"></div></div>
+<div class="card"><h2>STAGES</h2><div class="seg" id="seg"></div><table id="tbl"></table></div>
+<div class="card"><h2>WHERE PLAYERS DIE</h2><div class="dim" style="margin-bottom:10px">Each dot is a death position (world x / z). Larger means more deaths.</div><div class="maps" id="maps"></div></div>
+<script>
+let days=+(new URLSearchParams(location.search).get('days')||7),mode='3d',D=null;
+const $=id=>document.getElementById(id),pct=(a,b)=>b?Math.round(a/b*100):0;
+for(const d of [1,7,30,90]){const b=document.createElement('button');b.textContent=d+'d';b.dataset.d=d;b.onclick=()=>{days=d;load()};$('tabs').appendChild(b)}
+for(const m of ['3d','2d']){const b=document.createElement('button');b.textContent=m.toUpperCase();b.dataset.m=m;b.onclick=()=>{mode=m;draw()};$('seg').appendChild(b)}
+async function load(){const r=await fetch('/stats?days='+days);D=await r.json();draw()}
+function draw(){
+ for(const b of $('tabs').children)b.classList.toggle('on',+b.dataset.d===days);
+ for(const b of $('seg').children)b.classList.toggle('on',b.dataset.m===mode);
+ const S=D.by_stage,tot=S.reduce((a,r)=>(a.s+=r.started,a.c+=r.cleared,a.d+=r.died,a),{s:0,c:0,d:0});
+ $('sub').textContent='last '+days+' days  /  updated '+new Date().toLocaleTimeString();
+ $('kpi').innerHTML=[['PLAYERS',D.players],['RUNS STARTED',D.runs_started],['CLEARED',tot.c],['DIED',tot.d],['CLEAR RATE',pct(tot.c,tot.c+tot.d)+'%']].map(([k,v])=>`<div class="card kpi"><b>${v}</b><span>${k}</span></div>`).join('');
+ const mx=Math.max(1,...D.by_day.map(r=>r.started));
+ $('days').innerHTML=D.by_day.map(r=>`<div style="height:${Math.max(3,r.started/mx*100)}%" data-t="${r.day}: ${r.players} players, ${r.started} runs"></div>`).join('')||'<span class="dim">no data</span>';
+ const rows=S.filter(r=>r.mode===mode).sort((a,b)=>a.stage-b.stage||a.diff.localeCompare(b.diff));
+ $('tbl').innerHTML='<tr><th>STAGE</th><th>DIFF</th><th>STARTED</th><th>CLEARED</th><th>DIED</th><th>CLEAR RATE</th><th></th><th>AVG CLEAR</th><th>AVG DEATH</th></tr>'+
+  (rows.map(r=>{const e=r.cleared+r.died,p=pct(r.cleared,e);return `<tr><td>${r.stage}</td><td>${r.diff}</td><td>${r.started}</td><td>${r.cleared}</td><td>${r.died}</td><td class="${e>=3&&p<20?'hard':''}">${e?p+'%':'-'}</td><td><div class="bar"><i style="width:${p}%"></i></div></td><td>${r.avg_sec_clear?r.avg_sec_clear+'s':'-'}</td><td>${r.avg_sec_death?r.avg_sec_death+'s':'-'}</td></tr>`}).join('')||'<tr><td colspan=9 class="dim">no runs</td></tr>');
+ const by={};for(const s of D.death_spots.filter(s=>s.mode===mode))(by[s.stage]??=[]).push(s);
+ $('maps').innerHTML=Object.keys(by).sort((a,b)=>a-b).map(k=>`<div><div class="dim">STAGE ${k}</div><canvas data-s="${k}" width="260" height="260"></canvas></div>`).join('')||'<span class="dim">no deaths recorded</span>';
+ for(const c of document.querySelectorAll('canvas')){const pts=by[c.dataset.s],g=c.getContext('2d'),mxv=Math.max(...pts.flatMap(p=>[p.x,p.z]),30)*1.1,mn=Math.max(...pts.map(p=>p.n));
+  g.strokeStyle='#2e2823';for(let i=1;i<4;i++){g.beginPath();g.moveTo(i*65,0);g.lineTo(i*65,260);g.moveTo(0,i*65);g.lineTo(260,i*65);g.stroke()}
+  for(const p of pts){g.fillStyle='rgba(232,90,79,.75)';g.beginPath();g.arc(p.x/mxv*260,p.z/mxv*260,4+p.n/mn*8,0,6.3);g.fill()}}
+}
+load();setInterval(load,60000);
+</script></body></html>
