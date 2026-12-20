@@ -10,7 +10,7 @@ let bad = 0; const fail = (m) => { console.error('FAIL ' + m); bad++; };
 
 // 1. syntax (package.json says commonjs, so check ESM copies as .mjs)
 const tmp = mkdtempSync(join(tmpdir(), 'ms-'));
-for (const f of ['fps.js', 'fps2d.js', 'stages.js', 'audio.js', 'main.js']) {
+for (const f of ['fps.js', 'fps2d.js', 'stages.js', 'audio.js', 'main.js', 'telemetry.js']) {
   const p = join(tmp, f.replace('.js', '.mjs')); writeFileSync(p, readFileSync(join(root, f)));
   const r = spawnSync(process.execPath, ['--check', p], { encoding: 'utf8' });
   r.status === 0 ? console.log('ok   syntax ' + f) : fail('syntax ' + f + '\n' + r.stderr);
@@ -18,14 +18,15 @@ for (const f of ['fps.js', 'fps2d.js', 'stages.js', 'audio.js', 'main.js']) {
 
 // 2. stage table
 const { STAGES, stageDef } = await import(pathToFileURL(join(tmp, 'stages.mjs')).href);
-if (STAGES.length < 6) fail('expected at least 6 stages, got ' + STAGES.length);
+if (STAGES.length !== 12) fail('expected 12 stages, got ' + STAGES.length);
+if (STAGES.map((s, i) => s.bossless ? 0 : i + 1).filter(Boolean).join() !== '3,6,9,12') fail('boss stages must be 3,6,9,12');
 for (const s of STAGES) {
   if (!(s.boss >= 0 && s.boss <= 5)) fail(`${s.id}: boss ${s.boss} is not a known boss`);
   if (s.mid !== undefined && !(s.mid >= 0 && s.mid <= 3)) fail(`${s.id}: mid ${s.mid} is not a known mid-boss`);
   if (!s.theme || s.theme.bg === undefined) fail(`${s.id}: missing theme`);
   if (s.layout.type === 'ascii') { const w = new Set(s.layout.rows.map(r => r.length)); if (w.size !== 1) fail(`${s.id}: ascii rows differ in length`); }
 }
-for (const n of [7, 8, 20]) if (!stageDef(n)) fail('stageDef(' + n + ') returned nothing');
+for (const n of [12, 13, 20]) if (!stageDef(n)) fail('stageDef(' + n + ') returned nothing');
 console.log('ok   stages (' + STAGES.length + ')');
 
 // 3. files the pages load

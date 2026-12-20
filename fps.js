@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { track } from './telemetry.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -593,7 +594,7 @@ const cellCenter = (cx, cz) => V3((cx + 0.5) * CS, 0, (cz + 0.5) * CS);
 const solidAt = (x, z) => G(Math.floor(x / CS), Math.floor(z / CS)) !== 0;
 const inRectW = (p, r) => { const cx = Math.floor(p.x / CS), cz = Math.floor(p.z / CS); return cx >= r.x0 && cx <= r.x1 && cz >= r.z0 && cz <= r.z1; };
 const MK = SD.mid || 0, MIDNAME = ['BRUTE', 'GORGER', 'PALE THING', 'SKIN-WALKER'][MK];   // which mid-boss this stage has
-const SM = 1 + 0.25 * (STAGE - 1), BRAID = SD.layout.braid || 0.9;   // stage 1 is almost open; later stages grow more mazelike and tougher
+const SM = 1 + 0.18 * (STAGE - 1), BRAID = SD.layout.braid || 0.9;   // stage 1 is almost open; later stages grow more mazelike and tougher
 let mseed = 1337; const mr = () => { mseed = (mseed * 16807) % 2147483647; return (mseed - 1) / 2147483646; };
 const deadEnds = [], spawnCells = [], openCells = [];
 const secrets = [], secretAt = new Set();   // hidden panels: a cracked wall slab that slides away when shot or blown up
@@ -2221,12 +2222,13 @@ function resetGame() {
 function begin() {
   ac(); startAmbience(); beginT = performance.now();
   if (!started || state === 'over') { resetGame(); started = true; }
-  state = 'play'; show('start', false); show('end', false);
+  state = 'play'; show('start', false); show('end', false); track('start', { mode: '3d', stage: STAGE, diff: diffKey });
   try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => { softLock = true; }); } catch (e) { softLock = true; }
 }
 function endGame(win) {
   state = 'over'; mouseDown = false; music.stop(); try { document.exitPointerLock(); } catch (e) {}
   const acc = shotsF ? Math.min(100, Math.round(shotsH / shotsF * 100)) : 0;
+  track('end', { mode: '3d', stage: STAGE, diff: diffKey, win: !!win, t: Math.round(playTime * 10) / 10, kills, acc, score: Math.round(score), x: Math.round(player.pos.x * 10) / 10, z: Math.round(player.pos.z * 10) / 10 });
   $('endTitle').textContent = win ? 'STAGE ' + STAGE + ' CLEAR' : 'YOU DIED';
   const D = DIFFS[diffKey], timeB = win ? Math.max(0, Math.round((600 - playTime) * 10)) : 0, bossB = win ? 5000 : 0, accB = Math.round(acc * 10);
   const stageTotal = Math.round((score - carryIn + timeB + bossB + accB) * D.mult), total = Math.round((score + timeB + bossB + accB) * D.mult), prev = best(), isBest = total > prev; if (isBest) localStorage.setItem('c3d.best.' + diffKey, total);
@@ -2403,6 +2405,18 @@ if (MK) {
   const emis = (c, i) => new THREE.MeshStandardMaterial({ color: 0x100004, emissive: c, emissiveIntensity: i, roughness: 0.5 });
   const limb = (parent, len, r0, r1, mat, x, y, z) => { const p = new THREE.Group(); p.position.set(x, y, z); parent.add(p); p.add(taperTube([V3(0, 0, 0), V3(0, -len * 0.5, 0.05), V3(0, -len, 0)], r0, r1, mat, { seg: 10, rad: 9 })); const e = new THREE.Group(); e.position.y = -len; p.add(e); return { p, e }; };
   const mark = (name, o) => { mid.P[name] = o; return o; };
+  const mFoot = (mat, bmat, toe, cl) => {   // a CREATURE-01 style foot: heel, arch, long clawed toes in a separate group so the pose can curl them
+    const ft = new THREE.Group(), to = new THREE.Group(); to.position.set(0, -0.015, 0.2); ft.add(to); ft.userData.to = to;
+    const hl = blob(0.075, 0.055, 0.12, mat, { amp: 0.1, ws: 12, hs: 9 }); hl.position.set(0, 0, -0.05); ft.add(hl);
+    ft.add(taperTube([V3(0, 0.02, -0.02), V3(0, 0, 0.1), V3(0, -0.015, 0.2)], 0.05, 0.035, mat, { seg: 8, rad: 7 }));
+    [-0.5, 0, 0.5].forEach((a, i) => { const L = i === 1 ? 1 : 0.8, sx = Math.sin(a), cz = Math.cos(a), pts = [V3(0, 0, 0), V3(sx * toe * L * 0.5, -0.01, cz * toe * L * 0.5), V3(sx * toe * L, -0.02, cz * toe * L)]; to.add(taperTube(pts, 0.032, 0.016, bmat, { seg: 8, rad: 6 })); to.add(claw(pts[2], V3(sx, -0.15, cz), cl, 0.02, V3(0, -1, 0))); });
+    { const bk = [V3(0, 0, -0.1), V3(0, -0.02, -0.22)]; ft.add(claw(bk[1], V3(0, -0.1, -1), cl * 0.7, 0.02, V3(0, -1, 0))); }
+    return ft;
+  };
+  const midFingers = (hd, n, len, r, mat, gap, cl) => {   // long jointed fingers; each is a group pointing +y (the pose flips them down and curls them)
+    hd.userData.fg = [];
+    for (let f = 0; f < n; f++) { const fg = new THREE.Group(); fg.position.set((f - (n - 1) / 2) * gap, 0, 0); hd.add(fg); const e = V3(0, len, -len * 0.2); fg.add(taperTube([V3(0, 0, 0), V3(0, len * 0.4, -len * 0.02), V3(0, len * 0.75, -len * 0.09), e], r, r * 0.45, mat, { seg: 10, rad: 5 })); fg.add(claw(e, V3(0, 0.6, -0.5), cl, r * 0.6, V3(0, -0.3, 0.6))); hd.userData.fg.push(fg); }
+  };
   if (MK === 1) {            /* ---------------- GORGER */
     const fat = paleSkin(0x5a4038, 0x9a8478), dark = makeSkin({ flesh: 0x2c1214, bone: 0x8a6a60, scale: 5, bias: 0.1, width: 0.06, glow: 1.0, glowColor: 0xff3a28, bump: 1.0 });
     const raw = emis(0x9a1230, 1.5), gut = emis(0xc4304c, 1.2), pit = emis(0xff7a30, 2.0), wound = emis(0x3a0008, 1.8);
@@ -2433,32 +2447,118 @@ if (MK) {
     { const up = limb(body, 1.3, 0.2, 0.15, fat, 1.45, 1.5, 0); up.p.add(M(new THREE.SphereGeometry(0.26, 10, 8), dark, 0, 0, 0)); const hd = new THREE.Group(); const fo = limb(up.e, 1.3, 0.14, 0.09, fat, 0, 0, 0); fo.e.add(hd); up.e.add(M(new THREE.SphereGeometry(0.17, 8, 6), dark, 0, 0, 0)); for (let f = 0; f < 5; f++) { const c = cone(0.025, 0.55, toothMat, 4); c.position.set((f - 2) * 0.07, -0.2, 0.04); c.rotation.x = Math.PI; hd.add(c); (hd.userData.fg = hd.userData.fg || []).push(c); } mid.arms.push({ p: up.p, e: up.e, fore: fo, hd }); mark('hand1', fo.e); }   // long thin arm with long fingers
     mark('belly', body);
     mid.spheres = (W) => [{ c: W(head), r: 0.5, dmg: 24, head: true }, { c: mid.body.localToWorld(V3(0, 0.5, 1.1)), r: 0.6, dmg: 20, head: true }, { c: mid.body.localToWorld(V3(0, 0.45, 0.2)), r: 1.35, dmg: 10, head: false }, { c: mid.body.localToWorld(V3(0, 1.5, -0.2)), r: 0.9, dmg: 8, head: false }, { c: W(mid.P.hand1), r: 0.4, dmg: 6, head: false }, { c: W(mid.P['hand-1']), r: 0.55, dmg: 6, head: false }];
-  } else if (MK === 2) {     /* ---------------- PALE THING */
-    const pale = paleSkin(0x6a666e, 0xa8a4ae), grey = makeSkin({ flesh: 0x8a868e, bone: 0xdad6dc, scale: 6, bias: 0.1, width: 0.04, glow: 0.2, glowColor: 0xaaaaff, bump: 1.0 });
+  } else if (MK === 2) {     /* ---------------- PALE THING: blind, starved, white.  It lives by hearing: stitched-over eye sockets, huge membrane ears */
+    const pale = makeSkin({ flesh: 0x807c84, bone: 0xc8c4cc, scale: 16, bias: 0.0, width: 0.035, glow: 0.05, rough: 0.55, glowColor: 0xff3040, bump: 0.6 });
+    const bone = makeSkin({ flesh: 0xb4b0b8, bone: 0xe6e2e8, scale: 7, bias: 0.4, width: 0.08, glow: 0.0, rough: 0.45 });
+    const memb = new THREE.MeshStandardMaterial({ color: 0xa89aa8, roughness: 0.55, side: THREE.DoubleSide, transparent: true, opacity: 0.76, emissive: 0x2a1c34, emissiveIntensity: 0.6 });
+    const hole = emis(0x30000a, 1.2);
     bruteGlow.color.setHex(0x9aa0ff); bruteHalo.material.color.setHex(0xaab0ff);
-    for (const s of [-1, 1]) { const l = limb(mid.g, 0.8, 0.14, 0.1, pale, s * 0.22, 1.6, 0); l.e.add(M(new THREE.SphereGeometry(0.11, 8, 6), grey, 0, 0, 0)); const ft = new THREE.Group(); const sh = limb(l.e, 0.8, 0.1, 0.07, pale, 0, 0, 0); sh.e.add(ft); { const to = new THREE.Group(); to.position.z = 0.22; ft.add(to); ft.userData.to = to; for (let k = -1; k <= 1; k++) { const c = cone(0.04, 0.22, toothMat, 5); c.position.set(k * 0.08, 0, 0.1); c.rotation.x = Math.PI / 2; to.add(c); } } ft.add(M(new THREE.SphereGeometry(0.1, 8, 6), pale, 0, 0, 0.12, 1, 0.4, 2.2)); mid.legs.push({ p: l.p, e: l.e, sh, ft }); }
+    for (const s of [-1, 1]) {
+      const l = limb(mid.g, 0.8, 0.15, 0.1, pale, s * 0.22, 1.6, 0);
+      l.p.add(blob(0.15, 0.15, 0.15, pale, { amp: 0.05, ws: 10, hs: 8 }));
+      l.e.add(blob(0.1, 0.12, 0.11, bone, { amp: 0.12, ws: 12, hs: 9 }));
+      { const sp = cone(0.03, 0.2, bone, 6); sp.position.set(0, 0, 0.08); sp.rotation.x = Math.PI / 2 + 0.3; l.e.add(sp); }
+      const sh = limb(l.e, 0.8, 0.1, 0.06, pale, 0, 0, 0);
+      const ft = mFoot(pale, bone, 0.34, 0.2); sh.e.add(ft);
+      mid.legs.push({ p: l.p, e: l.e, sh, ft });
+    }
     const body = new THREE.Group(); body.position.y = 1.55; mid.g.add(body); mid.body = body;
-    body.add(taperTube([V3(0, 0, 0), V3(0, 0.5, 0.18), V3(0, 1.0, 0.1)], 0.26, 0.17, pale, { seg: 12, rad: 10 }));
-    for (let r = 0; r < 6; r++) body.add(M(new THREE.TorusGeometry(0.2 - r * 0.004, 0.012, 5, 14), grey, 0, 0.12 + r * 0.14, 0.05 + r * 0.02, 1, 1, 1)).rotation.x = Math.PI / 2;   // ribs show through
-    const head = new THREE.Group(); head.position.set(0, 1.3, 0.28); body.add(head); mark('head', head);
-    head.add(blob(0.2, 0.34, 0.22, pale, { amp: 0.02, ws: 14, hs: 12 }));
-    head.add(M(new THREE.SphereGeometry(1, 10, 8), emis(0x30000a, 1.2), 0, -0.14, 0.18, 0.04, 0.2, 0.03)); mid.jaw = head.children[head.children.length - 1];
-    for (const s of [-1, 1]) { const up = limb(body, 1.25, 0.1, 0.07, pale, s * 0.3, 0.95, 0); up.e.add(M(new THREE.SphereGeometry(0.085, 8, 6), grey, 0, 0, 0)); const hd = new THREE.Group(); const fo = limb(up.e, 1.25, 0.07, 0.045, pale, 0, 0, 0); fo.e.add(hd); for (let f = 0; f < 4; f++) { const c = cone(0.012, 0.35, toothMat, 4); c.position.set((f - 1.5) * 0.03, -0.12, 0.02); c.rotation.x = Math.PI; hd.add(c); } mid.arms.push({ p: up.p, e: up.e, fore: fo, hd }); mark('hand' + s, fo.e); }
-    mid.spheres = (W) => [{ c: W(head), r: 0.36, dmg: 30, head: true }, { c: mid.body.localToWorld(V3(0, 0.55, 0.12)), r: 0.45, dmg: 11, head: false }, { c: mid.body.localToWorld(V3(0, 0.1, 0)), r: 0.4, dmg: 9, head: false }, { c: W(mid.P.hand1), r: 0.3, dmg: 6, head: false }, { c: W(mid.P['hand-1']), r: 0.3, dmg: 6, head: false }, { c: W(mid.legs[0].p).setY(1.0), r: 0.3, dmg: 5, head: false }];
-  } else {                   /* ---------------- SKIN-WALKER */
-    const skin = paleSkin(0x4a3430, 0x8a7a74), inner = emis(0xc01830, 1.8), rag = makeSkin({ flesh: 0x2a1a1a, bone: 0x8a7468, scale: 5, bias: 0.1, width: 0.06, glow: 0.6, glowColor: 0xff3a3a, bump: 1.0 });
+    body.add(blob(0.2, 0.15, 0.16, pale, { amp: 0.06, ws: 14, hs: 10 }));                                                    // pelvis
+    body.add(taperTube([V3(0, 0.05, 0), V3(0, 0.35, 0.06), V3(0, 0.62, 0.1)], 0.12, 0.15, pale, { seg: 10, rad: 10 }));       // pinched waist
+    { const ch = blob(0.25, 0.4, 0.19, pale, { amp: 0.05, ws: 18, hs: 14 }); ch.position.set(0, 0.92, 0.1); body.add(ch); }  // sunken chest
+    for (let r = 0; r < 8; r++) {                                                                                             // ribs stand proud of the skin
+      const pts = []; for (let k = 0; k <= 8; k++) { const t = (-130 + k * 32.5) * Math.PI / 180; pts.push(V3(Math.sin(t) * 0.29, 0.62 + r * 0.095 - 0.07 * Math.cos(t), 0.1 + Math.cos(t) * 0.24)); }
+      body.add(taperTube(pts, 0.018, 0.013, bone, { seg: 20, rad: 5 }));
+    }
+    for (let i = 0; i < 10; i++) { const sp = cone(0.026 - i * 0.0012, 0.14 - i * 0.006, bone, 6); sp.position.set(0, 0.15 + i * 0.12, -0.1 - (i > 6 ? 0.01 * (i - 6) : 0)); sp.rotation.x = -1.25; body.add(sp); }   // spine knobs
+    for (const s of [-1, 1]) { const bl = blob(0.12, 0.17, 0.04, bone, { amp: 0.08, ws: 10, hs: 8 }); bl.position.set(s * 0.17, 1.05, -0.12); bl.rotation.z = s * 0.3; body.add(bl); }   // shoulder blades
+    body.add(taperTube([V3(0, 1.2, 0.1), V3(0, 1.4, 0.2), V3(0, 1.55, 0.3)], 0.1, 0.07, pale, { seg: 10, rad: 8 }));         // neck, too long
+    const head = new THREE.Group(); head.position.set(0, 1.62, 0.32); body.add(head); mark('head', head);
+    { const sk = blob(0.15, 0.27, 0.19, pale, { amp: 0.02, ws: 18, hs: 14 }); sk.position.set(0, 0.12, -0.02); head.add(sk); }
+    for (const s of [-1, 1]) {
+      head.add(M(new THREE.SphereGeometry(1, 10, 8), pale, s * 0.075, 0.12, 0.165, 0.06, 0.04, 0.03));                      // grown-over eyelid
+      head.add(M(new THREE.BoxGeometry(0.1, 0.006, 0.012), darkMat, s * 0.075, 0.115, 0.19));                              // the seam
+      for (let k = 0; k < 5; k++) head.add(M(new THREE.BoxGeometry(0.004, 0.034, 0.008), darkMat, s * 0.075 + (k - 2) * 0.02, 0.115, 0.192));   // stitches
+    }
+    { const mx = blob(0.1, 0.06, 0.14, pale, { amp: 0.03, ws: 12, hs: 9 }); mx.position.set(0, -0.13, 0.08); head.add(mx); }
+    { const pl = blob(0.08, 0.025, 0.12, mouthMat, { amp: 0.02, ws: 10, hs: 8 }); pl.position.set(0, -0.19, 0.09); head.add(pl); }
+    teethRow(head, -0.19, true, 11, 0.085, 0.12, 0.03, 0.12, 2.1);
+    const jaw = new THREE.Group(); jaw.position.set(0, -0.16, 0.0); head.add(jaw); mid.jaw = jaw;
+    { const jb = blob(0.085, 0.04, 0.14, bone, { amp: 0.05, ws: 10, hs: 8 }); jb.position.set(0, -0.06, 0.1); jaw.add(jb); }
+    teethRow(jaw, -0.02, false, 11, 0.075, 0.12, 0.03, 0.11, 5.3);
+    jaw.add(taperTube([V3(0, -0.03, 0.06), V3(0, -0.07, 0.26), V3(0, -0.2, 0.36), V3(0, -0.36, 0.38)], 0.025, 0.01, emis(0x8a2a3a, 0.8), { seg: 10, rad: 6 }));   // a long tongue lolls out
+    mid.ears = [];
+    for (const s of [-1, 1]) {                                                                                                // the ears: huge ribbed membrane fans
+      const ear = new THREE.Group(); ear.position.set(s * 0.13, 0.1, -0.03); head.add(ear);
+      const fan = new THREE.Group(); fan.rotation.y = Math.PI / 2; ear.add(fan);
+      fan.add(M(new THREE.CircleGeometry(0.62, 18, 0.1, 1.55), memb, 0, 0, 0));
+      for (let k = 0; k < 5; k++) { const a = 0.1 + k * 0.39, L = 0.62 - (k % 2) * 0.06; fan.add(taperTube([V3(0, 0, 0), V3(Math.cos(a) * L * 0.5, Math.sin(a) * L * 0.5, 0.01), V3(Math.cos(a) * L, Math.sin(a) * L, 0.03)], 0.022, 0.006, bone, { seg: 8, rad: 6 })); }
+      ear.add(M(new THREE.SphereGeometry(0.05, 8, 6), hole, s * 0.02, 0, 0, 0.5, 1, 1));
+      mid.ears.push({ ear, s });
+    }
+    for (const s of [-1, 1]) {
+      const up = limb(body, 1.1, 0.1, 0.07, pale, s * 0.3, 1.1, 0);
+      up.p.add(blob(0.1, 0.09, 0.1, bone, { amp: 0.12, ws: 12, hs: 9 }));
+      up.e.add(blob(0.085, 0.085, 0.09, bone, { amp: 0.12, ws: 12, hs: 9 }));
+      { const sp = cone(0.025, 0.2, bone, 6); sp.position.set(0, 0, -0.06); sp.rotation.x = -Math.PI / 2 - 0.3; up.e.add(sp); }
+      const hd = new THREE.Group(); const fo = limb(up.e, 1.1, 0.065, 0.04, pale, 0, 0, 0); fo.e.add(hd);
+      hd.add(blob(0.05, 0.03, 0.06, bone, { amp: 0.08, ws: 10, hs: 8 }));
+      midFingers(hd, 4, 0.52, 0.014, bone, 0.026, 0.13);
+      mid.arms.push({ p: up.p, e: up.e, fore: fo, hd }); mark('hand' + s, fo.e);
+    }
+    mid.spheres = (W) => [{ c: W(head), r: 0.36, dmg: 30, head: true }, { c: mid.body.localToWorld(V3(0, 0.8, 0.12)), r: 0.45, dmg: 11, head: false }, { c: mid.body.localToWorld(V3(0, 0.2, 0)), r: 0.4, dmg: 9, head: false }, { c: W(mid.P.hand1), r: 0.3, dmg: 6, head: false }, { c: W(mid.P['hand-1']), r: 0.3, dmg: 6, head: false }, { c: W(mid.legs[0].p).setY(1.0), r: 0.3, dmg: 5, head: false }];
+  } else {                   /* ---------------- SKIN-WALKER: a person-shaped coat of stolen skin on something raw.  The face splits like a flower. */
+    const skin = makeSkin({ flesh: 0x8e7062, bone: 0xb09a8c, scale: 26, bias: 0.0, width: 0.02, glow: 0, rough: 0.7, bump: 0.35 });
+    const dead = makeSkin({ flesh: 0x6e5a4c, bone: 0x8e7c6c, scale: 18, bias: 0.0, width: 0.03, glow: 0, rough: 0.8 });
+    const muscle = makeSkin({ flesh: 0x5c0c18, bone: 0xc07078, scale: 8, bias: 0.04, width: 0.05, glow: 1.6, glowColor: 0xff3a48, bump: 1.0 });
+    const hairM = new THREE.MeshStandardMaterial({ color: 0x07050a, roughness: 0.4 }), inner = emis(0xc01830, 1.8), eyeW = new THREE.MeshStandardMaterial({ color: 0xd8d0c8, roughness: 0.3, emissive: 0x201818 });
     bruteGlow.color.setHex(0xff4a40);
-    for (const s of [-1, 1]) { const l = limb(mid.g, 0.75, 0.22, 0.16, skin, s * 0.3, 1.5, 0); l.e.add(M(new THREE.SphereGeometry(0.16, 8, 6), skin, 0, 0, 0.02)); const ft = new THREE.Group(); const sh = limb(l.e, 0.75, 0.15, 0.1, skin, 0, 0, 0); sh.e.add(ft); { const to = new THREE.Group(); to.position.z = 0.22; ft.add(to); ft.userData.to = to; for (let k = -1; k <= 1; k++) { const c = cone(0.04, 0.22, toothMat, 5); c.position.set(k * 0.08, 0, 0.1); c.rotation.x = Math.PI / 2; to.add(c); } } ft.add(M(new THREE.SphereGeometry(0.12, 8, 6), skin, 0, 0, 0.12, 1, 0.45, 2)); mid.legs.push({ p: l.p, e: l.e, sh, ft }); }
+    for (const s of [-1, 1]) {
+      const l = limb(mid.g, 0.75, 0.15, 0.11, skin, s * 0.2, 1.5, 0);
+      l.p.add(blob(0.14, 0.14, 0.14, muscle, { amp: 0.06, ws: 10, hs: 8 }));
+      l.e.add(blob(0.1, 0.1, 0.1, boneMat, { amp: 0.12, ws: 12, hs: 9 }));
+      const sh = limb(l.e, 0.75, 0.1, 0.06, muscle, 0, 0, 0);                                                             // the lower leg is flayed
+      const ft = mFoot(muscle, boneMat, 0.26, 0.16); sh.e.add(ft);
+      mid.legs.push({ p: l.p, e: l.e, sh, ft });
+    }
     const body = new THREE.Group(); body.position.y = 1.5; mid.g.add(body); mid.body = body;
-    body.add(M(new THREE.SphereGeometry(1, 18, 14), skin, 0, 0.55, 0, 0.56, 0.7, 0.36));
-    for (let k = 0; k < 5; k++) { const f = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.7, 4), rag); f.position.set((k - 2) * 0.2, 0.0, 0.2); f.rotation.x = Math.PI; body.add(f); }   // loose skin hanging off
-    const head = new THREE.Group(); head.position.set(0, 1.35, 0.05); body.add(head); mark('head', head);
-    head.add(blob(0.2, 0.26, 0.21, skin, { amp: 0.015, ws: 16, hs: 12 }));
-    for (const s of [-1, 1]) head.add(M(new THREE.SphereGeometry(0.025, 6, 5), new THREE.MeshStandardMaterial({ color: 0x110808 }), s * 0.08, 0.06, 0.19));
-    head.add(M(new THREE.SphereGeometry(1, 12, 8), inner, 0, -0.09, 0.16, 0.12, 0.02, 0.06)); mid.mouth = head.children[head.children.length - 1];
-    for (const s of [-1, 1]) { const j = new THREE.Group(); j.position.set(0, -0.02, 0.12); head.add(j); j.add(M(new THREE.SphereGeometry(1, 10, 8), skin, s * 0.07, -0.09, 0.04, 0.09, 0.2, 0.1)); for (let k = 0; k < 4; k++) { const c = cone(0.014, 0.14, toothMat, 4); c.position.set(s * 0.07, -0.18 + k * 0.01, 0.08 - k * 0.025); c.rotation.x = Math.PI; j.add(c); } mid.jaws.push({ j, s }); }
-    for (const s of [-1, 1]) { const up = limb(body, 0.95, 0.15, 0.11, skin, s * 0.46, 1.0, 0); up.e.add(M(new THREE.SphereGeometry(0.11, 8, 6), skin, 0, 0, 0)); const hd = new THREE.Group(); const fo = limb(up.e, 0.95, 0.1, 0.06, skin, 0, 0, 0); fo.e.add(hd); for (let f = 0; f < 4; f++) { const c = cone(0.012, 0.32, toothMat, 4); c.position.set((f - 1.5) * 0.03, -0.1, 0.02); c.rotation.x = Math.PI; hd.add(c); } mid.arms.push({ p: up.p, e: up.e, fore: fo, hd }); mark('hand' + s, fo.e); }
-    mid.spheres = (W) => [{ c: W(head), r: 0.32, dmg: 28, head: true }, { c: mid.body.localToWorld(V3(0, 0.6, 0)), r: 0.55, dmg: 10, head: false }, { c: mid.body.localToWorld(V3(0, 0.1, 0)), r: 0.45, dmg: 8, head: false }, { c: W(mid.P.hand1), r: 0.3, dmg: 6, head: false }, { c: W(mid.P['hand-1']), r: 0.3, dmg: 6, head: false }, { c: W(mid.legs[0].p).setY(0.8), r: 0.3, dmg: 5, head: false }];
+    body.add(blob(0.2, 0.16, 0.15, skin, { amp: 0.05, ws: 14, hs: 10 }));
+    body.add(taperTube([V3(0, 0.05, 0), V3(0, 0.4, 0.03), V3(0, 0.7, 0.06)], 0.15, 0.2, skin, { seg: 10, rad: 10 }));
+    { const ch = blob(0.28, 0.34, 0.2, skin, { amp: 0.04, ws: 18, hs: 14 }); ch.position.set(0, 0.88, 0.07); body.add(ch); }
+    { const wd = blob(0.09, 0.5, 0.06, muscle, { amp: 0.05, ws: 10, hs: 10 }); wd.position.set(0, 0.7, 0.2); body.add(wd); }  // the front is split open: raw muscle
+    for (let k = 0; k < 6; k++) for (const s of [-1, 1]) { const rb = cone(0.018, 0.3, toothMat, 5); rb.position.set(s * 0.09, 0.5 + k * 0.1, 0.24); rb.rotation.z = -s * (Math.PI / 2 - 0.2); body.add(rb); }   // ribs bite across the cut
+    for (const s of [-1, 1]) { const fl = blob(0.12, 0.4, 0.035, dead, { amp: 0.06, ws: 10, hs: 10 }); fl.position.set(s * 0.21, 0.7, 0.2); fl.rotation.z = s * 0.22; fl.rotation.y = s * 0.55; body.add(fl); }   // skin peeled back
+    for (let k = 0; k < 8; k++) { const a = (k / 8) * 6.28; const fl = blob(0.085, 0.24, 0.025, dead, { amp: 0.1, ws: 8, hs: 8 }); fl.position.set(Math.sin(a) * 0.23, -0.12, Math.cos(a) * 0.17); fl.rotation.y = a; fl.rotation.x = 0.12; body.add(fl); }   // loose skin hangs off the waist
+    body.add(taperTube([V3(0, 1.1, 0.05), V3(0, 1.25, 0.08), V3(0, 1.36, 0.1)], 0.075, 0.06, skin, { seg: 8, rad: 8 }));
+    const head = new THREE.Group(); head.position.set(0, 1.38, 0.1); body.add(head); mark('head', head);
+    { const sk = blob(0.15, 0.2, 0.15, skin, { amp: 0.015, ws: 18, hs: 14 }); sk.position.set(0, 0.06, -0.05); head.add(sk); }
+    { const ic = blob(0.11, 0.17, 0.1, muscle, { amp: 0.03, ws: 12, hs: 10 }); ic.position.set(0, 0.04, 0.02); head.add(ic); }            // what is under the face
+    { const mo = blob(0.07, 0.12, 0.04, mouthMat, { amp: 0.02, ws: 10, hs: 8 }); mo.position.set(0, 0.0, 0.1); head.add(mo); }
+    for (let k = 0; k < 10; k++) { const a = k / 10 * 6.283; const t = cone(0.013, 0.1, toothMat, 5); t.position.set(Math.cos(a) * 0.065, Math.sin(a) * 0.115, 0.11); t.rotation.z = a + Math.PI / 2; t.rotation.x = 0.25; head.add(t); }
+    eyeSpot(head, V3(-0.045, 0.1, 0.1), 0.022, V3(0, 0, 1)); eyeSpot(head, V3(0.045, 0.1, 0.1), 0.022, V3(0, 0, 1)); eyeSpot(head, V3(0, 0.15, 0.09), 0.026, V3(0, 0, 1));
+    mid.mouth = M(new THREE.SphereGeometry(1, 10, 8), inner, 0, 0, 0.115); head.add(mid.mouth);
+    for (const s of [-1, 1]) {                                                                                                // the two halves of the face: they swing open like doors
+      const j = new THREE.Group(); j.position.set(s * 0.15, 0.04, 0.03); head.add(j);
+      j.add(M(new THREE.SphereGeometry(1, 14, 10), skin, -s * 0.12, 0, 0.1, 0.13, 0.19, 0.07));
+      j.add(M(new THREE.SphereGeometry(0.044, 10, 8), eyeW, -s * 0.085, 0.07, 0.158));
+      j.add(M(new THREE.SphereGeometry(0.02, 8, 6), new THREE.MeshStandardMaterial({ color: 0x050303 }), -s * 0.085, 0.07, 0.196));
+      j.add(M(new THREE.BoxGeometry(0.09, 0.008, 0.01), darkMat, -s * 0.07, -0.09, 0.168));
+      for (let k = 0; k < 5; k++) { const t = cone(0.012, 0.09, toothMat, 5); t.position.set(-s * 0.24, -0.1 + k * 0.05, 0.1); t.rotation.z = s * Math.PI / 2; j.add(t); }
+      mid.jaws.push({ j, s });
+    }
+    for (let k = 0; k < 14; k++) { const a = 0.9 + k / 14 * 4.5; if (Math.cos(a) > 0.75) continue; const x = Math.sin(a) * 0.14, z = Math.cos(a) * 0.12 - 0.05; head.add(taperTube([V3(x * 0.8, 0.22, z * 0.8), V3(x, 0.05, z), V3(x * 1.1, -0.2, z * 1.1 + 0.02), V3(x * 1.05, -0.48 - (k % 3) * 0.08, z * 1.1 + 0.04)], 0.012, 0.004, hairM, { seg: 10, rad: 4 })); }   // long black hair
+    for (const s of [-1, 1]) {
+      const up = limb(body, 0.95, 0.12, 0.09, skin, s * 0.4, 1.02, 0);
+      up.p.add(blob(0.12, 0.1, 0.11, muscle, { amp: 0.1, ws: 12, hs: 9 }));
+      up.p.add((() => { const f = blob(0.06, 0.3, 0.012, dead, { amp: 0.08, ws: 8, hs: 8 }); f.position.set(s * 0.07, -0.36, 0); f.rotation.z = s * 0.12; return f; })());   // empty sleeve of skin
+      up.e.add(blob(0.09, 0.09, 0.09, boneMat, { amp: 0.12, ws: 12, hs: 9 }));
+      { const sp = cone(0.025, 0.2, boneMat, 6); sp.position.set(0, 0, -0.06); sp.rotation.x = -Math.PI / 2 - 0.3; up.e.add(sp); }
+      const hd = new THREE.Group(); const fo = limb(up.e, 0.95, 0.085, 0.05, muscle, 0, 0, 0); fo.e.add(hd);
+      hd.add(blob(0.055, 0.03, 0.07, muscle, { amp: 0.06, ws: 10, hs: 8 }));
+      midFingers(hd, 4, 0.32, 0.016, boneMat, 0.03, 0.13);
+      mid.arms.push({ p: up.p, e: up.e, fore: fo, hd }); mark('hand' + s, fo.e);
+    }
+    mid.spheres = (W) => [{ c: W(head), r: 0.32, dmg: 28, head: true }, { c: mid.body.localToWorld(V3(0, 0.8, 0)), r: 0.5, dmg: 10, head: false }, { c: mid.body.localToWorld(V3(0, 0.15, 0)), r: 0.42, dmg: 8, head: false }, { c: W(mid.P.hand1), r: 0.3, dmg: 6, head: false }, { c: W(mid.P['hand-1']), r: 0.3, dmg: 6, head: false }, { c: W(mid.legs[0].p).setY(0.8), r: 0.3, dmg: 5, head: false }];
   }
   mid.g.traverse(o => { if (o.isMesh && !o.geometry.attributes.aSeed) seedGeo(o.geometry); });
 }
@@ -2494,8 +2594,8 @@ function poseGorger(B, st, de, mv, dt, t) {   // shared two-joint rig for all th
   head.rotation.x = -0.1 + Math.sin(t * 1.2) * 0.05 + (roar ? -0.55 : 0) + (windup ? -0.25 : 0) + (swipe ? 0.5 * ez(k) : 0) - sw * 0.03 * mv; head.rotation.y = Math.sin(t * 0.8) * (P ? 0.3 : 0.12) + sw * -0.1 * mv; head.rotation.z = sw * 0.08 * mv + (P ? Math.sin(t * 0.6) * 0.25 : 0);
   const open = roar || windup || swipe ? 1 : stun ? 0.5 : 0;
   if (G) { mid.jaw.rotation.x = 0.25 + open * 0.75 + Math.sin(t * 5) * 0.05; mid.P.belly.scale.setScalar(1 + Math.sin(t * 2.2) * 0.025 + (windup ? 0.06 : 0) + (roar ? Math.abs(Math.sin(t * 26)) * 0.04 : 0)); mid.hands.forEach((h, i) => { h.rotation.y = Math.sin(t * 3 + i * 1.7) * 0.45; h.rotation.x = Math.sin(t * 2.3 + i) * 0.3 - (swipe ? 0.5 : 0); }); }
-  if (P) mid.jaw.scale.y = 0.2 + open * 0.5;
-  if (W) { mid.jaws.forEach(j => { j.j.rotation.z = -j.s * (0.15 + open * 1.0); j.j.rotation.x = open * 0.2; }); mid.mouth.scale.set(0.12 + open * 0.1, 0.02 + open * 0.18, 0.06); }
+  if (P) { mid.jaw.rotation.x = 0.12 + open * 0.75 + (hunt ? 0.5 : 0) + Math.sin(t * 2) * 0.03; mid.ears.forEach((e, i) => { e.ear.rotation.z = -e.s * (0.4 + (hunt ? 0.5 : 0) + (roar ? 0.3 : 0) + Math.sin(t * 3 + i * 2) * 0.06); e.ear.rotation.y = Math.sin(t * 0.9 + i * 1.7) * 0.18 + (hunt ? -e.s * 0.3 : 0); }); }   // the ears flare and turn toward sound
+  if (W) { mid.jaws.forEach(j => { j.j.rotation.y = j.s * (0.03 + open * 1.45); }); mid.mouth.scale.set(0.01 + open * 0.05, 0.01 + open * 0.11, 0.02); }   // the face halves swing open
   bruteGlow.intensity = bruteGlow.intensity * 0.3 + B.hit * 5;
 }
 function poseMid(B, st, de, mv, dt, t) {
@@ -2536,7 +2636,7 @@ const BIDX = SD.boss;
 const BNAME = { creature: 'CREATURE-01', worm: 'DUNE WORM', many: 'MANY-ARM', widow: 'WIDOW', choir: 'CHOIR', warden: 'WARDEN' }[['creature', 'worm', 'many', 'widow', 'choir', 'warden'][SD.boss]];
 const BK = ['creature', 'worm', 'many', 'widow', 'choir', 'warden'][SD.boss], isWarden = BK === 'warden', isWorm = BK === 'worm', isMany = BK === 'many', isWidow = BK === 'widow', isChoir = BK === 'choir';
 boss.max = boss.hp = Math.round(800 * SM * (isWorm ? 1.7 : isMany ? 2.0 : isWidow ? 2.2 : isChoir ? 2.0 : isWarden ? 1.6 : 1));   // the stage 2/3 bosses are huge and were dying too fast
-const WN = 18;
+const WN = 18, WSC = 0.55;   // WSC: the worm was too big and reached too far for the closed arena, so its whole body is scaled down
 const worm = { g: new THREE.Group(), segs: [], st: 'burrow', t: 0, emerge: 0, lean: 0, hx: 0, hz: 0, tx: 0, tz: 0, spitT: 0, biteCd: 0, cycle: 0, mx: 0, mz: 0, phase: 0 };
 scene.add(worm.g); worm.g.visible = false;
 {
@@ -2563,14 +2663,14 @@ scene.add(worm.g); worm.g.visible = false;
     }
     worm.g.add(g); worm.segs.push(g);
   }
-  const hole = new THREE.Mesh(new THREE.CircleGeometry(1.7, 28), new THREE.MeshBasicMaterial({ color: 0x050302 })); hole.rotation.x = -Math.PI / 2; hole.position.y = 0.02; worm.hole = hole; worm.g.add(hole);
-  const mound = new THREE.Mesh(new THREE.TorusGeometry(1.9, 0.35, 8, 28), skin2); mound.rotation.x = Math.PI / 2; mound.position.y = 0.1; worm.mound = mound; worm.g.add(mound);
+  const hole = new THREE.Mesh(new THREE.CircleGeometry(1.7, 28), new THREE.MeshBasicMaterial({ color: 0x050302 })); hole.rotation.x = -Math.PI / 2; hole.position.y = 0.02; worm.hole = hole; hole.scale.setScalar(WSC); worm.g.add(hole);
+  const mound = new THREE.Mesh(new THREE.TorusGeometry(1.9, 0.35, 8, 28), skin2); mound.rotation.x = Math.PI / 2; mound.position.y = 0.1; worm.mound = mound; mound.scale.setScalar(WSC); worm.g.add(mound);
   const wr = new THREE.Mesh(new THREE.RingGeometry(2.4, 3.0, 40), new THREE.MeshBasicMaterial({ color: 0xff3a1a, transparent: true, opacity: 0.0, side: THREE.DoubleSide, toneMapped: false, blending: THREE.AdditiveBlending, depthWrite: false })); wr.rotation.x = -Math.PI / 2; wr.position.y = 0.05; wr.visible = false; scene.add(wr); worm.warn = wr;
 }
 worm.g.traverse(o => { if (o.isMesh && !o.geometry.attributes.aSeed) seedGeo(o.geometry); });
 const WRM = { x0: REACT.x0 * CS + 2.2, x1: (REACT.x1 + 1) * CS - 2.2, z0: 1 * CS + 2.2, z1: (REACT.z1 + 1) * CS - 2.2 };
 function wormPath(hx, hz) {   // positions of all segments given the current emerge height and lean towards (tx,tz)
-  const H = 2.5 * worm.emerge, dx = worm.tx - hx, dz = worm.tz - hz, dl = Math.hypot(dx, dz) || 1, ux = dx / dl, uz = dz / dl, L = worm.lean * 7.5;
+  const H = 2.2 * worm.emerge, dx = worm.tx - hx, dz = worm.tz - hz, dl = Math.hypot(dx, dz) || 1, ux = dx / dl, uz = dz / dl, L = worm.lean * 3.8;
   for (let i = 0; i < WN; i++) {
     const u = 1 - i / (WN - 1), y = Math.max(0, u * H), lat = u * u * L + Math.sin(worm.phase * 2 + i * 0.5) * 0.35 * u * worm.emerge, sd = Math.cos(worm.phase * 1.7 + i * 0.4) * 0.3 * u * worm.emerge;
     const g = worm.segs[i], x = hx + ux * lat - uz * sd, z = hz + uz * lat + ux * sd; g.position.set(x, y, z);
@@ -2579,14 +2679,14 @@ function wormPath(hx, hz) {   // positions of all segments given the current eme
     const g = worm.segs[i], a = worm.segs[Math.max(0, i - 1)].position, b = worm.segs[Math.min(WN - 1, i + 1)].position;
     const tg = V3().subVectors(i === 0 ? a : a, b); if (i === 0) tg.subVectors(worm.segs[0].position, worm.segs[1].position); else tg.subVectors(a, b);
     if (tg.lengthSq() < 1e-6) tg.set(0, 1, 0); tg.normalize(); g.quaternion.setFromUnitVectors(V3(0, 0, 1), tg); g.visible = worm.emerge > 0.02 && g.position.y > -0.01 && (i === 0 || g.userData.r > 0);
-    g.scale.setScalar(1 + (boss.hit || 0) * 0.04);
+    g.scale.setScalar(WSC * (1 + (boss.hit || 0) * 0.04));
   }
   worm.hole.position.set(hx, 0.02, hz); worm.mound.position.set(hx, 0.1, hz); worm.hole.visible = worm.mound.visible = worm.emerge > 0.02 || worm.st === 'warn';
 }
 function wormSpheres() {
   const out = []; if (boss.dormant || boss.dead || worm.emerge < 0.35) return out;
-  const h = worm.segs[0].position; out.push({ c: h.clone().add(V3(0, 0.1, 0)), r: 1.35, dmg: 36, head: true });
-  for (let i = 1; i < WN; i += 2) { const p = worm.segs[i].position; if (p.y > 0.6) out.push({ c: p.clone(), r: worm.segs[i].userData.r * 1.05, dmg: 9, head: false }); }
+  const h = worm.segs[0].position; out.push({ c: h.clone().add(V3(0, 0.1, 0)), r: 1.35 * WSC, dmg: 36, head: true });
+  for (let i = 1; i < WN; i += 2) { const p = worm.segs[i].position; if (p.y > 0.6) out.push({ c: p.clone(), r: worm.segs[i].userData.r * WSC * 1.05, dmg: 9, head: false }); }
   return out;
 }
 function wormDirt(x, z, n, big) {
@@ -2625,9 +2725,9 @@ function updateWorm(dt) {
   worm.t += dt;
   if (worm.st === 'exposed') {
     worm.emerge = Math.min(1, worm.emerge + dt * 2); worm.lean = lerp(worm.lean, dist < 8 ? 0.95 : 0.4, 1 - Math.exp(-dt * 3));
-    if (dist > 4.5) { const dl2 = dist || 1; worm.hx += dxp / dl2 * 2.6 * sp * dt; worm.hz += dzp / dl2 * 2.6 * sp * dt; worm.hx = clamp(worm.hx, WRM.x0, WRM.x1); worm.hz = clamp(worm.hz, WRM.z0, WRM.z1); }
+    if (dist > 3.0) { const dl2 = dist || 1; worm.hx += dxp / dl2 * 2.6 * sp * dt; worm.hz += dzp / dl2 * 2.6 * sp * dt; worm.hx = clamp(worm.hx, WRM.x0, WRM.x1); worm.hz = clamp(worm.hz, WRM.z0, WRM.z1); }
     worm.spitT -= dt; if (worm.spitT <= 0 && player.hp > 0) { wormSpit(); worm.spitT = (b.p2 ? 0.85 : 1.25); }
-    worm.biteCd -= dt; if (dist < 7.5 && worm.biteCd <= 0 && player.hp > 0) { worm.biteCd = 1.2; hurtPlayer(28); camShake = Math.max(camShake, 0.7); sfx.bite(1.4); worm.lean = 1.3; }
+    worm.biteCd -= dt; if (dist < 4.1 && worm.biteCd <= 0 && player.hp > 0) { worm.biteCd = 1.2; hurtPlayer(28); camShake = Math.max(camShake, 0.7); sfx.bite(1.4); worm.lean = 1.0; }
     if (worm.t > (b.p2 ? 2.6 : 3.6)) { worm.st = 'dive'; worm.t = 0; sfx.roar(false); }
   } else if (worm.st === 'dive') {
     worm.emerge = Math.max(0, worm.emerge - dt * 1.7 * sp); worm.lean = lerp(worm.lean, 0.1, 1 - Math.exp(-dt * 3)); if (worm.emerge <= 0) { worm.st = 'burrow'; worm.t = 0; worm.mx = worm.hx; worm.mz = worm.hz; sfx.thud(0.6); wormDirt(worm.hx, worm.hz, 16, true); }
@@ -2636,11 +2736,11 @@ function updateWorm(dt) {
     if (Math.random() < dt * 14) wormDirt(worm.hx, worm.hz, 2, false); camShake = Math.max(camShake, 0.12 + 0.12 * (1 - Math.min(1, dist / 18)));
     if (worm.t > 2.2 / sp) { worm.st = 'warn'; worm.t = 0; worm.tx = player.pos.x; worm.tz = player.pos.z; worm.hx = worm.tx; worm.hz = worm.tz; worm.hx = clamp(worm.hx, WRM.x0, WRM.x1); worm.hz = clamp(worm.hz, WRM.z0, WRM.z1); sfx.roar(false); }
   } else if (worm.st === 'warn') {
-    ringHint(); worm.warn.visible = true; worm.warn.position.set(worm.hx, 0.05, worm.hz); const k = worm.t / (0.95 / sp); worm.warn.scale.setScalar(1.3 - k * 0.3); worm.warn.material.opacity = 0.25 + 0.5 * Math.abs(Math.sin(k * 14)); camShake = Math.max(camShake, 0.25 + k * 0.3);
+    ringHint(); worm.warn.visible = true; worm.warn.position.set(worm.hx, 0.05, worm.hz); const k = worm.t / (0.95 / sp); worm.warn.scale.setScalar((1.3 - k * 0.3) * 0.75); worm.warn.material.opacity = 0.25 + 0.5 * Math.abs(Math.sin(k * 14)); camShake = Math.max(camShake, 0.25 + k * 0.3);
     if (Math.random() < dt * 20) wormDirt(worm.hx, worm.hz, 2, false);
     if (worm.t > 0.95 / sp) { worm.st = 'exposed'; worm.t = 0; worm.warn.visible = false; worm.emerge = 0.15; worm.lean = 0.3; worm.spitT = 1.2; worm.biteCd = 1.2; wormDirt(worm.hx, worm.hz, 40, true); sfx.boom(1.2); camShake = 1.2; flashA = Math.max(flashA, 0.3); flashRGB = '200,160,110';
-      if (dist < 3.4 && player.hp > 0) hurtPlayer(36);
-      if (b.p2 && dist < 7.5 && dist >= 3.4 && player.hp > 0) hurtPlayer(16); }
+      if (dist < 2.3 && player.hp > 0) hurtPlayer(36);
+      if (b.p2 && dist < 4.4 && dist >= 2.3 && player.hp > 0) hurtPlayer(16); }
   }
   b.pos.set(worm.hx, 0, worm.hz);
 }
@@ -3384,8 +3484,8 @@ function animate() {
   if (sim) { updateBoss(dt); updateBrute(dt); updateInfected(dt, t); updateSkitters(dt, t); updateProjectilesGame(dt); }
   if (state === 'play' && player.hp <= 0) { overT -= raw; if (overT <= 0) endGame(false); }
   if (state === 'play' && boss.dead && boss.deadTime > 1.0) endGame(true);
-  if (state === 'play' && gStage === 'mid' && brute.dead && brute.deadTime > 1.2 && !doorState.open) { doorState.open = true; doorState.t = 0; grid[DOOR.cz * MW + DOOR.cx] = 0; addScore(2000); sfx.thud(); camShake = 0.5; toast('REACTOR DOOR UNLOCKED'); }
-  if (state === 'play' && gStage === 'mid' && doorState.open && inRectW(player.pos, REACT)) startMain();
+  if (state === 'play' && gStage === 'mid' && brute.dead && brute.deadTime > 1.2 && !doorState.open) { if (SD.bossless) { addScore(2000); endGame(true); } else { doorState.open = true; doorState.t = 0; grid[DOOR.cz * MW + DOOR.cx] = 0; addScore(2000); sfx.thud(); camShake = 0.5; toast('REACTOR DOOR UNLOCKED'); } }
+  if (state === 'play' && gStage === 'mid' && !SD.bossless && doorState.open && inRectW(player.pos, REACT)) startMain();
 
   /* ---- camera */
   const moving = (keys.has('KeyW') || keys.has('KeyA') || keys.has('KeyS') || keys.has('KeyD')) && playing;
@@ -3456,13 +3556,15 @@ function resetWorld() {
   bfs(Math.floor(player.pos.x / CS), Math.floor(player.pos.z / CS), flow);
   const cells = spawnCells.slice().sort(() => Math.random() - 0.5);
   const kinds = ['walker', 'walker', 'runner', 'spitter', 'walker', 'runner', 'walker', 'spitter', 'runner', 'walker', 'walker', 'runner'];
-  for (let i = 0; i < Math.min(kinds.length, 6 + STAGE * 2) && i < cells.length; i++) spawnInfected(kinds[i], cellCenter(cells[i][0], cells[i][1]));
-  for (let i = 0; i < Math.min(4, 2 + STAGE); i++) { const c = cells[kinds.length + i]; if (c) spawnSkitter(cellCenter(c[0], c[1])); }
+  const bl = !!SD.bossless, nInf = bl ? Math.min(24, Math.round((6 + STAGE * 2) * 1.5)) : Math.min(12, 6 + STAGE * 2), nSk = bl ? Math.min(8, 4 + STAGE) : Math.min(4, 2 + STAGE);   // stages without a boss are about the crowd
+  for (let i = 0; i < nInf && i < cells.length; i++) spawnInfected(kinds[i % kinds.length], cellCenter(cells[i][0], cells[i][1]));
+  for (let i = 0; i < nSk; i++) { const c = cells[nInf + i]; if (c) spawnSkitter(cellCenter(c[0], c[1])); }
   popT = 14;
 }
 function updateObjective() {
   let t;
   if (gStage === 'main') t = boss.dead ? BNAME + ' DOWN' : 'DESTROY ' + BNAME;
+  else if (SD.bossless && brute.dead) t = 'DECK CLEAR';
   else if (doorState.open) t = 'REACTOR DOOR UNLOCKED // GO NORTH';
   else if (brute.dead) t = 'THE HALL IS CLEAR';
   else if (brute.asleep) t = 'FIND THE ' + MIDNAME + ' // MARKED ON MAP';
@@ -3653,3 +3755,4 @@ if (BAKE) {
 }
 
 if (MK) { const sm = $('startMsg'); if (sm) sm.textContent = sm.textContent.replace(/BRUTE/g, MIDNAME); }
+if (SD.bossless) { const sm = $('startMsg'); if (sm && STAGE === 1) sm.textContent = 'The ship is overrun. Find the ' + MIDNAME + ' in the central hall and kill it. Medkits sit in dead ends. Head shots hurt more.'; else if (sm) sm.textContent = 'A new deck, a bigger crowd. Find the ' + MIDNAME + ' in the central hall and kill it. Your weapons and ammo carry over.'; }

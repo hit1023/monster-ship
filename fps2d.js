@@ -1,5 +1,6 @@
 /* CREATURE-01 // 2D  --  DOOM-style raycaster using sprites baked from the 3D models */
 import { stageDef } from './stages.js';
+import { track } from './telemetry.js';
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -22,7 +23,8 @@ let SD = stageDef(1);
 const bossDef = () => BOSSES[SD.boss] || BOSSES[SD.boss % 3];   // bosses beyond the baked ones fall back until their sprites exist
 const FOG = { r: 10, g: 8, b: 14 };
 const setStage = n => {
-  STAGE = n; SM = 1 + 0.25 * (n - 1); SD = stageDef(n); BRAID = SD.layout.braid || 0.9;
+  STAGE = n; SM = 1 + 0.18 * (n - 1); SD = stageDef(n); BRAID = SD.layout.braid || 0.9;
+  { const sm = typeof document !== 'undefined' && document.getElementById('startMsg'); if (sm && sm.textContent.indexOf('Failed') < 0) sm.textContent = SD.bossless ? 'The ship is overrun. Find the BRUTE in the central hall and kill it. Medkits sit in dead ends. Head shots hurt more.' : 'The ship is overrun. Find the BRUTE in the central hall, unlock the reactor, and kill ' + bossDef().name + '. Medkits sit in dead ends. Head shots hurt more.'; }
   Object.assign(HALL, SD.rects.hall); Object.assign(REACT, SD.rects.react); Object.assign(SPAWN, SD.rects.spawn); DOOR.cz = REACT.z1 + 1; MW = SD.size.w; MH = SD.size.h; CX = (SPAWN.x0 + SPAWN.x1) >> 1; SZ = (SPAWN.z0 + SPAWN.z1) >> 1; HLZ = (HALL.z0 + HALL.z1) >> 1; DOOR.cx = CX;
   const T = SD.theme; FOG.r = Math.min(80, ((T.bg >> 16) & 255) * 2.5); FOG.g = Math.min(80, ((T.bg >> 8) & 255) * 2.5); FOG.b = Math.min(80, (T.bg & 255) * 2.5);
   if (typeof retintWorld === 'function') retintWorld();
@@ -739,6 +741,7 @@ function vmCanvas(id, fire) {
 /* ================================================================= game flow */
 let moveAmt = 0;
 function begin() {
+  track('start', { mode: '2d', stage: STAGE, diff: diffKey });
   buildMaze(); setDiff(diffKey); const s = cc(CX, SZ); P.x = s.x; P.z = s.z; P.yaw = 0; P.hp = 100; P.cd = 0; P.kick = 0; PL = PLB();
   const f = cc(CX, SZ); bfs(CX, SZ, flow); explored.fill(0);
   Object.assign(wst, { cur: 'rifle', pend: null, owned: { rifle: true, shotgun: false, plasma: false, twin: false, rocket: false, nail: false }, mag: MAG, ammo: { bullets: 90, shells: 0, cells: 0, rockets: 0, nails: 0 }, reloadT: 0, swT: 0, fireT: 0 });
@@ -749,7 +752,7 @@ function begin() {
   document.body.classList.remove('cine'); $('cineBars').classList.remove('on'); $('bossCard').classList.remove('on'); $('flash').style.opacity = 0;
   $('bossName').textContent = 'BRUTE'; $('bossBar').classList.remove('enr'); $('boss').style.display = 'none';
   const cells = spawnCells.slice().sort(() => Math.random() - 0.5);
-  const nL = Math.min(12, 6 + STAGE * 2), nS = Math.min(4, 2 + STAGE);
+  const bl = !!SD.bossless, nL = bl ? Math.min(24, Math.round((6 + STAGE * 2) * 1.5)) : Math.min(12, 6 + STAGE * 2), nS = bl ? Math.min(8, 4 + STAGE) : Math.min(4, 2 + STAGE);
   for (let i = 0; i < nL && i < cells.length; i++) { const c = cc(cells[i][0], cells[i][1]), r = Math.random(); spawnLiz(r < 0.5 ? 'walker' : r < 0.8 ? 'runner' : 'spitter', c.x, c.z); }
   for (let i = nL; i < nL + nS && i < cells.length; i++) { const c = cc(cells[i][0], cells[i][1]); spawnSk(c.x, c.z, Math.random() < 0.6); }
   const de = deadEnds.slice().sort((a, b) => startFlow[b[1] * MW + b[0]] - startFlow[a[1] * MW + a[0]]);
@@ -764,6 +767,7 @@ function begin() {
 }
 function endGame(win) {
   state = 'over'; mouseDown = false; music.stop(); try { document.exitPointerLock(); } catch (e) {}
+  track('end', { mode: '2d', stage: STAGE, diff: diffKey, win: !!win, t: Math.round(playTime * 10) / 10, kills, acc: shotsF ? Math.min(100, Math.round(shotsH / shotsF * 100)) : 0, score: Math.round(score), x: Math.round(P.x * 10) / 10, z: Math.round(P.z * 10) / 10 });
   document.body.classList.remove('cine'); $('cineBars').classList.remove('on'); $('bossCard').classList.remove('on');
   const acc = shotsF ? Math.min(100, Math.round(shotsH / shotsF * 100)) : 0, D = DIFFS[diffKey], timeB = win ? Math.max(0, Math.round((600 - playTime) * 10)) : 0, bossB = win ? 5000 : 0, accB = Math.round(acc * 10);
   const stageTotal = Math.round((score - carryIn + timeB + bossB + accB) * D.mult), total = Math.round((score + timeB + bossB + accB) * D.mult), prev = best(), isBest = total > prev; if (isBest) localStorage.setItem('c3d.best2d.' + diffKey, total);
@@ -803,7 +807,7 @@ function update(dt) {
   if ((musicT -= dt) <= 0) { musicT = 0.4; let near = 0; for (const e of liz) if (!e.dead && e.state === 'chase' && Math.hypot(e.x - P.x, e.z - P.z) < 18) near++; music.setTheme(gStage === 'main' ? 'boss' : 'derelict'); music.setIntensity(Math.min(1, 0.2 + near * 0.18 + (gStage === 'main' ? 0.4 : 0))); }
   if (!updateWeapons.fl || (updateWeapons.fl -= dt) <= 0) { updateWeapons.fl = 0.3; bfs(pc, pz, flow); }
   updateHatches(dt); for (const e of liz) updateLiz(e, dt); for (const e of sks) updateSk(e, dt);
-  if (gStage === 'mid') { updateBrute(dt); if (brute.state === 'dead' && brute.deadT > 1.2 && !door.open) { door.open = true; grid[DOOR.cz * MW + DOOR.cx] = 0; addScore(2000); toast('REACTOR UNLOCKED', 2200); sfx.boom(); $('obj').textContent = 'ENTER THE REACTOR'; } if (door.open && pz <= REACT.z1 && cineT <= 0) startMain(); }
+  if (gStage === 'mid') { updateBrute(dt); if (brute.state === 'dead' && brute.deadT > 1.2 && !door.open) { if (SD.bossless) { addScore(2000); endGame(true); return; } door.open = true; grid[DOOR.cz * MW + DOOR.cx] = 0; addScore(2000); toast('REACTOR UNLOCKED', 2200); sfx.boom(); $('obj').textContent = 'ENTER THE REACTOR'; } if (door.open && !SD.bossless && pz <= REACT.z1 && cineT <= 0) startMain(); }
   updateBoss(dt);
   if (gStage === 'mid') { $('boss').style.display = brute.state === 'sleep' || brute.state === 'dead' && brute.deadT > 2 ? 'none' : ''; $('bossFill').style.width = Math.max(0, brute.hp / brute.max * 100) + '%'; }
   else if (cineT <= 0) $('bossFill').style.width = Math.max(0, boss.hp / boss.max * 100) + '%';

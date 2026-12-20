@@ -1,0 +1,79 @@
+"""Anonymous play-stats collector for MONSTER SHIP. POST /api/log (public, via nginx) and GET /stats (127.0.0.1 only)."""
+import os, time, collections
+import psycopg
+from fastapi import FastAPI, Request, Response
+from pydantic import BaseModel, Field, ValidationError
+
+DSN = os.environ["DATABASE_URL"]
+app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS plays (
+  id BIGSERIAL PRIMARY KEY, ts TIMESTAMPTZ NOT NULL DEFAULT now(),
+  pid TEXT NOT NULL, ev TEXT NOT NULL, mode TEXT NOT NULL, stage INT NOT NULL, diff TEXT NOT NULL,
+  win BOOLEAN, t REAL, kills INT, acc INT, score INT, x REAL, z REAL);
+CREATE INDEX IF NOT EXISTS plays_ts ON plays (ts);
+"""
+with psycopg.connect(DSN, autocommit=True) as c:
+    c.execute(SCHEMA)
+
+
+class Ev(BaseModel):
+    pid: str = Field(min_length=1, max_length=40, pattern=r"^[A-Za-z0-9]+$")
+    ev: str = Field(pattern=r"^(start|end)$")
+    mode: str = Field(pattern=r"^(3d|2d)$")
+    stage: int = Field(ge=1, le=999)
+    diff: str = Field(pattern=r"^(easy|normal|hard)$")
+    win: bool | None = None
+    t: float | None = Field(default=None, ge=0, le=86400)
+    kills: int | None = Field(default=None, ge=0, le=100000)
+    acc: int | None = Field(default=None, ge=0, le=100)
+    score: int | None = Field(default=None, ge=0, le=100000000)
+    x: float | None = Field(default=None, ge=-1000, le=1000)
+    z: float | None = Field(default=None, ge=-1000, le=1000)
+
+
+hits: dict[str, collections.deque] = {}
+
+
+def limited(pid: str) -> bool:
+    now = time.time(); q = hits.setdefault(pid, collections.deque())
+    while q and now - q[0] > 60: q.popleft()
+    if len(q) >= 30: return True
+    q.append(now)
+    if len(hits) > 5000: hits.clear()
+    return False
+
+
+@app.post("/api/log")
+async def log(req: Request):
+    raw = await req.body()
+    if len(raw) > 600: return Response(status_code=413)
+    try: e = Ev.model_validate_json(raw)
+    except ValidationError: return Response(status_code=400)
+    if limited(e.pid): return Response(status_code=429)
+    with psycopg.connect(DSN, autocommit=True) as c:
+        c.execute("INSERT INTO plays (pid,ev,mode,stage,diff,win,t,kills,acc,score,x,z) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                  (e.pid, e.ev, e.mode, e.stage, e.diff, e.win, e.t, e.kills, e.acc, e.score, e.x, e.z))
+    return Response(status_code=204)
+
+
+@app.get("/stats")
+def stats(days: int = 7):
+    q = lambda c, s, *a: [list(r) for r in c.execute(s, a).fetchall()]
+    with psycopg.connect(DSN) as c:
+        w = "ts > now() - make_interval(days => %s)"
+        return {
+            "days": days,
+            "players": q(c, f"SELECT count(DISTINCT pid) FROM plays WHERE {w}", days)[0][0],
+            "runs_started": q(c, f"SELECT count(*) FROM plays WHERE ev='start' AND {w}", days)[0][0],
+            "by_stage": [dict(zip(["mode", "stage", "diff", "started", "ended", "cleared", "died", "avg_sec_clear", "avg_sec_death"], r)) for r in q(c,
+                f"""SELECT mode,stage,diff,
+                    count(*) FILTER (WHERE ev='start'), count(*) FILTER (WHERE ev='end'),
+                    count(*) FILTER (WHERE ev='end' AND win), count(*) FILTER (WHERE ev='end' AND NOT win),
+                    round((avg(t) FILTER (WHERE ev='end' AND win))::numeric,1), round((avg(t) FILTER (WHERE ev='end' AND NOT win))::numeric,1)
+                    FROM plays WHERE {w} GROUP BY 1,2,3 ORDER BY 1,2,3""", days)],
+            "death_spots": [dict(zip(["mode", "stage", "x", "z", "n"], r)) for r in q(c,
+                f"""SELECT mode,stage,round(x::numeric/4)*4,round(z::numeric/4)*4,count(*) FROM plays
+                    WHERE ev='end' AND NOT win AND x IS NOT NULL AND {w} GROUP BY 1,2,3,4 ORDER BY 5 DESC LIMIT 40""", days)],
+        }

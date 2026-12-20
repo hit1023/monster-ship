@@ -1,0 +1,12 @@
+services:
+  creature-log:
+    build: .
+    container_name: creature-log
+    restart: unless-stopped
+    env_file: /home/hit/docker/postgres/secrets/creature.env
+    ports:
+      - "127.0.0.1:8896:8000"
+    networks: [shared-infra]
+networks:
+  shared-infra:
+    external: true
