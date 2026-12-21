@@ -2602,16 +2602,21 @@ function updateSecrets(dt) {
   if (state === 'play') for (const sc of secrets) if (!sc.open && !sc.hinted && Math.hypot(sc.wx - player.pos.x, sc.wz - player.pos.z) < 3.2) { sc.hinted = true; toast('CRACKED PANEL // SHOOT OR BLAST IT', 2600); }
 }
 let lootPlaced = false;
+// Weapons come one at a time: the stage number decides which guns can be found (stage 1 is the pulse rifle alone).
+// A gun the player missed is placed again on every later stage, and ammo for guns not yet unlocked is swapped for bullets.
+const UNLOCK = { shotgun: 2, plasma: 3, nail: 4, twin: 5, rocket: 7 }, AMMO_GUN = { shells: ['shotgun', 'twin'], cells: ['plasma'], nails: ['nail'], rockets: ['rocket'] };
+const gunOpen = id => STAGE >= UNLOCK[id], ammoOk = t => !AMMO_GUN[t] || AMMO_GUN[t].some(gunOpen);
+function gLoot(type, x, z) { if (/^w/.test(type)) { const g = type.slice(1); if (!gunOpen(g) || wst.owned[g]) return; } else if (!ammoOk(type)) type = 'bullets'; makeLoot(type, x, z); }
 function placeLoot() {
   if (lootPlaced) return; lootPlaced = true;
-  secrets.forEach((sc, i) => { const a = cellCenter(sc.px, sc.pz); makeLoot('med', a.x - sc.dz * 0.7, a.z + sc.dx * 0.7); makeLoot(i ? 'cells' : 'rockets', a.x + sc.dz * 0.7, a.z - sc.dx * 0.7); makeLoot(i ? 'nails' : 'shells', a.x, a.z); });
+  secrets.forEach((sc, i) => { const a = cellCenter(sc.px, sc.pz); gLoot('med', a.x - sc.dz * 0.7, a.z + sc.dx * 0.7); gLoot(i ? 'cells' : 'rockets', a.x + sc.dz * 0.7, a.z - sc.dx * 0.7); gLoot(i ? 'nails' : 'shells', a.x, a.z); });
   const bf2 = new Int16Array(MW * MH); bfs(CX, SZ, bf2); const used = new Set(), ends = deadEnds.slice().sort((a, b) => bf2[a[1] * MW + a[0]] - bf2[b[1] * MW + b[0]]);
   const take = (cond, prefer) => { let best = null, bd = 1e9; for (const c of ends) { const k = c[1] * MW + c[0]; if (used.has(k)) continue; const d = bf2[k]; if (!cond(d)) continue; const sc = Math.abs(d - prefer); if (sc < bd) { bd = sc; best = c; } } if (best) used.add(best[1] * MW + best[0]); return best; };
-  const put = (type, c) => { if (!c) return; const w = cellCenter(c[0], c[1]); makeLoot(type, w.x, w.z); };
-  put('wshotgun', take(d => d >= 6 && d <= 20, 11)); put('wplasma', take(d => d >= 18, 26)); put('wtwin', take(d => d >= 14, 20)); { const a = cellCenter(SPAWN.x0, SPAWN.z0), b = cellCenter(SPAWN.x1, SPAWN.z0); makeLoot('wrocket', a.x, a.z); makeLoot('wnail', b.x, b.z); }
+  const put = (type, c) => { if (!c) return; const w = cellCenter(c[0], c[1]); gLoot(type, w.x, w.z); };
+  put('wshotgun', take(d => d >= 6 && d <= 20, 11)); put('wplasma', take(d => d >= 18, 26)); put('wtwin', take(d => d >= 14, 20)); { const a = cellCenter(SPAWN.x0, SPAWN.z0), b = cellCenter(SPAWN.x1, SPAWN.z0); gLoot('wrocket', a.x, a.z); gLoot('wnail', b.x, b.z); }
   for (const c of ends) { const k = c[1] * MW + c[0]; if (used.has(k)) continue; used.add(k); const r = mr(), d = bf2[k]; put(r < 0.32 ? 'bullets' : r < 0.58 ? 'shells' : r < 0.74 ? 'nails' : r < 0.86 ? (d >= 10 ? 'rockets' : 'nails') : (d >= 12 ? 'cells' : 'bullets'), c); }
-  for (let i = 0; i < 9; i++) { const [cx, cz] = openCells[(mr() * openCells.length) | 0], w = cellCenter(cx, cz), k = cz * MW + cx, r = mr(); if (inRectW(w, REACT) || inRectW(w, SPAWN)) continue; makeLoot(r < 0.4 ? 'bullets' : r < 0.65 ? 'shells' : r < 0.8 ? 'nails' : r < 0.9 ? 'rockets' : 'cells', w.x, w.z); }
-  for (const [cx, cz, type] of [[HALL.x0, HALL.z0, 'bullets'], [HALL.x1, HALL.z0, 'shells'], [HALL.x0, HALL.z1, 'cells'], [HALL.x1, HALL.z1, 'med'], [REACT.x0, REACT.z0, 'cells'], [REACT.x1, REACT.z0, 'bullets'], [REACT.x0, REACT.z1, 'shells'], [REACT.x1, REACT.z1, 'med']]) { const w = cellCenter(cx, cz); if (type === 'med') { const g = new THREE.Group(), b = box(0.42, 0.3, 0.3, new THREE.MeshStandardMaterial({ color: 0xdedede, roughness: 0.5 })); g.add(b); const cm = em(0x22ff77, 2.4); for (const [a, bb, c2] of [[0.26, 0.06, 0.32], [0.06, 0.26, 0.32]]) { const m = box(a, bb, c2, cm); m.castShadow = false; g.add(m); } g.position.set(w.x, 0.7, w.z); scene.add(g); pickups.push({ g, x: w.x, z: w.z, alive: true, kind: 'med', n: 40 }); } else makeLoot(type, w.x, w.z); }
+  for (let i = 0; i < 9; i++) { const [cx, cz] = openCells[(mr() * openCells.length) | 0], w = cellCenter(cx, cz), k = cz * MW + cx, r = mr(); if (inRectW(w, REACT) || inRectW(w, SPAWN)) continue; gLoot(r < 0.4 ? 'bullets' : r < 0.65 ? 'shells' : r < 0.8 ? 'nails' : r < 0.9 ? 'rockets' : 'cells', w.x, w.z); }
+  for (const [cx, cz, type] of [[HALL.x0, HALL.z0, 'bullets'], [HALL.x1, HALL.z0, 'shells'], [HALL.x0, HALL.z1, 'cells'], [HALL.x1, HALL.z1, 'med'], [REACT.x0, REACT.z0, 'cells'], [REACT.x1, REACT.z0, 'bullets'], [REACT.x0, REACT.z1, 'shells'], [REACT.x1, REACT.z1, 'med']]) { const w = cellCenter(cx, cz); if (type === 'med') { const g = new THREE.Group(), b = box(0.42, 0.3, 0.3, new THREE.MeshStandardMaterial({ color: 0xdedede, roughness: 0.5 })); g.add(b); const cm = em(0x22ff77, 2.4); for (const [a, bb, c2] of [[0.26, 0.06, 0.32], [0.06, 0.26, 0.32]]) { const m = box(a, bb, c2, cm); m.castShadow = false; g.add(m); } g.position.set(w.x, 0.7, w.z); scene.add(g); pickups.push({ g, x: w.x, z: w.z, alive: true, kind: 'med', n: 40 }); } else gLoot(type, w.x, w.z); }
 }
 function dropLoot(e) {
   if (Math.random() > DIFFS[diffKey].drop) return; const need = (t) => 1 - wst.ammo[t] / AMMO_MAX[t];

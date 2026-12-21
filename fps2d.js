@@ -763,6 +763,10 @@ function begin() {
   take(1, 'shotgun'); take(3, 'plasma'); take(5, 'twin'); { const a = cc(SPAWN.x0, SPAWN.z0), b = cc(SPAWN.x1, SPAWN.z0); pickups.push({ type: 'rocket', x: a.x, z: a.z, t: 0 }, { type: 'nail', x: b.x, z: b.z, t: 1 }); } for (let i = 0; i < de.length; i++) if (i !== 1 && i !== 3 && i !== 5) take(i, i % 3 === 0 ? 'bullets' : i % 3 === 1 ? 'medkit' : (i % 2 ? 'nails' : 'rockets'));
   for (let i = 0; i < 5; i++) { const [cx, cz] = openCells[(Math.random() * openCells.length) | 0], c = cc(cx, cz); pickups.push({ type: ['bullets', 'shells', 'cells', 'nails', 'rockets'][i % 5], x: c.x, z: c.z, t: 0 }); }
   carryIn = 0; if (carry) { score = carryIn = carry.score; Object.assign(wst.owned, carry.owned); Object.assign(wst.ammo, carry.ammo); wst.mag = carry.mag; }
+  {   // guns come one at a time by stage number (same table as the 3D game); a missed gun comes back on later stages, ammo for locked guns becomes bullets
+    const UNLOCK = { shotgun: 2, plasma: 3, nail: 4, twin: 5, rocket: 7 }, AMMO_GUN = { shells: ['shotgun', 'twin'], cells: ['plasma'], nails: ['nail'], rockets: ['rocket'] }, open = g => STAGE >= UNLOCK[g];
+    for (let i = pickups.length - 1; i >= 0; i--) { const p = pickups[i]; if (UNLOCK[p.type]) { if (!open(p.type) || wst.owned[p.type]) pickups.splice(i, 1); } else if (AMMO_GUN[p.type] && !AMMO_GUN[p.type].some(open)) p.type = 'bullets'; }
+  }
   applyHud(); show('start', false); show('end', false); state = 'play'; lockPtr(); music.start('derelict');
   $('obj').textContent = 'FIND THE BRUTE IN THE CENTRAL HALL';
 }
