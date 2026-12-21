@@ -2605,7 +2605,7 @@ function updateSecrets(dt) {
 let lootPlaced = false;
 // Weapons come one at a time: the stage number decides which guns can be found (stage 1 is the pulse rifle alone).
 // A gun the player missed is placed again on every later stage, and ammo for guns not yet unlocked is swapped for bullets.
-const UNLOCK = { shotgun: 2, plasma: 3, nail: 4, twin: 5, rocket: 7 }, AMMO_GUN = { shells: ['shotgun', 'twin'], cells: ['plasma'], nails: ['nail'], rockets: ['rocket'] };
+const UNLOCK = { shotgun: 1, plasma: 3, nail: 4, twin: 5, rocket: 7 }, AMMO_GUN = { shells: ['shotgun', 'twin'], cells: ['plasma'], nails: ['nail'], rockets: ['rocket'] };
 const gunOpen = id => STAGE >= UNLOCK[id], ammoOk = t => !AMMO_GUN[t] || AMMO_GUN[t].some(gunOpen);
 function gLoot(type, x, z) { if (/^w/.test(type)) { const g = type.slice(1); if (!gunOpen(g) || wst.owned[g]) return; } else if (!ammoOk(type)) type = 'bullets'; makeLoot(type, x, z); }
 function placeLoot() {
