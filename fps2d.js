@@ -1,5 +1,6 @@
 /* CREATURE-01 // 2D  --  DOOM-style raycaster using sprites baked from the 3D models */
-import { stageDef, customMap, customDef } from './stages.js';
+import { stageDef, customMap, customDef, FINAL_STAGE } from './stages.js';
+import { runCredits } from './credits.js';
 import { track } from './telemetry.js';
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -17,7 +18,7 @@ const dirs4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const G = (x, z) => (x < 0 || z < 0 || x >= MW || z >= MH) ? 1 : grid[z * MW + x];
 const cc = (cx, cz) => ({ x: (cx + 0.5) * CS, z: (cz + 0.5) * CS });
 const solidAt = (x, z) => G(Math.floor(x / CS), Math.floor(z / CS)) !== 0;
-let STAGE = 1, SM = 1, BRAID = 0.9, carry = null, carryIn = 0, endWin = false;
+let finalWin = false, STAGE = 1, SM = 1, BRAID = 0.9, carry = null, carryIn = 0, endWin = false;
 const BOSSES = [{ k: 'boss', name: 'CREATURE-01', sp: 1, hp: 1 }, { k: 'worm', name: 'DUNE WORM', sp: 1.15, hp: 1.7 }, { k: 'many', name: 'MANY-ARM', sp: 1.35, hp: 2.0 }];
 const CUSTOM = customMap();   // a map from the editor (#custom in the address)
 let SD = CUSTOM ? customDef(CUSTOM) : stageDef(1);
@@ -777,7 +778,7 @@ function endGame(win) {
   const acc = shotsF ? Math.min(100, Math.round(shotsH / shotsF * 100)) : 0, D = DIFFS[diffKey], timeB = win ? Math.max(0, Math.round((600 - playTime) * 10)) : 0, bossB = win ? 5000 : 0, accB = Math.round(acc * 10);
   const stageTotal = Math.round((score - carryIn + timeB + bossB + accB) * D.mult), total = Math.round((score + timeB + bossB + accB) * D.mult), prev = best(), isBest = total > prev; if (isBest && !CUSTOM) localStorage.setItem('c3d.best2d.' + diffKey, total);
   const rank = !win ? 'F' : stageTotal >= 14000 ? 'S' : stageTotal >= 10000 ? 'A' : stageTotal >= 7000 ? 'B' : 'C';
-  endWin = win; if (win) carry = { score: Math.round(score + timeB + bossB + accB), owned: { ...wst.owned }, ammo: { ...wst.ammo }, mag: wst.mag }; $('bRestart').textContent = win ? 'NEXT STAGE' : 'RETRY';
+  endWin = win; if (win) carry = { score: Math.round(score + timeB + bossB + accB), owned: { ...wst.owned }, ammo: { ...wst.ammo }, mag: wst.mag }; finalWin = !!win && !CUSTOM && STAGE >= FINAL_STAGE; $('bRestart').textContent = finalWin ? 'END ROLL' : win ? 'NEXT STAGE' : 'RETRY';
   $('endTitle').textContent = win ? 'STAGE ' + STAGE + ' CLEAR' : 'YOU DIED';
   $('endMsg').innerHTML = `<span class="rank">${rank}</span><br>SCORE <b>${total}</b>${isBest ? ' &nbsp; NEW BEST' : ' &nbsp; BEST ' + prev}<br><span class="sub">${diffKey.toUpperCase()} &nbsp;/&nbsp; TIME ${playTime.toFixed(1)}s &nbsp;/&nbsp; KILLS ${kills} &nbsp;/&nbsp; ACCURACY ${acc}%</span>`;
   show('end', true); if (win) clearFx(rank); window.__result = { win, total, rank, kills, acc, playTime };
@@ -904,7 +905,7 @@ addEventListener('wheel', e => { if (state === 'play') cycle(e.deltaY > 0 ? 1 : 
 document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement === cv) hadLock = true; else if (hadLock && state === 'play') { state = 'pause'; mouseDown = false; $('startTitle').textContent = 'PAUSED'; $('bStart').textContent = 'RESUME'; show('start', true); } });
 document.querySelectorAll('#diff button').forEach(b => b.onclick = () => setDiff(b.dataset.d)); setDiff(diffKey);
 $('bStart').onclick = () => { ac(); if (state === 'pause') { show('start', false); state = 'play'; lockPtr(); } else { setStage(1); carry = null; begin(); } };
-$('bRestart').onclick = () => { if (endWin) setStage(STAGE + 1); state = 'over'; hadLock = false; begin(); };
+$('bRestart').onclick = () => { if (finalWin) { runCredits({ stage: STAGE }); return; } if (endWin) setStage(STAGE + 1); state = 'over'; hadLock = false; begin(); };
 
 /* ================================================================= boot */
 addEventListener('resize', resize); resize();

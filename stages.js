@@ -115,6 +115,8 @@ function baseStageDef(n) {
    A map is data like any other stage: ascii rows, the three key rooms, and a look / mid-boss / boss that may be "auto" (theme -1, mid -1, boss -2: whatever the stage number would have had).
    Two ways in: "PUBLISH" in the editor stores it on the server for one stage number (fetched below, so it replaces that stage for everyone),
    and "TEST PLAY" puts it in localStorage "c3d.custom" and opens the game with #custom (played alone, never counted). */
+/* The last stage of the game: clearing it plays the end roll (credits.js). Raise this number when you add stages. */
+export const FINAL_STAGE = 50;
 const okMap = c => {
   try { return c && Array.isArray(c.rows) && c.rows.length === c.h && c.rows.every(r => typeof r === 'string' && r.length === c.w) && c.hall && c.react && c.spawn; } catch (e) { return false; }
 };

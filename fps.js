@@ -5,7 +5,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { stageDef, customMap, customDef } from './stages.js';
+import { stageDef, customMap, customDef, FINAL_STAGE } from './stages.js';
+import { runCredits } from './credits.js';
 
 /* ------------------------------------------------------------------ utils */
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -1602,7 +1603,7 @@ const keys = new Set();
 let state = 'menu', locked = false, softLock = false, beginT = 0, mouseDown = false, started = false;
 const DIFFS = { easy: { dmg: 0.6, cap: 0.7, drop: 0.6, mult: 0.7 }, normal: { dmg: 1, cap: 1, drop: 0.42, mult: 1 }, hard: { dmg: 1.5, cap: 1.3, drop: 0.3, mult: 1.5 } };
 let diffKey = localStorage.getItem('c3d.diff') || 'normal'; if (!DIFFS[diffKey]) diffKey = 'normal';
-let carryIn = 0, endWin = false; let score = 0, combo = 0, comboT = 0, bossBonus = 0;
+let carryIn = 0, endWin = false, finalWin = false; let score = 0, combo = 0, comboT = 0, bossBonus = 0;
 let cineT = 0, flashA = 0, flashRGB = '255,255,255'; const CINE = 4.8, cin = { r1: false, r2: false };
 function addScore(n) { combo = comboT > 0 ? combo + 1 : 1; comboT = 4; score += Math.round(n * (1 + Math.min(combo - 1, 5) * 0.2)); }
 const best = () => +(localStorage.getItem('c3d.best.' + diffKey) || 0);
@@ -2751,7 +2752,7 @@ function endGame(win) {
   const stageTotal = Math.round((score - carryIn + timeB + bossB + accB) * D.mult), total = Math.round((score + timeB + bossB + accB) * D.mult), prev = best(), isBest = total > prev; if (isBest && !CUSTOM) localStorage.setItem('c3d.best.' + diffKey, total);
   const rank = !win ? 'F' : stageTotal >= 14000 ? 'S' : stageTotal >= 10000 ? 'A' : stageTotal >= 7000 ? 'B' : 'C';
   endWin = win; if (win && !CUSTOM) localStorage.setItem('c3d.carry', JSON.stringify({ score: Math.round(score + timeB + bossB + accB), owned: wst.owned, ammo: wst.ammo, mag: wst.mag }));
-  $('bRestart').textContent = win ? 'NEXT STAGE' : 'RETRY';
+  finalWin = !!win && !CUSTOM && STAGE >= FINAL_STAGE; $('bRestart').textContent = finalWin ? 'END ROLL' : win ? 'NEXT STAGE' : 'RETRY';
   $('endMsg').innerHTML = `<span class="rank">${rank}</span><br>SCORE <b>${total}</b>${isBest ? ' &nbsp; NEW BEST' : ' &nbsp; BEST ' + prev}<br><span class="sub">${diffKey.toUpperCase()} &nbsp;/&nbsp; TIME ${playTime.toFixed(1)}s &nbsp;/&nbsp; KILLS ${kills} &nbsp;/&nbsp; ACCURACY ${acc}%<br>KILLS ${score} + CLEAR ${bossB} + SPEED ${timeB} + AIM ${accB} &nbsp; x${D.mult}</span>`;
   shareInfo = CUSTOM ? null : { win: !!win, rank, total, stage: STAGE, time: playTime.toFixed(1), diff: diffKey.toUpperCase(), kills, acc, deck: SD.title, gate: SD.bossless ? MIDNAME : BNAME, best: isBest }; $('bShare').textContent = win ? 'SHARE ON X' : 'SHARE THIS DEATH ON X'; $('bShare').style.display = shareInfo ? '' : 'none'; $('handle').style.display = shareInfo ? '' : 'none'; $('handle').value = localStorage.getItem('c3d.handle') || '';
   window.__botResult = { win: !!win, t: +playTime.toFixed(1), hp: Math.round(Math.max(0, player.hp)), dmg: Math.round(botS.dmg), kills, acc, stage: STAGE, diff: diffKey, rank };
@@ -2783,7 +2784,7 @@ $('bShare').onclick = () => {
 };
 function setDiff(k) { diffKey = k; localStorage.setItem('c3d.diff', k); document.querySelectorAll('#diff button').forEach(b => b.classList.toggle('on', b.dataset.d === k)); $('bestTxt').textContent = best() ? 'BEST ' + best() : ''; }
 document.querySelectorAll('#diff button').forEach(b => b.onclick = () => setDiff(b.dataset.d)); setDiff(diffKey);
-$('bStart').onclick = begin; $('bRestart').onclick = () => { if (endWin) { if (!CUSTOM) localStorage.setItem('c3d.stage', STAGE + 1); location.reload(); } else { state = 'over'; begin(); } };
+$('bStart').onclick = begin; $('bRestart').onclick = () => { if (finalWin) { runCredits({ stage: STAGE, rank: shareInfo && shareInfo.rank, score: shareInfo && shareInfo.total, time: shareInfo && shareInfo.time }); return; } if (endWin) { if (!CUSTOM) localStorage.setItem('c3d.stage', STAGE + 1); location.reload(); } else { state = 'over'; begin(); } };
 if (STAGE > 1 && !CUSTOM) { const dv = $('diff'); if (dv) { dv.style.display = 'none'; const np = document.createElement('p'); np.style.cssText = 'color:#8a8f9c;font-size:12px;letter-spacing:.2em;margin:6px 0'; np.textContent = 'DIFFICULTY // ' + diffKey.toUpperCase(); dv.parentNode.insertBefore(np, dv); } $('startTitle').textContent = 'STAGE ' + STAGE + ' // ' + SD.title; $('startMsg').textContent = 'Deeper in the derelict. The layout has changed and the enemies are tougher. Your weapons and ammo carry over.'; const a = document.createElement('p'); a.innerHTML = '<a href="#" id="resetStage" style="color:var(--dim);font-size:10px;letter-spacing:.2em">// RESET TO STAGE 1</a>'; $('bStart').after(a); $('resetStage').onclick = e => { e.preventDefault(); localStorage.removeItem('c3d.stage'); localStorage.removeItem('c3d.carry'); location.reload(); }; }
 document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === canvas; });
 document.addEventListener('pointerlockerror', () => { softLock = true; });
@@ -4488,3 +4489,5 @@ if (MK) { const sm = $('startMsg'); if (sm) sm.textContent = sm.textContent.repl
 if (SD.bossless) { const sm = $('startMsg'); if (sm && STAGE === 1) sm.textContent = 'The ship is overrun. Find the last door. A ' + MIDNAME + ' guards it and the door stays shut until it falls. Medkits sit in dead ends. Head shots hurt more.'; else if (sm) sm.textContent = 'A new deck, a bigger crowd. Find the last door. A ' + MIDNAME + ' guards it. Your weapons and ammo carry over.'; }
 
 window.__bot = { step, think: botThink, goal: botGoal, S: botS, cfg: botCfg, get on() { return BOT; } };
+
+if (/credits/.test(location.hash) && !CUSTOM) runCredits({});
