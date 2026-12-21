@@ -10,7 +10,7 @@ let bad = 0; const fail = (m) => { console.error('FAIL ' + m); bad++; };
 
 // 1. syntax (package.json says commonjs, so check ESM copies as .mjs)
 const tmp = mkdtempSync(join(tmpdir(), 'ms-'));
-for (const f of ['fps.js', 'fps2d.js', 'stages.js', 'audio.js', 'main.js', 'telemetry.js']) {
+for (const f of ['fps.js', 'fps2d.js', 'stages.js', 'audio.js', 'main.js', 'telemetry.js', 'credits.js']) {
   const p = join(tmp, f.replace('.js', '.mjs')); writeFileSync(p, readFileSync(join(root, f)));
   const r = spawnSync(process.execPath, ['--check', p], { encoding: 'utf8' });
   r.status === 0 ? console.log('ok   syntax ' + f) : fail('syntax ' + f + '\n' + r.stderr);
@@ -44,4 +44,7 @@ for (const page of ['fps.html', 'fps2d.html', 'index.html', 'viewer.html', 'admi
 }
 for (const k of ['walker', 'runner', 'spitter', 'skitter', 'brute', 'boss', 'worm', 'many', 'weapons']) for (const e of ['json', 'webp']) if (!existsSync(join(root, `sprites/${k}.${e}`))) fail(`missing sprites/${k}.${e}`);
 if (!process.env.CHECK_NO_THREE && !existsSync(join(root, 'node_modules/three/build/three.module.js'))) fail('three is not installed (run npm ci)');
+// 4. every module the site imports must be in the deploy list, or production serves a 404 and the game never starts
+const deployed = readFileSync(join(root, 'scripts/autodeploy.sh'), 'utf8').match(/^FILES="([^"]*)"/m)[1].split(/\s+/);
+for (const f of deployed.filter(f => /\.(js|html)$/.test(f))) for (const m of readFileSync(join(root, f), 'utf8').matchAll(/(?:from\s*|import\s*\(\s*|import\s+|src=)['"]\.?\/?([\w-]+\.js)['"]/g)) if (!deployed.includes(m[1])) fail(`${f} loads ${m[1]} but autodeploy.sh FILES does not ship it`);
 console.log(bad ? `${bad} problem(s)` : 'all static checks passed'); process.exit(bad ? 1 : 0);

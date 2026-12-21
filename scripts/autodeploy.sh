@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 SITE="${SITE:-$HOME/docker/hit-creature-3d/site}"
 SLUG="hit1023/monster-ship"
-FILES="fps.html fps2d.html index.html viewer.html ogp.jpg fps.js fps2d.js stages.js audio.js main.js telemetry.js"
+FILES="fps.html fps2d.html index.html viewer.html ogp.jpg fps.js fps2d.js stages.js audio.js main.js telemetry.js credits.js"
 log() { echo "$(date '+%F %T') $*"; }
 sync_site() {
   for f in $FILES; do install -m 644 "$f" "$SITE/$f"; done
@@ -15,7 +15,7 @@ sync_site() {
   rsync -a --delete admin/ "$SITE/admin/"   # behind the admin login (see deploy/default.conf); monsters/ lives inside admin/
   rm -rf "$SITE/monsters"
 }
-health() { for _ in $(seq 1 20); do curl -fsS -m 3 http://127.0.0.1:8895/fps.html 2>/dev/null | grep -q "MONSTER SHIP" && curl -fsS -m 3 http://127.0.0.1:8895/stages.js >/dev/null 2>&1 && return 0; sleep 2; done; return 1; }
+health() { for _ in $(seq 1 20); do curl -fsS -m 3 http://127.0.0.1:8895/fps.html 2>/dev/null | grep -q "MONSTER SHIP" && curl -fsS -m 3 http://127.0.0.1:8895/stages.js >/dev/null 2>&1 && curl -fsS -m 3 http://127.0.0.1:8895/credits.js >/dev/null 2>&1 && return 0; sleep 2; done; return 1; }
 
 git fetch -q origin main
 OLD=$(git rev-parse HEAD); NEW=$(git rev-parse origin/main)
