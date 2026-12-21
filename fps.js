@@ -2780,7 +2780,10 @@ $('bShare').onclick = () => {
     const keep = lines.slice(0, lines.length - drop), t = head + keep.join('\n') + '\n' + (drop < 2 ? tags : '#MONSTERSHIP');
     if (wlen(t) + 24 <= 278 || keep.length <= 2) { text = t; break; }
   }
-  window.open('https://twitter.com/intent/tweet?text=' + encodeURIComponent(text) + '&url=' + encodeURIComponent('https://creature.s-quad.com/'), '_blank', 'noopener');
+  const full = text + '\nhttps://creature.s-quad.com/';
+  try { navigator.clipboard.writeText(full).catch(() => {}); } catch (e) {}   // the composer sometimes opens empty (app window / login redirect), so the text is also on the clipboard
+  toast('POST TEXT COPIED  //  PASTE IT IF THE X WINDOW OPENS EMPTY', 4200); { const b = $('bShare'), t0 = b.textContent; b.textContent = 'COPIED - PASTE IF EMPTY'; setTimeout(() => { b.textContent = t0; }, 4200); }
+  window.open('https://x.com/intent/post?text=' + encodeURIComponent(text) + '&url=' + encodeURIComponent('https://creature.s-quad.com/'), '_blank');
 };
 function setDiff(k) { diffKey = k; localStorage.setItem('c3d.diff', k); document.querySelectorAll('#diff button').forEach(b => b.classList.toggle('on', b.dataset.d === k)); $('bestTxt').textContent = best() ? 'BEST ' + best() : ''; }
 document.querySelectorAll('#diff button').forEach(b => b.onclick = () => setDiff(b.dataset.d)); setDiff(diffKey);
