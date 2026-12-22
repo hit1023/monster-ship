@@ -6163,6 +6163,13 @@ function resetWorld() {
   for (const kind in RETIRE) { const n = Math.round(cnt[kind] * stillAround(kind)); gone += cnt[kind] - n; cnt[kind] = n; }
   let room = Math.round(gone * 0.75);   // the newcomers hit harder, so not quite one for one
   for (let added = 1; room > 0 && added;) { added = 0; for (const [kind, max] of SUCCESSORS) if (room > 0 && cnt[kind] > 0 && cnt[kind] < max && stillAround(kind) === 1) { cnt[kind]++; room--; added++; } }
+  // there are far more kinds than a maze has room for: each stage fields its own mix, always including its two newest arrivals
+  const budget = Math.round(Math.min(36, 12 + STAGE * 0.6)), shuffle = k => hash(STAGE * 37 + Object.keys(ODD_FROM).indexOf(k) * 11);
+  const giants = ['queen', 'firstborn', 'throne'].filter(k => cnt[k] > 0).sort((a, b) => shuffle(a) - shuffle(b));
+  for (const k of giants.slice(STAGE >= 45 ? 2 : 1)) cnt[k] = 0;   // one giant a stage, two near the very end
+  const live = Object.keys(ODD_FROM).filter(k => cnt[k] > 0), newest = live.slice().sort((a, b) => ODD_FROM[b] - ODD_FROM[a]).slice(0, 2);
+  let room2 = budget;
+  for (const k of [...newest, ...live.filter(k => !newest.includes(k)).sort((a, b) => shuffle(a) - shuffle(b))]) { cnt[k] = Math.min(cnt[k], room2); room2 -= cnt[k]; }
   let nx = 0;
   const place = (n, fn) => { for (let i = 0; i < n; i++) for (let tries = 0; tries < 12; tries++) { const c = cells[nx++]; if (!c) return; if (fn(cellCenter(c[0], c[1]), i) !== null) break; } };
   place(cnt.infected, (c, i) => { spawnInfected(kinds[i % kinds.length], c); });
