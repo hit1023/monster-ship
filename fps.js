@@ -3848,7 +3848,7 @@ function endGame(win) {
   show('end', true); if (win) { clearFx(rank); flashA = 1; flashRGB = '255,225,150'; camShake = 0.6; }
 }
 let shareInfo = null;
-const SHARE_CARDS = ['blister', 'bone_stalker', 'butterfly', 'carrion_bird', 'crystal_crab', 'facehugger', 'flesh_turret', 'gelatin_cube', 'grave_baron', 'hell_fairy', 'hellcat', 'leviathan', 'maw', 'nurse', 'orbit_eye', 'shellback', 'slough', 'space_dragon', 'the_fog', 'crawler', 'splitter', 'rotten_crew', 'stitch'];   // one card per specimen: sprites/share/m/<name>.html + .jpg
+const SHARE_CARDS = ['blister', 'bone_stalker', 'butterfly', 'carrion_bird', 'crystal_crab', 'facehugger', 'flesh_turret', 'gelatin_cube', 'grave_baron', 'hell_fairy', 'hellcat', 'leviathan', 'maw', 'nurse', 'orbit_eye', 'shellback', 'slough', 'space_dragon', 'the_fog', 'crawler', 'splitter', 'rotten_crew', 'stitch', 'lasher', 'dripper', 'wire_child', 'tick', 'herd_thing', 'rock_maw', 'sand_leech', 'fly_swarm', 'egg_mother', 'hatchling', 'tumor', 'gut_snake', 'leech_queen', 'mirror', 'bell_head', 'angler', 'throne', 'firstborn'];   // one card per specimen: sprites/share/m/<name>.html + .jpg
 $('bShare').onclick = () => {
   if (!shareInfo) return; const s = shareInfo; const hn = $('handle').value.trim().slice(0, 16); localStorage.setItem('c3d.handle', hn);
   const wlen = t => [...t].reduce((a, c) => a + (c.charCodeAt(0) > 0x2fff ? 2 : 1), 0);   // X counts wide characters double; the link counts 23

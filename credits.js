@@ -1,6 +1,6 @@
 /* END ROLL.  Shown after the last door of the final stage (FINAL_STAGE in stages.js) opens; "#credits" in the URL plays it for a look.
    The text is data: add a line to CREDITS (or a name to MONSTERS) and it appears. Skip with a click / Esc / Enter, speed and pause have buttons. */
-export const MONSTERS = ['CREATURE-01', 'DUNE WORM', 'MANY-ARM', 'WIDOW', 'CHOIR', 'WARDEN', 'HELLCAT', 'SPACE DRAGON', 'LEVIATHAN', 'GRAVE BARON', 'THE FOG', 'HELL FAIRY', 'BRUTE', 'GORGER', 'PALE THING', 'SKIN-WALKER', 'BUTTERFLY', 'HOUND', 'BROOD', 'SPORE', 'SKITTER', 'FACEHUGGER', 'SHELLBACK', 'SLOUGH', 'ORBIT EYE', 'CRYSTAL CRAB', 'GELATIN CUBE', 'MAW', 'NURSE', 'CARRION BIRD', 'BONE STALKER', 'BLISTER', 'FLESH TURRET', 'CRAWLER', 'SPLITTER', 'ROTTEN CREW', 'STITCH'];
+export const MONSTERS = ['CREATURE-01', 'DUNE WORM', 'MANY-ARM', 'WIDOW', 'CHOIR', 'WARDEN', 'HELLCAT', 'SPACE DRAGON', 'LEVIATHAN', 'GRAVE BARON', 'THE FOG', 'HELL FAIRY', 'BRUTE', 'GORGER', 'PALE THING', 'SKIN-WALKER', 'BUTTERFLY', 'HOUND', 'BROOD', 'SPORE', 'SKITTER', 'FACEHUGGER', 'SHELLBACK', 'SLOUGH', 'ORBIT EYE', 'CRYSTAL CRAB', 'GELATIN CUBE', 'MAW', 'NURSE', 'CARRION BIRD', 'BONE STALKER', 'BLISTER', 'FLESH TURRET', 'CRAWLER', 'SPLITTER', 'ROTTEN CREW', 'STITCH', 'LASHER', 'DRIPPER', 'WIRE-CHILD', 'TICK', 'HERD-THING', 'ROCK MAW', 'SAND LEECH', 'FLY SWARM', 'EGG-MOTHER', 'HATCHLING', 'TUMOR', 'GUT SNAKE', 'LEECH QUEEN', 'MIRROR', 'DROWNED', 'BELL-HEAD', 'ANGLER', 'THRONE', 'FIRSTBORN'];
 export const CREDITS = [
   { role: 'CREATOR', name: 'Hit' },
   { role: '3D GRAPHICS', name: 'Claude' },
@@ -48,6 +48,25 @@ const NOTES = {
   'SPLITTER': 'Killing it is how you get two.',
   'ROTTEN CREW': 'The suit is still on duty. The crew member is not.',
   'STITCH': 'Whoever sewed it was not trying to help.',
+  'LASHER': 'Its spine does not end where yours would.',
+  'DRIPPER': 'Look up before you walk under it.',
+  'WIRE-CHILD': 'Something is pulling the strings. Badly.',
+  'TICK': 'Full is not the same as finished.',
+  'HERD-THING': 'There is never just one.',
+  'ROCK MAW': 'That rock was not there a minute ago.',
+  'SAND LEECH': 'It goes for the ankles, and stays.',
+  'FLY SWARM': 'You will hear it for the rest of the deck.',
+  'EGG-MOTHER': 'Kill the mother first. She will not wait.',
+  'HATCHLING': 'It cries like something you know.',
+  'TUMOR': 'The wall has been getting worse.',
+  'GUT SNAKE': 'It was under the floor the whole time.',
+  'LEECH QUEEN': 'She only gets healthier. Stay away from the mouth.',
+  'MIRROR': 'It moves like you, half a second late.',
+  'DROWNED': 'Nobody drained the lower decks.',
+  'BELL-HEAD': 'When it rings, everything answers.',
+  'ANGLER': 'Do not go toward the light.',
+  'THRONE': 'It does not need to stand up.',
+  'FIRSTBORN': 'The first one. It remembers the roar.',
 };
 const ARSENAL = ['PULSE RIFLE', 'SCATTER GUN', 'TWIN SCATTER', 'ARC CASTER', 'ROCKET LAUNCHER', 'NAIL GUN', 'RAILGUN', 'GRENADE LAUNCHER', 'AXE'];
 const DECKS = ['DERELICT', 'SAND DECK', 'THE HIVE', 'CRYO DECK', 'BIO LAB', 'OUTER HULL', 'CARGO BAY', 'ENGINE ROOM', 'THE NEST', 'WASTE TUNNELS', 'CONTROL DECK', 'REACTOR CORE', "THE DRAGON'S HOLD"];
