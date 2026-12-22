@@ -41,6 +41,8 @@ const NOTES = {
 };
 const ARSENAL = ['PULSE RIFLE', 'SCATTER GUN', 'TWIN SCATTER', 'ARC CASTER', 'ROCKET LAUNCHER', 'NAIL GUN', 'RAILGUN', 'GRENADE LAUNCHER', 'AXE'];
 const DECKS = ['DERELICT', 'SAND DECK', 'THE HIVE', 'CRYO DECK', 'BIO LAB', 'OUTER HULL', 'CARGO BAY', 'ENGINE ROOM', 'THE NEST', 'WASTE TUNNELS', 'CONTROL DECK', 'REACTOR CORE', "THE DRAGON'S HOLD"];
+import * as snd from './audio.js';   // namespace import: an older cached audio.js must not stop the game from loading
+
 const CSS = `
 #cr{position:fixed;inset:0;z-index:99999;background:#000;color:#e8e4da;overflow:hidden;font-family:"Hiragino Mincho ProN","Yu Mincho",Georgia,serif;user-select:none;animation:crIn 1.2s ease}
 @keyframes crIn{from{opacity:0}to{opacity:1}}
@@ -68,6 +70,9 @@ const CSS = `
 #cr button{appearance:none;border:1px solid #262c2f;background:rgba(10,12,13,.82);color:#e8e4da;padding:8px 14px;font:700 12.5px ui-monospace,Menlo,monospace;letter-spacing:.06em;border-radius:3px;cursor:pointer;min-height:36px}
 #cr button:hover{border-color:#4a5458}
 #cr button.pri{background:#c0271f;border-color:#c0271f;color:#fff}
+#cr .gate{position:absolute;inset:0;z-index:4;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:12px;padding-bottom:22vh;background:rgba(0,0,0,.35);cursor:pointer}
+#cr .gate button{font-size:15px;padding:14px 34px;letter-spacing:.2em}
+#cr .gate span{font:12px ui-monospace,Menlo,monospace;letter-spacing:.2em;color:#b9b4a6}
 #cr .fin{position:absolute;left:0;right:0;bottom:44px;display:none;gap:10px;justify-content:center;z-index:3;flex-wrap:wrap;padding:0 16px}
 #cr .fin.on{display:flex}
 @media (max-aspect-ratio:1/1){#cr .trk{width:100%}#cr .shade{background:rgba(0,0,0,.52)}#cr .pic{background-position:66% 50%}}`;
@@ -87,25 +92,27 @@ export function runCredits(run = {}) {
   rows.push('<div class="rule"></div>', E('role', 'IN MEMORY OF'), pic('the crew'), E('nm s mon', 'THE CREW'), E('note', 'who sat down against the walls and did not get up'));
   rows.push('<div class="rule"></div>', E('nt', '艦内の調査は、これで終わりではない。\n新たな区画は、まだ開かれていない。'), E('end', 'THE END'), E('nt', 'THANK YOU FOR PLAYING'), '<div style="height:60px"></div>');
   root.innerHTML = `<div class="bg"></div><div class="pic"></div><div class="shade"></div><div class="trk">${rows.join('')}</div><div class="vg"></div><div class="sc"></div>
-    <div class="ctl"><button data-a="p">PAUSE</button><button data-a="s">SPEED x1</button><button data-a="k">SKIP</button></div>
+    <div class="ctl"><button data-a="m">SOUND ${snd.isMuted() ? 'OFF' : 'ON'}</button><button data-a="p">PAUSE</button><button data-a="s">SPEED x1</button><button data-a="k">SKIP</button></div>
     <div class="fin"><button class="pri" data-a="r">WATCH AGAIN</button><button data-a="n">NEW GAME (STAGE 1)</button><button data-a="t">TITLE</button></div>`;
   document.body.appendChild(root);
   const art = new Image(); art.onload = () => root.querySelector('.pic').classList.add('on'); art.src = '/sprites/ending.webp';
   const trk = root.querySelector('.trk'), fin = root.querySelector('.fin'), ctl = root.querySelector('.ctl');
-  let y = innerHeight * 0.92, speed = 1, paused = false, last = null, raf = 0, done = false;
+  let gate = null, y = innerHeight * 0.92, speed = 1, paused = false, last = null, raf = 0, done = false;
   const endY = () => -(trk.scrollHeight - innerHeight * 0.42);
   const finish = () => { done = true; y = endY(); trk.style.transform = `translateY(${y}px)`; ctl.style.display = 'none'; fin.classList.add('on'); };
   const step = ts => {
     if (done) return; if (last === null) last = ts; const dt = Math.min(0.05, (ts - last) / 1000); last = ts;
-    if (!paused) y -= 64 * speed * dt; trk.style.transform = `translateY(${y}px)`;
+    if (!paused && !gate) y -= 64 * speed * dt; trk.style.transform = `translateY(${y}px)`;
     if (y <= endY()) return finish(); raf = requestAnimationFrame(step);
   };
-  const again = () => { done = false; fin.classList.remove('on'); ctl.style.display = 'flex'; y = innerHeight * 0.92; last = null; cancelAnimationFrame(raf); raf = requestAnimationFrame(step); };
-  const key = e => { if (!done && (e.key === 'Escape' || e.key === 'Enter')) { e.preventDefault(); finish(); } };
+  const again = () => { snd.ending && snd.ending.start(); done = false; fin.classList.remove('on'); ctl.style.display = 'flex'; y = innerHeight * 0.92; last = null; cancelAnimationFrame(raf); raf = requestAnimationFrame(step); };
+  const key = e => { if (gate) { e.preventDefault(); return open(); } if (!done && (e.key === 'Escape' || e.key === 'Enter')) { e.preventDefault(); finish(); } };
   document.addEventListener('keydown', key, true);
   root.addEventListener('click', e => {
+    if (gate) return open();
     const a = e.target.dataset && e.target.dataset.a; if (!a) return;
-    if (a === 'p') { paused = !paused; e.target.textContent = paused ? 'RESUME' : 'PAUSE'; }
+    if (a === 'm') { const m = !snd.isMuted(); snd.setMuted(m); e.target.textContent = 'SOUND ' + (m ? 'OFF' : 'ON'); }
+    else if (a === 'p') { paused = !paused; snd.ending && snd.ending.pause(paused); e.target.textContent = paused ? 'RESUME' : 'PAUSE'; }
     else if (a === 's') { speed = speed >= 4 ? 1 : speed * 2; e.target.textContent = 'SPEED x' + speed; }
     else if (a === 'k') finish();
     else if (a === 'r') again();
@@ -113,5 +120,16 @@ export function runCredits(run = {}) {
     else if (a === 't') { try { localStorage.setItem('c3d.stage', '1'); localStorage.removeItem('c3d.carry'); } catch (x) {} location.href = '/'; }
   });
   raf = requestAnimationFrame(step);
+  // sound: browsers only allow it after a click or key, so opening #credits directly waits behind a PLAY button
+  const play = () => snd.ending && snd.ending.start();
+  const open = () => { if (!gate) return; gate.remove(); gate = null; last = null; play(); };
+  let A = null; try { A = snd.ac(); } catch (e) {}
+  if (A && snd.ending) {
+    const check = () => {
+      if (A.state === 'running') return play();
+      gate = document.createElement('div'); gate.className = 'gate'; gate.innerHTML = '<button class="pri">PLAY</button><span>SOUND ' + (snd.isMuted() ? 'OFF' : 'ON') + '</span>'; root.appendChild(gate);
+    };
+    Promise.race([A.resume(), new Promise(r => setTimeout(r, 350))]).then(check, check);
+  }
   return root;
 }

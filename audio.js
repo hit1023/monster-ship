@@ -268,3 +268,58 @@ export function clearFx(rank) {
     const off = () => { if (!end.classList.contains('show')) { end.classList.remove('win'); clearInterval(iv); } }; const iv = setInterval(off, 500);
   } catch (e) {}
 }
+
+/* ---- ending theme (end roll): an original piece, played live. D minor at first, opening into F major.
+   Form: intro, A, A with strings, B (lift), C (quiet), B; then round again from A. */
+const CH = { Dm: [50, 57, 62, 65], Bb: [46, 53, 58, 62], F: [53, 60, 65, 69], C: [48, 55, 60, 64], Gm: [43, 50, 55, 58], A: [45, 52, 57, 61] };
+const TUNE_A = [[[0, 69, 1.5], [1.5, 74, .5], [2, 76, 2]], [[0, 77, 1.5], [1.5, 76, .5], [2, 74, 2]], [[0, 72, 1], [1, 69, 1], [2, 72, 2]], [[0, 76, 3], [3, 74, 1]],
+  [[0, 69, 1.5], [1.5, 74, .5], [2, 77, 2]], [[0, 82, 1.5], [1.5, 81, .5], [2, 77, 2]], [[0, 79, 1], [1, 77, 1], [2, 74, 2]], [[0, 73, 4]]];
+const TUNE_B = [[[0, 81, 2], [2, 79, 1], [3, 77, 1]], [[0, 79, 2.5], [2.5, 76, .5], [3, 72, 1]], [[0, 77, 2], [2, 76, 1], [3, 74, 1]], [[0, 74, 1.5], [1.5, 77, .5], [2, 82, 2]],
+  [[0, 84, 2], [2, 81, 1], [3, 77, 1]], [[0, 79, 2], [2, 76, 2]], [[0, 77, 1], [1, 79, 1], [2, 81, 1], [3, 82, 1]], [[0, 84, 4]]];
+const TUNE_C = [[[0, 74, 4]], [[2, 69, 2]], [[0, 70, 3], [3, 72, 1]], [[0, 69, 4]], [[0, 74, 2], [2, 79, 2]], [[0, 77, 4]], [[0, 76, 4]], [[0, 73, 4]]];
+const PARTS = (() => {
+  const sec = (chords, tune, o) => chords.split(' ').map((c, i) => Object.assign({ c, m: tune && tune[i] }, o));
+  const A = 'Dm Bb F C Dm Bb Gm A', B = 'F C Dm Bb F C Bb C';
+  return [...sec('Dm Bb F C', null, { pad: .6 }), ...sec(A, TUNE_A, { pad: .8, bass: 1 }), ...sec(A, TUNE_A, { pad: 1, bass: 1, str: 1 }),
+    ...sec(B, TUNE_B, { pad: 1, bass: 1, str: 1, drum: 1 }), ...sec('Gm Dm Bb F Gm Dm A A', TUNE_C, { pad: .7 }), ...sec(B, TUNE_B, { pad: 1.1, bass: 1, str: 1, drum: 1 })];
+})();
+const hz = n => 440 * Math.pow(2, (n - 69) / 12);
+let end = null;
+function voice(bus, type, f, t, dur, gain, o = {}) {
+  const x = AC.createOscillator(), g = AC.createGain(), a = o.a || .008; x.type = type; x.frequency.value = f; if (o.det) x.detune.value = o.det;
+  g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(gain, t + a);
+  if (o.hold) { g.gain.setValueAtTime(gain, t + Math.max(a, dur - .1)); g.gain.linearRampToValueAtTime(0.0001, t + dur + (o.rel || .6)); }
+  else g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  let n = x; if (o.lp) { const fl = AC.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = o.lp; x.connect(fl); n = fl; }
+  n.connect(g); g.connect(bus.dry); g.connect(bus.wet); x.start(t); x.stop(t + dur + (o.rel || .6) + .05);
+}
+function endBar(bus, p, t, beat) {
+  const n = CH[p.c], bar = beat * 4;
+  for (const [i, m] of n.slice(1).entries()) for (const det of [-7, 7]) voice(bus, 'sawtooth', hz(m), t, bar, .016 * p.pad, { a: 1.1, hold: true, rel: 1.2, det, lp: 900 + i * 250 });
+  const arp = [n[0] + 12, n[1] + 12, n[2] + 12, n[3] + 12, n[2] + 12, n[1] + 12, n[2] + 12, n[1] + 12];   // broken chord, soft keys
+  arp.forEach((m, i) => { voice(bus, 'triangle', hz(m), t + i * beat / 2, 1.5, i % 4 ? .045 : .062); voice(bus, 'sine', hz(m + 12), t + i * beat / 2, .7, .012); });
+  if (p.bass) { voice(bus, 'sine', hz(n[0] - 12), t, bar, .17, { a: .06, hold: true, rel: .3 }); voice(bus, 'triangle', hz(n[0]), t, bar, .035, { a: .2, hold: true, rel: .3, lp: 500 }); }
+  for (const [b, m, len] of p.m || []) {
+    const at = t + b * beat, d = len * beat;
+    voice(bus, 'sine', hz(m), at, d + 1.2, .15); voice(bus, 'triangle', hz(m), at, d * .8 + .5, .055); voice(bus, 'sine', hz(m + 12), at, .8, .022);
+    if (p.str) for (const det of [-9, 9]) voice(bus, 'sawtooth', hz(m - 12), at, d, .026, { a: .22, hold: true, rel: .35, det, lp: 2200 });
+  }
+  if (p.drum) for (const b of [0, 2, 3.5]) { const x = AC.createOscillator(), g = AC.createGain(), at = t + b * beat; x.frequency.setValueAtTime(95, at); x.frequency.exponentialRampToValueAtTime(42, at + .3); g.gain.setValueAtTime(b === 3.5 ? .14 : .32, at); g.gain.exponentialRampToValueAtTime(0.0001, at + .7); x.connect(g); g.connect(bus.dry); g.connect(bus.wet); x.start(at); x.stop(at + .75); }
+}
+export const ending = {
+  start() {
+    try {
+      ac(); this.stop(); music.stop();
+      const dry = AC.createGain(), wet = AC.createGain(); dry.gain.value = 0.9; wet.gain.value = 0.75; dry.connect(master); wet.connect(sendRev);
+      const bus = { dry, wet }, beat = 60 / 66; let i = 0, next = AC.currentTime + 0.15;
+      // a long look-ahead, so a throttled background tab does not leave holes
+      const step = () => { while (next < AC.currentTime + 1.6) { endBar(bus, PARTS[i], next, beat); next += beat * 4; if (++i >= PARTS.length) i = 4; } };
+      step(); end = { bus, timer: setInterval(step, 200) };
+    } catch (e) {}
+  },
+  stop() {
+    if (!end) return; clearInterval(end.timer); const { dry, wet } = end.bus; end = null;
+    for (const g of [dry, wet]) { g.gain.setTargetAtTime(0, AC.currentTime, 0.15); setTimeout(() => g.disconnect(), 1500); }
+  },
+  pause(on) { if (AC) on ? AC.suspend() : AC.resume(); },
+};
