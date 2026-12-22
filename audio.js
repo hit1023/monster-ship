@@ -62,6 +62,10 @@ export const sfx = {
   boom(big = 1) { try { const b = typeof big === 'number' ? big : 1; nz(0.02, 8000, 2000, 0.8, { type: 'highpass' }); osc(90, 18, 1.5 * b, 1.0, 'sine', { rev: 0.5 }); osc(180, 30, 0.9 * b, 0.6, 'sawtooth', { dist: 2, lp: 700 }); nz(1.6 * b, 3000, 70, 1.0, { rev: 1.0 }); for (let i = 0; i < 9; i++) nz(0.12, 3000 - i * 200, 400, 0.22, { at: 0.12 + i * 0.09 + Math.random() * 0.06, type: 'bandpass', q: 1.5, rev: 0.4 }); } catch (e) {} },
   hit(head) { try { nz(0.05, head ? 5000 : 3000, 800, 0.25, { type: 'bandpass', q: 2 }); osc(head ? 1500 : 700, head ? 600 : 200, 0.08, head ? 0.18 : 0.2, 'triangle'); osc(120, 60, 0.08, 0.3, 'sine'); } catch (e) {} },
   boss() { try { nz(0.5, 1800, 120, 0.7, { rev: 0.8 }); osc(120, 32, 0.6, 0.7, 'sawtooth', { dist: 3, lp: 900 }); } catch (e) {} },
+  // railgun: a whine that climbs while the trigger is held, a ping at full, then the whole deck shakes
+  railCharge() { try { osc(90, 1500, 1.1, 0.16, 'sawtooth', { lp: 2600, vib: 22, vibd: 30, rev: 0.3 }); osc(45, 380, 1.1, 0.14, 'square', { lp: 900 }); nz(1.1, 400, 5000, 0.08, { type: 'bandpass', q: 4 }); } catch (e) {} },
+  railReady() { try { osc(1900, 2500, 0.18, 0.2, 'sine', { rev: 0.5 }); } catch (e) {} },
+  railFire(k = 1) { try { nz(0.08, 9000, 3000, 0.7 * k, { type: 'highpass' }); nz(1.2 * k + 0.3, 2400, 60, 0.75, { rev: 0.7 }); osc(1700, 60, 0.7, 0.3 * k, 'sawtooth', { dist: 4, lp: 4000, rev: 0.6 }); osc(110, 24, 1.0, 0.7 * k, 'sine'); } catch (e) {} },
   charge() { try { osc(120, 900, 0.5, 0.2, 'sawtooth', { dist: 2, lp: 1800, rev: 0.4 }); nz(0.5, 300, 3000, 0.15, { type: 'bandpass', q: 3 }); } catch (e) {} },
   hurt() { try { nz(0.2, 900, 120, 0.7, { rev: 0.2 }); osc(110, 40, 0.28, 0.6, 'sine'); vocal(180, 110, 0.3, 0.2, O, { type: 'sawtooth' }); } catch (e) {} },
   // a dog that is after you: two sharp barks, or a growl into one hard bark just before it pounces

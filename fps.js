@@ -2591,7 +2591,7 @@ const oliveM = new THREE.MeshStandardMaterial({ color: 0x4a5a2c, metalness: 0.4,
   bx(0.01, 0.04, 0.3, gunD, 0.066, 0.0, -0.05); bx(0.01, 0.04, 0.3, gunD, -0.066, 0.0, -0.05);
   addHands(k, [0.0, -0.08, -0.3], [0.0, -0.18, 0.06]);
 }
-let gunRail, gunGren, gunAxe, axeT = 0, railT = 0; const railBeams = [];
+let gunRail, gunGren, gunAxe, axeT = 0, railT = 0;
 const woodAxe = new THREE.MeshStandardMaterial({ color: 0x6a4424, roughness: 0.6, metalness: 0.1 });
 { // RAILGUN: long twin rails, glowing channel, coil rings
   const k = gunKit(), { bx, cz, torus } = k; gunRail = k.gun;
@@ -2658,7 +2658,7 @@ function tryFire() {
   else if (id === 'shotgun') { if (wst.ammo.shells <= 0) { dry(); return; } wst.ammo.shells--; fireShotgun(); player.cd = WEAPONS.shotgun.rate; }
   else if (id === 'twin') { if (wst.ammo.shells < 2) { dry(); return; } wst.ammo.shells -= 2; fireTwin(); player.cd = WEAPONS.twin.rate; }
   else if (id === 'rocket') { if (wst.ammo.rockets < 1) { dry(); return; } wst.ammo.rockets--; fireRocket(); player.cd = WEAPONS.rocket.rate; }
-  else if (id === 'rail') { if (railT > 0) return; if (wst.ammo.cells < 10) { dry(); return; } railT = 1.2; sfx.plasma(0.45); sfx.swap(); player.cd = WEAPONS.rail.rate; }
+  else if (id === 'rail') { if (railT > 0) return; if (wst.ammo.cells < 10) { dry(); return; } railT = 0.001; sfx.railCharge(); }
   else if (id === 'grenade') { if (wst.ammo.grenades < 1) { dry(); return; } wst.ammo.grenades--; fireGrenade(); player.cd = WEAPONS.grenade.rate; }
   else if (id === 'axe') { swingAxe(); player.cd = WEAPONS.axe.rate; }
   else if (id === 'nail') { if (wst.ammo.nails < 1) { dry(); return; } wst.ammo.nails--; fireNail(); player.cd = WEAPONS.nail.rate; }
@@ -2680,14 +2680,74 @@ const bolts = [], boltGeo = new THREE.SphereGeometry(0.1, 12, 10), boltMat = new
 const boltHalo = new THREE.MeshBasicMaterial({ color: 0x3ab8ff, transparent: true, opacity: 0.28, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
 const burstLight = new THREE.PointLight(0x58c8ff, 0, 14, 1.4); scene.add(burstLight); let burstT = 0, burstBig = 1;
 function fireNail() { shotsF++; sfx.shot(0.55); vmKick = 0.7; vmFlashT = 0.6; vmFlash.scale.setScalar(0.3); camShake = Math.max(camShake, 0.06); traceShot(0.035, 0.5); }
-function fireRail() {
-  shotsF++; sfx.shotgun(1.5); sfx.plasma(1.3); vmKick = 5.4; vmFlashT = 1; vmFlash.scale.setScalar(1.3); camShake = Math.max(camShake, 0.8); recoilKick(0.2, 0.02);
-  const o = camera.getWorldPosition(new THREE.Vector3()), d = camera.getWorldDirection(new THREE.Vector3()); let end = o.clone().addScaledVector(d, 60);
-  for (let i = 0; i < 9; i++) { const r = traceShot(0, 9, o, d); if (!r) break; end = o.clone().addScaledVector(d, r.t); if (r.kind === 'wall' || !r.kind) break; o.addScaledVector(d, r.t + 0.55); }
-  vmMuzzle.getWorldPosition(_mpos); const a = _mpos.clone(), len = Math.max(0.5, a.distanceTo(end));
-  const m = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, len, 8, 1, true), new THREE.MeshBasicMaterial({ color: 0x9ee0ff, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
-  m.position.copy(a).lerp(end, 0.5); m.lookAt(end); m.rotateX(Math.PI / 2); scene.add(m); railBeams.push({ m, t: 0 });
-  spark(end, 1.2, 0x9ee0ff); burstLight.color.setHex(0x9ee0ff); burstLight.position.copy(end); burstT = 1;
+/* RAILGUN: hold to charge, release to let go. The beam fills the passage, goes through everything and stops only at the wall. */
+const RAIL_FULL = 1.05, RAIL_MIN = 0.25, railFx = [];
+const addMat = (color, opacity) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+const railOrb = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), addMat(0xaee8ff, 0.95)), railHalo = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), addMat(0x2a8cff, 0.35));
+railOrb.visible = railHalo.visible = false; scene.add(railOrb, railHalo);
+function railChargeTick(dt, t) {
+  if (railT > 0 && (wst.cur !== 'rail' || wst.pend || player.hp <= 0)) railT = 0;
+  const on = railT > 0; railOrb.visible = railHalo.visible = on; $('charge').style.display = on ? 'block' : 'none';
+  if (!on) return;
+  const before = railT; railT += dt; const k = Math.min(1, (railT - 0.001) / RAIL_FULL);
+  if (before < RAIL_FULL && railT >= RAIL_FULL) { sfx.railReady(); toast('FULL CHARGE  //  RELEASE', 900); }
+  wRotZ += Math.sin(t * 70) * 0.018 * k; wOffY += 0.015 * k + Math.sin(t * 90) * 0.004 * k; camShake = Math.max(camShake, 0.14 * k);
+  vmMuzzle.getWorldPosition(_mpos); railOrb.position.copy(_mpos); railHalo.position.copy(_mpos); railOrb.scale.setScalar(0.012 + 0.05 * k + Math.random() * 0.008); railHalo.scale.setScalar(0.03 + 0.12 * k + Math.random() * 0.025);
+  if (Math.random() < 0.25 + k * 0.5) spark(_mpos.clone().add(V3((Math.random() - 0.5) * 0.3, (Math.random() - 0.5) * 0.3, (Math.random() - 0.5) * 0.3)), 0.06 + 0.12 * k, 0x9ee0ff);
+  $('chargeFill').style.width = (k * 100) + '%'; $('charge').classList.toggle('full', k >= 1);
+  if (!mouseDown || railT > 2.6) {   // let go (or it cannot hold any longer)
+    const held = Math.min(railT, RAIL_FULL); railT = 0; railOrb.visible = railHalo.visible = false; $('charge').style.display = 'none';
+    if (held >= RAIL_MIN && wst.ammo.cells >= 10) { wst.ammo.cells -= 10; fireRail(held / RAIL_FULL); player.cd = 0.9; }
+  }
+}
+const streakC = document.createElement('canvas'); streakC.width = 128; streakC.height = 256;
+{ const g = streakC.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, 128, 256); for (let i = 0; i < 150; i++) { const x = Math.random() * 128, y = Math.random() * 256, h = 20 + Math.random() * 90, v = 90 + Math.random() * 165 | 0; g.fillStyle = `rgb(${v * 0.5 | 0},${v * 0.85 | 0},${v})`; g.fillRect(x, y, 1 + Math.random() * 2, h); g.fillRect(x, y - 256, 1.5, h); } }
+function beamGeo(len, R) {   // thin at the muzzle so it does not blind the shooter, full width a few metres out
+  const pts = []; for (let i = 0; i <= 14; i++) { const d = len * (i / 14) ** 1.6, u = Math.min(1, d / 4.5); pts.push(new THREE.Vector2(0.03 + (R - 0.03) * u * u * (3 - 2 * u), d)); }
+  return new THREE.LatheGeometry(pts, 20);
+}
+function fireRail(k = 1) {
+  shotsF++; sfx.railFire(k); vmKick = 4 + 4 * k; vmFlashT = 0.6; vmFlash.scale.setScalar(0.35 + 0.3 * k); camShake = Math.max(camShake, 0.7 + 1.1 * k); recoilKick(0.14 + 0.18 * k, 0.03); flashA = 0.08 + 0.14 * k; flashRGB = '150,220,255';
+  const o = camera.getWorldPosition(new THREE.Vector3()), d = camera.getWorldDirection(new THREE.Vector3());
+  const len = Math.min(60, rayWorld(o, d, 60)), end = o.clone().addScaledVector(d, len), R = 0.35 + 1.35 * k * k, dmg = (70 + 260 * k * k) * power();
+  const hits = (c, r) => { const v = c.clone().sub(o), u = clamp(v.dot(d), 0, len); return v.addScaledVector(d, -u).length() < R + r && losClear(o.x, o.z, c.x, c.z); };
+  const any = list => list.some(s => hits(s.c, s.r));
+  let n = 0; const mark = c => { n++; spark(c, 0.9, 0xbfeaff); };
+  for (const e of infected) if (!e.dead && any(infectedSpheres(e))) { mark(V3(e.pos.x, 1, e.pos.z)); e.hp -= dmg; e.flash = 1; if (e.hp <= 0) killInfected(e); else alertInfected(e); }
+  for (const q of [...skitters]) if (hits(V3(q.pos.x, q.g.position.y + 0.45, q.pos.z), 0.5)) { mark(V3(q.pos.x, 0.5, q.pos.z)); q.hp -= dmg; if (q.hp <= 0) killSkitter(q, false); }
+  for (const q of [...shellbacks]) if (hits(V3(q.pos.x, 0.95, q.pos.z), 0.65)) { mark(V3(q.pos.x, 1, q.pos.z)); q.hp -= dmg * 0.7; q.flash = 1; if (q.hp <= 0) killShellback(q, false); }
+  for (const q of [...sloughs]) if (hits(V3(q.pos.x, 0.6, q.pos.z), 0.8)) { mark(V3(q.pos.x, 0.6, q.pos.z)); q.hp -= dmg; q.flash = 1; if (q.hp <= 0) killSlough(q, false); }
+  for (const q of [...huggers]) if (q === hugOn || hits(V3(q.pos.x, q.h + 0.2, q.pos.z), 0.3)) { mark(V3(q.pos.x, q.h + 0.2, q.pos.z)); q.hp -= dmg; q.flash = 1; if (q.hp <= 0) killHugger(q, false); }
+  for (const q of [...oddities]) { const b = oddBody(q); if (hits(b.c, b.r)) { mark(b.c); hurtOdd(q, dmg); } }
+  for (const q of barrels) if (q.alive && hits(V3(q.x, 0.7, q.z), 0.5)) explodeBarrel(q);
+  if (gStage === 'mid' && !brute.dead && any(bruteSpheres())) { mark(V3(brute.pos.x, 1.2, brute.pos.z)); damageBrute(dmg, false); }
+  if (gStage === 'mid' && any(fogSpheres())) { mark(V3(fog.pos.x, 1, fog.pos.z)); damageFog(dmg); }
+  if (gStage === 'main' && !boss.dormant && !boss.dead && cineT <= 0 && any(bossSpheres())) { mark(V3(boss.pos.x, 1.3, boss.pos.z)); damageBoss(dmg, false); }
+  if (n) { shotsH++; hitmarker(true); sfx.hit(true); }
+  secretShot(end, d); if (k >= 0.9) secretShot(end, d);
+  /* the light: a white core inside two blue sheaths, rings racing down it, a blast where it meets the wall */
+  const a = o.clone().addScaledVector(d, 0.9).add(V3(0, -0.2, 0)), run = end.clone().sub(a), L = Math.max(0.5, run.length()), dir = run.normalize(), q = new THREE.Quaternion().setFromUnitVectors(UP, dir);   // down the middle of the passage, not off to the side with the gun
+  const sheath = (rad, col, op, rep, speed) => {
+    const mat = addMat(col, op); if (rep) { mat.map = new THREE.CanvasTexture(streakC); mat.map.wrapS = mat.map.wrapT = THREE.RepeatWrapping; mat.map.repeat.set(rep, Math.max(1, L / 7)); }
+    const m = new THREE.Mesh(beamGeo(L, rad), mat); m.position.copy(a); m.quaternion.copy(q); scene.add(m); railFx.push({ m, t: 0, life: 0.8, op, kind: 'beam', speed });
+  };
+  sheath(R * 0.16, 0xe8faff, 0.9, 0, 0); sheath(R * 0.45, 0x9ad8ff, 1, 3, 3.2); sheath(R * 0.75, 0x4a9cff, 1, 4, 2.3); sheath(R * 1.05, 0x3a6cff, 0.95, 5, 1.6);
+  for (let h = 0; h < 3; h++) {   // lightning winding round the beam
+    const side = new THREE.Vector3(1, 0, 0).applyQuaternion(q), up = new THREE.Vector3(0, 0, 1).applyQuaternion(q), pts = [];
+    for (let s2 = 2.2; s2 < L; s2 += 0.45) { const an = s2 * 1.5 + h * 2.094, rr = R * 0.9 * clamp((s2 - 1.5) / 5, 0.1, 1) * (0.85 + Math.random() * 0.3); pts.push(a.clone().addScaledVector(dir, s2).addScaledVector(side, Math.cos(an) * rr).addScaledVector(up, Math.sin(an) * rr)); }
+    if (pts.length > 2) { const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0), pts.length * 2, 0.012 + 0.018 * k, 5), addMat(0xbfe8ff, 0.9)); scene.add(m); railFx.push({ m, t: 0, life: 0.6, op: 0.9, kind: 'arc' }); }
+  }
+  for (let s2 = 2.6; s2 < L; s2 += 2.1) { const m = new THREE.Mesh(new THREE.TorusGeometry(R * 1.02, 0.018 + 0.022 * k, 6, 36), addMat(0x6ac0ff, 0.85)); m.position.copy(a).addScaledVector(dir, s2); m.lookAt(end); scene.add(m); railFx.push({ m, t: -s2 * 0.004, life: 0.6, op: 0.85, kind: 'ring' }); }
+  for (let i = 0; i < 3; i++) { const m = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.55, 40), addMat(i ? 0x3aa8ff : 0xbfe8ff, 0.7)); m.position.copy(end).addScaledVector(dir, -0.12 - i * 0.05); m.lookAt(a); scene.add(m); railFx.push({ m, t: -i * 0.09, life: 0.55, op: 0.7, kind: 'shock', grow: 2 + R * 2.4 }); }
+  for (let i = 0; i < 14; i++) spark(end.clone().add(V3((Math.random() - 0.5) * R * 2, (Math.random() - 0.5) * R * 2, (Math.random() - 0.5) * R * 2)).addScaledVector(dir, -0.3), 0.5 + Math.random() * 1.4 * k, i % 3 ? 0x9ee0ff : 0xffffff);
+  burstLight.color.setHex(0x9ee0ff); burstLight.position.copy(end).addScaledVector(dir, -0.8); burstT = 1;
+}
+function updateRailFx(dt) {
+  for (let i = railFx.length - 1; i >= 0; i--) {
+    const f = railFx[i]; f.t += dt; const u = Math.max(0, f.t / f.life); f.m.visible = f.t >= 0; f.m.material.opacity = f.op * Math.max(0, 1 - u * u);
+    if (f.kind === 'beam') { const w = 1 - u * 0.55 + Math.sin(f.t * 90) * 0.05; f.m.scale.set(w, 1, w); if (f.m.material.map) { f.m.material.map.offset.y -= dt * f.speed; f.m.material.map.offset.x += dt * 0.25; } } else if (f.kind === 'ring') f.m.scale.setScalar(1 + u * 0.7); else if (f.kind === 'shock') f.m.scale.setScalar(1 + u * f.grow);
+    if (u >= 1) { scene.remove(f.m); f.m.geometry.dispose(); f.m.material.map?.dispose(); f.m.material.dispose(); railFx.splice(i, 1); }
+  }
 }
 function fireGrenade() {
   shotsF++; sfx.shotgun(0.8); sfx.pump(); vmKick = 3.2; vmFlashT = 0.7; vmFlash.scale.setScalar(0.6); camShake = Math.max(camShake, 0.45); recoilKick(0.12, 0.02); startLoad(1.3, 1);
@@ -2834,9 +2894,8 @@ function updateWeapons(dt, t) {
   if (wst.pumpT > 0) wst.pumpT = Math.max(0, wst.pumpT - dt);
   const ease = x => x * x * (3 - 2 * x), sw = ease(wst.swT);
   wOffY = -0.36 * sw - (rp > 0 ? Math.sin(rp * Math.PI) * 0.14 : 0); wRotX = -0.5 * sw - (rp > 0 ? Math.sin(rp * Math.PI) * 0.25 : 0); wRotZ = rp > 0 ? Math.sin(rp * Math.PI) * 0.5 : 0;
-  if (railT > 0) { if (wst.cur !== 'rail' || wst.pend) railT = 0; else { railT -= dt; wRotZ += Math.sin(t * 60) * 0.01 * (1 - railT / 1.2); wOffY += 0.015 * (1 - railT / 1.2); if (railT <= 0) { railT = 0; if (wst.ammo.cells >= 10) { wst.ammo.cells -= 10; fireRail(); } } } }
+  railChargeTick(dt, t); updateRailFx(dt);
   if (axeT > 0) { axeT = Math.max(0, axeT - dt); const s = 1 - axeT / 0.5; wRotX += s < 0.3 ? 0.7 * (s / 0.3) : 0.7 - 1.9 * Math.min(1, (s - 0.3) / 0.22) + 1.2 * clamp((s - 0.52) / 0.48, 0, 1); wOffY += s < 0.3 ? 0.06 * (s / 0.3) : 0.06 - 0.2 * Math.min(1, (s - 0.3) / 0.22) + 0.14 * clamp((s - 0.52) / 0.48, 0, 1); wRotZ += Math.sin(s * Math.PI) * 0.25; }
-  for (let i = railBeams.length - 1; i >= 0; i--) { const q = railBeams[i]; q.t += dt / 0.5; q.m.material.opacity = 0.9 * Math.max(0, 1 - q.t); q.m.scale.set(1 - q.t * 0.8, 1, 1 - q.t * 0.8); if (q.t >= 1) { scene.remove(q.m); q.m.geometry.dispose(); q.m.material.dispose(); railBeams.splice(i, 1); } }
   if (loadT > 0) {
     loadT = Math.max(0, loadT - dt); const lp = 1 - loadT / loadTot, tw = wst.cur === 'twin', bell = Math.sin(Math.min(1, lp / 0.85) * Math.PI);
     wOffY -= bell * (tw ? 0.12 : 0.07); wRotX += bell * (tw ? 0.4 : 0.1); wRotZ += bell * (tw ? 0.15 : 0.55);
@@ -2845,7 +2904,7 @@ function updateWeapons(dt, t) {
     vmShell.children[0].position.x = tw ? -0.05 : 0; vmShell.children[1].position.x = 0.05;
   } else vmShell.visible = false;
   if (vmPump) vmPump.position.z = -0.34 + (wst.pumpT > 0 ? Math.sin((1 - wst.pumpT / 0.6) * Math.PI) * 0.11 : 0);
-  coilBlue.emissiveIntensity = 1.4 + Math.sin(t * 7) * 0.3 + vmKick * 3 + (railT > 0 ? (1 - railT / 1.2) * 6 : 0); cellBlue.emissiveIntensity = 2.2 + vmKick * 3;
+  coilBlue.emissiveIntensity = 1.4 + Math.sin(t * 7) * 0.3 + Math.min(vmKick, 1.5) * 1.6 + (railT > 0 ? Math.min(1, railT / RAIL_FULL) * 3 : 0); cellBlue.emissiveIntensity = 2.2 + Math.min(vmKick, 1.5) * 2;
   updateBolts(dt);
   const W = WEAPONS[wst.pend || wst.cur], res = W.ammo ? wst.ammo[W.ammo] : 99, mag = W.id === 'rifle' ? String(wst.mag) : W.ammo ? String(res) : '-', sub = W.id === 'rifle' ? '/ ' + wst.ammo.bullets : W.ammo ? AMMO_LABEL[W.ammo] : 'MELEE';
   const k = W.id + mag + sub + (wst.reloadT > 0) + ORDER.map(o => wst.owned[o] ? 1 : 0).join('') + (wst.pend || wst.cur);
@@ -2856,7 +2915,7 @@ function updateWeapons(dt, t) {
   }
 }
 function resetWeapons() {
-  Object.assign(wst, { cur: 'rifle', last: 'rifle', pend: null, owned: { rifle: true, shotgun: false, plasma: false, twin: false, rocket: false, nail: false, rail: false, grenade: false, axe: true }, mag: MAG, reloadT: 0, swT: 0, pumpT: 0 }); wst.ammo = { bullets: 90, shells: 0, cells: 0, rockets: 0, nails: 0, grenades: 0 }; axeT = 0; railT = 0;
+  Object.assign(wst, { cur: 'rifle', last: 'rifle', pend: null, owned: { rifle: true, shotgun: false, plasma: false, twin: false, rocket: false, nail: false, rail: false, grenade: false, axe: true }, mag: MAG, reloadT: 0, swT: 0, pumpT: 0 }); wst.ammo = { bullets: 90, shells: 0, cells: 0, rockets: 0, nails: 0, grenades: 0 }; axeT = 0; railT = 0; for (const f of railFx) f.t = f.life; updateRailFx(0);
   for (const b of bolts) scene.remove(b.g); bolts.length = 0; applyModel(); hudKey = '';
 }
 /* ---------------- pickups: ammo, weapons */
@@ -2989,7 +3048,7 @@ function collectPickups() {
     else if (kind === 'wtwin') { wst.owned.twin = true; giveAmmo('shells', 10); toast('TWIN SCATTER  //  PRESS 4'); setTimeout(() => switchTo('twin'), 200); }
     else if (kind === 'wrocket') { wst.owned.rocket = true; giveAmmo('rockets', 6); toast('ROCKET LAUNCHER  //  PRESS 5  //  BLAST RADIUS HURTS YOU'); setTimeout(() => switchTo('rocket'), 200); }
     else if (kind === 'wnail') { wst.owned.nail = true; giveAmmo('nails', 80); toast('NAIL GUN  //  PRESS 6'); setTimeout(() => switchTo('nail'), 200); }
-    else if (kind === 'wrail') { wst.owned.rail = true; giveAmmo('cells', 40); toast('RAILGUN  //  PRESS 7  //  PIERCES EVERYTHING  //  10 CELLS A SHOT'); setTimeout(() => switchTo('rail'), 200); }
+    else if (kind === 'wrail') { wst.owned.rail = true; giveAmmo('cells', 40); toast('RAILGUN  //  PRESS 7  //  HOLD TO CHARGE, RELEASE TO FIRE', 3200); setTimeout(() => switchTo('rail'), 200); }
     else if (kind === 'wgrenade') { wst.owned.grenade = true; giveAmmo('grenades', 8); toast('GRENADE LAUNCHER  //  PRESS 8  //  BLAST RADIUS HURTS YOU'); setTimeout(() => switchTo('grenade'), 200); }
     else if (kind === 'wplasma') { wst.owned.plasma = true; giveAmmo('cells', 30); toast('ARC CASTER  //  PRESS 3'); setTimeout(() => switchTo('plasma'), 200); }
     else { const t = kind; const g = giveAmmo(t, p.n); if (g <= 0) continue; toast('+' + g + ' ' + AMMO_LABEL[t], 1200); if (t === 'bullets' && wst.mag === 0) startReload(); }
@@ -4921,7 +4980,7 @@ function step() {
   timeU.value = t;
   const playing = state === 'play' && (BOT || locked || softLock || now - beginT < 700);
   if (state === 'play' && !playing) {            // paused (pointer lock released)
-    $('startTitle').textContent = 'PAUSED'; $('startMsg').textContent = 'Click to resume.'; $('bStart').textContent = 'RESUME'; show('start', true); mouseDown = false;
+    $('startTitle').textContent = 'PAUSED'; $('startMsg').textContent = 'Click to resume.'; $('bStart').textContent = 'RESUME'; show('start', true); mouseDown = false; railT = 0;
   }
   const sim = playing || state === 'over';
   const slow = boss.dead && boss.deathT < 0.5 ? 0.4 : 1, dt = sim ? raw * slow : 0;
