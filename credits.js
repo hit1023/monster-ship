@@ -1,6 +1,6 @@
 /* END ROLL.  Shown after the last door of the final stage (FINAL_STAGE in stages.js) opens; "#credits" in the URL plays it for a look.
    The text is data: add a line to CREDITS (or a name to MONSTERS) and it appears. Skip with a click / Esc / Enter, speed and pause have buttons. */
-export const MONSTERS = ['CREATURE-01', 'DUNE WORM', 'MANY-ARM', 'WIDOW', 'CHOIR', 'WARDEN', 'HELLCAT', 'SPACE DRAGON', 'LEVIATHAN', 'THE FOG', 'BRUTE', 'GORGER', 'PALE THING', 'SKIN-WALKER', 'BUTTERFLY', 'HOUND', 'BROOD', 'SPORE', 'SKITTER', 'FACEHUGGER', 'SHELLBACK', 'SLOUGH', 'ORBIT EYE', 'CRYSTAL CRAB', 'GELATIN CUBE'];
+export const MONSTERS = ['CREATURE-01', 'DUNE WORM', 'MANY-ARM', 'WIDOW', 'CHOIR', 'WARDEN', 'HELLCAT', 'SPACE DRAGON', 'LEVIATHAN', 'THE FOG', 'HELL FAIRY', 'BRUTE', 'GORGER', 'PALE THING', 'SKIN-WALKER', 'BUTTERFLY', 'HOUND', 'BROOD', 'SPORE', 'SKITTER', 'FACEHUGGER', 'SHELLBACK', 'SLOUGH', 'ORBIT EYE', 'CRYSTAL CRAB', 'GELATIN CUBE'];
 export const CREDITS = [
   { role: 'GAME DESIGN', name: 'hit1023' },
   { role: 'PROGRAMMING', name: 'hit1023' },

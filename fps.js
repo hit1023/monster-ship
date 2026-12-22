@@ -1958,7 +1958,7 @@ function updateHuggers(dt, t) {
 const SLOUGH_FROM = 5;                  // first stage that has them
 const sloughs = [];
 /* ---------- ORBIT EYE, CRYSTAL CRAB, GELATIN CUBE : the three odd ones ---------- */
-const oddities = [], ODD_FROM = { cube: 4, eye: 8, crab: 13 };
+const oddities = [], ODD_FROM = { cube: 4, fairy: 6, eye: 8, crab: 13 };
 const oddM = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.4, metalness: 0.05, ...o });
 const scleraTex = canvasTex(512, 256, (x, w, h) => {
   x.fillStyle = '#d8d2c4'; x.fillRect(0, 0, w, h);
@@ -2052,17 +2052,83 @@ function buildCube() {
   for (const [x, z] of [[0.38, 0.38], [-0.4, 0.34], [0.36, -0.4]]) g.add(tube([V3(x, 0.34, z), V3(x * 1.1, 0.14, z * 1.1), V3(x * 1.2, 0.02, z * 1.2)], 0.022, jellyM, 8));
   return { g, body, core };
 }
-const ODD = { eye: { build: buildEye, hp: 40, score: 180 }, crab: { build: buildCrab, hp: 95, score: 220 }, cube: { build: buildCube, hp: 70, score: 150 } };
+/* HELL FAIRY (reference sheet HF-01): a skinned, wet little thing with torn membrane wings. It never lands: it flits, shrieks, dives at your face and gets away again. */
+const fairyHideTex = canvasTex(256, 256, (x, w, h) => {   // raw, blotched, veined skin
+  x.fillStyle = '#b4606e'; x.fillRect(0, 0, w, h);
+  for (let i = 0; i < 420; i++) { x.fillStyle = ['rgba(70,10,30,.45)', 'rgba(150,30,50,.4)', 'rgba(214,150,160,.35)', 'rgba(60,24,50,.35)'][i % 4]; x.beginPath(); x.ellipse(Math.random() * w, Math.random() * h, 1 + Math.random() * 9, 1 + Math.random() * 6, Math.random() * 3, 0, 7); x.fill(); }
+  x.strokeStyle = 'rgba(70,8,34,.6)'; for (let i = 0; i < 40; i++) { let px = Math.random() * w, py = Math.random() * h; x.lineWidth = 1.6; x.beginPath(); x.moveTo(px, py); for (let k = 0; k < 6; k++) { px += (Math.random() - 0.5) * 30; py += (Math.random() - 0.3) * 22; x.lineTo(px, py); } x.stroke(); }
+});
+const fairySkinM = oddM(0x8a6068, { map: fairyHideTex, roughness: 0.3 }), fairyDarkM = oddM(0x3e1420, { roughness: 0.28 }), fairyPaleM = oddM(0x9a7478, { map: fairyHideTex, roughness: 0.34 });
+const fairyEyeM = oddM(0x8e8884, { roughness: 0.08, emissive: 0x141012 }), fairyPitM = oddM(0x050102, { roughness: 0.05 }), fairyFangM = oddM(0xa8946a, { roughness: 0.3, emissive: 0x100c06 }), fairyClawM = oddM(0x3a2016, { roughness: 0.25 });
+const fairyWingTex = (() => {
+  const t = canvasTex(256, 256, (x) => {   // the root is at the left edge, middle; ragged towards the tip
+    x.clearRect(0, 0, 256, 256); x.fillStyle = 'rgba(222,140,156,.95)'; x.beginPath(); x.moveTo(0, 128);
+    const rim = [[60, 70], [130, 20], [250, 4], [214, 52], [246, 70], [198, 96], [236, 128], [180, 138], [210, 186], [150, 170], [150, 232], [104, 190], [76, 236], [58, 180]];
+    for (const [a, b] of rim) x.lineTo(a, b); x.closePath(); x.fill();
+    x.strokeStyle = 'rgba(120,28,52,.9)';
+    for (const [a, b] of [[250, 4], [246, 70], [236, 128], [210, 186], [150, 232], [76, 236]]) { let px = 0, py = 128; x.lineWidth = 5; for (let k = 1; k <= 6; k++) { const nx = a * k / 6 + (Math.random() - 0.5) * 14, ny = 128 + (b - 128) * k / 6 + (Math.random() - 0.5) * 14; x.beginPath(); x.moveTo(px, py); x.lineTo(nx, ny); x.stroke(); if (k > 1) { x.beginPath(); x.moveTo(px, py); x.lineTo(px + 30, py + (Math.random() - 0.5) * 60); x.lineWidth *= 0.7; x.stroke(); } px = nx; py = ny; } }
+    x.globalCompositeOperation = 'destination-out'; for (let i = 0; i < 11; i++) { x.beginPath(); x.ellipse(70 + Math.random() * 130, 70 + Math.random() * 120, 3 + Math.random() * 9, 2 + Math.random() * 6, Math.random() * 3, 0, 7); x.fill(); }
+    x.globalCompositeOperation = 'source-over';
+  });
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; return t;
+})();
+const fairyWingM = new THREE.MeshStandardMaterial({ map: fairyWingTex, color: 0x8a5c62, emissiveMap: fairyWingTex, emissive: 0x160a0c, roughness: 0.3, side: THREE.DoubleSide, alphaTest: 0.4, transparent: true, opacity: 0.88 });
+function buildFairy() {
+  const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
+  const ball = (r, m, x, y, z, sx = 1, sy = 1, sz = 1) => { const s = r > 0.05 ? blob(r, r, r, m, { amp: 0.2, freq: 3.4, ws: 18, hs: 14 }) : sphere(r, m, 8, 6); s.position.set(x, y, z); s.scale.set(sx, sy, sz); s.castShadow = false; body.add(s); return s; };
+  ball(0.11, fairySkinM, 0, 0.04, 0, 0.85, 1.25, 0.75); ball(0.085, fairyPaleM, 0, -0.08, 0.035, 0.9, 1, 0.9); ball(0.07, fairyDarkM, 0, -0.17, -0.01, 1.1, 0.8, 0.9);
+  for (let i = 0; i < 4; i++) body.add(tube([V3(-0.085, 0.11 - i * 0.04, 0.03), V3(0, 0.095 - i * 0.04, 0.092), V3(0.085, 0.11 - i * 0.04, 0.03)], 0.006, fairyDarkM, 8));
+  for (let i = 0; i < 16; i++) ball(0.009 + (i % 3) * 0.004, i % 4 ? fairyPaleM : fairyDarkM, Math.sin(i * 4.1) * 0.07, 0.14 - (i % 8) * 0.036, -0.075 - (i % 2) * 0.012);
+  /* the head: too big, lopsided, one bulging eye and one black pit, the mouth torn on a slant */
+  const head = new THREE.Group(); head.position.set(0, 0.235, 0.055); head.rotation.z = 0.14; body.add(head);
+  const skull = blob(0.12, 0.118, 0.11, fairySkinM, { amp: 0.17, freq: 3, ws: 28, hs: 20 }); head.add(skull);
+  const crown = blob(0.075, 0.07, 0.07, fairySkinM, { amp: 0.3, freq: 4, ws: 16, hs: 12 }); crown.position.set(-0.035, 0.085, -0.02); head.add(crown);
+  const brow = blob(0.11, 0.026, 0.05, fairyDarkM, { amp: 0.3, freq: 4, ws: 16, hs: 10 }); brow.position.set(0.012, 0.068, 0.076); brow.rotation.z = 0.22; head.add(brow);
+  for (let i = 0; i < 22; i++) { const a = i * 2.4, v = ((i * 7) % 11) / 11 - 0.4, c = Math.sqrt(1 - v * v), w = sphere(0.008 + (i % 4) * 0.004, i % 3 ? fairySkinM : fairyDarkM, 6, 5); w.position.set(Math.cos(a) * c * 0.115, v * 0.12, Math.sin(a) * c * 0.108 - 0.012); head.add(w); }
+  const eye = sphere(0.047, fairyEyeM, 14, 10); eye.position.set(0.058, 0.02, 0.088); head.add(eye); const pu = sphere(0.016, fairyDarkM, 8, 6); pu.position.set(0.064, 0.018, 0.132); head.add(pu);
+  const lid = mesh(new THREE.TorusGeometry(0.047, 0.015, 8, 16), fairyDarkM, false); lid.position.copy(eye.position).add(V3(0, 0, 0.012)); head.add(lid);
+  const pit = sphere(0.03, fairyPitM, 10, 8); pit.position.set(-0.052, 0.036, 0.094); pit.scale.set(1.15, 0.8, 0.6); head.add(pit);
+  const mouth = sphere(0.055, fairyPitM, 12, 8); mouth.scale.set(1.15, 0.42, 0.5); mouth.position.set(-0.006, -0.055, 0.093); mouth.rotation.z = 0.3; head.add(mouth);
+  for (let i = 0; i < 8; i++) { const u = i / 7 - 0.5, x = -0.006 + u * 0.11, y = -0.055 + u * 0.034; for (const s of [1, -1]) { const f = cone(0.0055, 0.022 + ((i * 7) % 4) * 0.006, fairyFangM, 4); f.position.set(x, y + s * 0.022, 0.118); if (s > 0) f.rotation.x = Math.PI; head.add(f); } }
+  for (let i = 0; i < 14; i++) { const a = i * 2.4, v = ((i * 13) % 10) / 10 - 0.1, c = Math.sqrt(1 - v * v * 0.7), s = cone(0.009, 0.026 + (i % 3) * 0.012, fairyDarkM, 4); const d = V3(Math.cos(a) * c, v, Math.sin(a) * c * 0.8 - 0.45).normalize(); s.position.copy(d).multiplyScalar(0.11); s.quaternion.setFromUnitVectors(UP, d); head.add(s); }
+  /* long arms ending in hooks, thin legs bent the wrong way */
+  const arms = [1, -1].map(s => {
+    const a = new THREE.Group(); a.position.set(s * 0.085, 0.11, 0.01); body.add(a);
+    const el = V3(s * 0.11, -0.1, -0.02), wr = V3(s * 0.12, -0.24, 0.09);
+    a.add(seg(V3(0, 0, 0), el, 0.027, 0.018, fairySkinM), seg(el, wr, 0.019, 0.012, fairySkinM));
+    for (const [p, r] of [[el, 0.023], [wr, 0.02]]) { const j = sphere(r, fairyDarkM, 8, 6); j.position.copy(p); a.add(j); }
+    for (let k = 0; k < 4; k++) { const tip = wr.clone().add(V3(s * (k - 1.5) * 0.022, -0.07, 0.035 + (k % 2) * 0.012)); a.add(seg(wr, tip, 0.008, 0.005, fairyPaleM), seg(tip, tip.clone().add(V3(0, -0.05, 0.022)), 0.006, 0.0008, fairyClawM)); }
+    return { a, s };
+  });
+  const legs = [1, -1].map(s => {
+    const l = new THREE.Group(); l.position.set(s * 0.05, -0.18, 0); body.add(l);
+    const kn = V3(s * 0.085, -0.07, 0.085), hk = V3(s * 0.075, -0.19, -0.03), ft = V3(s * 0.09, -0.26, 0.05);
+    l.add(seg(V3(0, 0, 0), kn, 0.03, 0.019, fairySkinM), seg(kn, hk, 0.019, 0.012, fairySkinM), seg(hk, ft, 0.012, 0.011, fairyDarkM));
+    for (let k = 0; k < 3; k++) l.add(seg(ft, ft.clone().add(V3(s * (k - 1) * 0.025, -0.025, 0.06)), 0.008, 0.001, fairyClawM));
+    return l;
+  });
+  const wings = [];
+  for (const s of [1, -1]) for (const [w, h, y, z, up, k] of [[0.56, 0.5, 0.1, -0.07, 0.42, 0], [0.38, 0.34, -0.02, -0.085, -0.4, 1]]) {
+    const piv = new THREE.Group(); piv.position.set(s * 0.035, y, z); body.add(piv);
+    const geo = new THREE.PlaneGeometry(w, h, 6, 4), pa = geo.attributes.position; geo.translate(w / 2, 0, 0);
+    for (let i = 0; i < pa.count; i++) { const u = pa.getX(i) / w; pa.setZ(i, -u * u * 0.09 + Math.sin(pa.getY(i) * 22) * 0.012 * u); } geo.computeVertexNormals();
+    const m = mesh(geo, fairyWingM, false); const holder = new THREE.Group(); holder.scale.x = s * (s > 0 ? 1 : 0.9); holder.add(m); m.rotation.z = up; piv.add(holder);
+    wings.push({ piv, s, k });
+  }
+  const drool = tube([V3(-0.01, 0.16, 0.16), V3(-0.012, 0.08, 0.165), V3(-0.008, 0.02, 0.16)], 0.003, oddSlimeM, 6); body.add(drool);
+  return { g, body, head, arms, legs, wings };
+}
+const ODD = { fairy: { build: buildFairy, hp: 30, score: 160 }, eye: { build: buildEye, hp: 40, score: 180 }, crab: { build: buildCrab, hp: 95, score: 220 }, cube: { build: buildCube, hp: 70, score: 150 } };
 function spawnOdd(kind, c, small) {
   const d = ODD[kind], m = d.build(), sc = small ? 0.62 : 1; m.g.scale.setScalar(sc);
-  const o = { ...m, kind, small: !!small, sc, hp: small ? 25 : d.hp, pos: V3(c.x, 0, c.z), yaw: Math.random() * 6.28, flash: 0, ph: Math.random() * 6.28, st: 'walk', t: 0, cd: 1.2 + Math.random() * 1.5, side: Math.random() < 0.5 ? -1 : 1, awake: false };
-  o.g.position.copy(o.pos); scene.add(o.g); oddities.push(o); return o;
+  const o = { ...m, kind, small: !!small, sc, hp: small ? 25 : d.hp, pos: V3(c.x, 0, c.z), yaw: Math.random() * 6.28, flash: 0, ph: Math.random() * 6.28, st: 'walk', t: 0, cd: 1.2 + Math.random() * 1.5, side: Math.random() < 0.5 ? -1 : 1, awake: false, h: 1.75 };
+  o.g.position.copy(o.pos); if (kind === 'fairy') o.g.position.y = o.h; scene.add(o.g); oddities.push(o); return o;
 }
-function oddBody(o) { return o.kind === 'eye' ? { c: V3(o.pos.x, 1.45, o.pos.z), r: 0.4 } : o.kind === 'crab' ? { c: V3(o.pos.x, 0.45, o.pos.z), r: 0.6 } : { c: V3(o.pos.x, 0.38 * o.sc, o.pos.z), r: 0.5 * o.sc }; }
+function oddBody(o) { return o.kind === 'fairy' ? { c: V3(o.pos.x, o.h, o.pos.z), r: 0.34 } : o.kind === 'eye' ? { c: V3(o.pos.x, 1.45, o.pos.z), r: 0.4 } : o.kind === 'crab' ? { c: V3(o.pos.x, 0.45, o.pos.z), r: 0.6 } : { c: V3(o.pos.x, 0.38 * o.sc, o.pos.z), r: 0.5 * o.sc }; }
 function oddRay(o, org, dir) {   // the pupil, the eye stalks and the dark core are the weak points
   const b = oddBody(o), tb = raySphere(org, dir, b.c, b.r), fx = Math.sin(o.yaw), fz = Math.cos(o.yaw);
   const front = (fx * (org.x - o.pos.x) + fz * (org.z - o.pos.z)) / (Math.hypot(org.x - o.pos.x, org.z - o.pos.z) || 1);
-  const w = o.kind === 'eye' ? { c: V3(o.pos.x + fx * 0.27, 1.45, o.pos.z + fz * 0.27), r: 0.15, dmg: 38 } : o.kind === 'crab' ? { c: V3(o.pos.x + fx * 0.44, 0.64, o.pos.z + fz * 0.44), r: 0.2, dmg: 32 } : { c: V3(o.pos.x, 0.34 * o.sc, o.pos.z), r: 0.19 * o.sc, dmg: 36 };
+  const w = o.kind === 'fairy' ? { c: V3(o.pos.x + fx * 0.07, o.h + 0.29, o.pos.z + fz * 0.07), r: 0.17, dmg: 30 } : o.kind === 'eye' ? { c: V3(o.pos.x + fx * 0.27, 1.45, o.pos.z + fz * 0.27), r: 0.15, dmg: 38 } : o.kind === 'crab' ? { c: V3(o.pos.x + fx * 0.44, 0.64, o.pos.z + fz * 0.44), r: 0.2, dmg: 32 } : { c: V3(o.pos.x, 0.34 * o.sc, o.pos.z), r: 0.19 * o.sc, dmg: 36 };
   const th = raySphere(org, dir, w.c, w.r);
   if (th < 60 && th <= tb + 0.65) return { t: Math.min(th, tb), dmg: w.dmg, head: true, armor: false };
   const armor = o.kind === 'crab' && front > 0.3;   // crystals turn a frontal hit
@@ -2071,7 +2137,7 @@ function oddRay(o, org, dir) {   // the pupil, the eye stalks and the dark core 
 function hurtOdd(o, n) { o.hp -= n; o.flash = 1; o.awake = true; if (o.hp <= 0) killOdd(o, false); }
 function killOdd(o, silent) {
   const i = oddities.indexOf(o); if (i < 0) return; oddities.splice(i, 1); scene.remove(o.g); if (silent) return;
-  const b = oddBody(o), col = o.kind === 'eye' ? 0xd8c8a0 : o.kind === 'crab' ? 0xb090ff : 0xb8c94a;
+  const b = oddBody(o), col = o.kind === 'fairy' ? 0xff5a6a : o.kind === 'eye' ? 0xd8c8a0 : o.kind === 'crab' ? 0xb090ff : 0xb8c94a;
   for (let k = 0; k < 8; k++) spark(b.c.clone().add(V3((Math.random() - 0.5) * 0.8, (Math.random() - 0.5) * 0.6, (Math.random() - 0.5) * 0.8)), 0.7, col);
   kills++; addScore(ODD[o.kind].score); sfx.splat(o.kind === 'cube' && o.small ? 0.7 : 1); if (o.kind === 'crab') sfx.ricochet(); gore(o.pos, o.small ? 0.5 : 0.9);
   if (o.kind === 'cube' && !o.small) for (const s of [-1, 1]) {   // cut a big one down and it goes on as two
@@ -2092,7 +2158,18 @@ function updateOddities(dt, t) {
     let mv = 0, vx = 0, vz = 0, want = o.yaw;
     if (o.awake && play) {
       want = Math.atan2(dx, dz); steerDir(o.pos, _sd); const tx = los ? dx / dist : _sd.x, tz = los ? dz / dist : _sd.z;
-      if (o.kind === 'eye') {
+      if (o.kind === 'fairy') {   // flits round at arm's length, then stoops at the face
+        if (o.st === 'dive') {
+          vx = dx / dist * 8; vz = dz / dist * 8; o.h += (1.45 - o.h) * Math.min(1, dt * 7); o.t -= dt;
+          if (dist < 0.95 || o.t <= 0) { if (dist < 1.2) { hurtPlayer(7, o.pos.x, o.pos.z); sfx.bite(); camShake = Math.max(camShake, 0.25); } o.st = 'away'; o.t = 0.8; o.side = -o.side; }
+        } else if (o.st === 'away') {
+          vx = (-dx / dist - dz / dist * o.side) * 3.2; vz = (-dz / dist + dx / dist * o.side) * 3.2; o.h += (2.15 - o.h) * Math.min(1, dt * 4); o.t -= dt; if (o.t <= 0) { o.st = 'walk'; o.cd = 1 + Math.random() * 1.8; }
+        } else {
+          const w = !los || dist > 6 ? 1 : dist < 3 ? -0.8 : 0, sw = Math.sin(o.ph * 2.3) * 1.8 * o.side; vx = tx * w * 3.6 - tz * sw; vz = tz * w * 3.6 + tx * sw;
+          o.h += (1.8 + Math.sin(o.ph * 3.7) * 0.35 - o.h) * Math.min(1, dt * 5);
+          if (los && o.cd <= 0 && dist < 8) { o.st = 'dive'; o.t = 1.1; sfx.squeak(0.5); }
+        }
+      } else if (o.kind === 'eye') {
         if (o.st === 'charge') { o.t -= dt; if (o.t <= 0) { spitGaze(o); o.st = 'walk'; o.cd = 2.6 + Math.random() * 1.2; } }
         else {
           if (!los || dist > 9) { vx = tx * 2.2; vz = tz * 2.2; } else if (dist < 4.5) { vx = -dx / dist * 1.6; vz = -dz / dist * 1.6; } else { vx = -dz / dist * o.side * 1.2; vz = dx / dist * o.side * 1.2; }
@@ -2107,12 +2184,19 @@ function updateOddities(dt, t) {
         if (dist > 0.85) { vx = tx * sp; vz = tz * sp; }
         if (dist < 1.1 && o.cd <= 0) { hurtPlayer(o.small ? 5 : 10, o.pos.x, o.pos.z); o.cd = 1.3; sfx.splat(0.35); }
       }
-      if (vx || vz) { o.pos.x += vx * dt; o.pos.z += vz * dt; mv = 1; resolve(o.pos, o.kind === 'crab' ? 0.55 : 0.42 * o.sc); }
+      if (vx || vz) { o.pos.x += vx * dt; o.pos.z += vz * dt; mv = 1; resolve(o.pos, o.kind === 'crab' ? 0.55 : o.kind === 'fairy' ? 0.35 : 0.42 * o.sc); }
       for (const p of oddities) if (p !== o) { const ox = o.pos.x - p.pos.x, oz = o.pos.z - p.pos.z, od = Math.hypot(ox, oz); if (od < 0.9 && od > 1e-3) { o.pos.x += ox / od * (0.9 - od) * 0.4; o.pos.z += oz / od * (0.9 - od) * 0.4; } }
     }
     o.yaw = lerpAngle(o.yaw, want, 1 - Math.exp(-dt * 5));
     const pop = o.sc * (1 + o.flash * 0.07);
-    if (o.kind === 'eye') {
+    if (o.kind === 'fairy') {
+      const dv = o.st === 'dive' ? 1 : 0, beat = Math.sin(o.ph * (dv ? 46 : 32));
+      o.g.position.set(o.pos.x, o.h + beat * 0.025, o.pos.z); o.g.rotation.y = o.yaw; o.g.scale.setScalar(pop * 1.3);
+      o.body.rotation.x = 0.22 + dv * 0.55; o.body.rotation.z = Math.sin(o.ph * 3.1) * 0.12; o.head.rotation.x = -0.2 - dv * 0.4 + Math.sin(o.ph * 17) * 0.04;
+      for (const w of o.wings) w.piv.rotation.y = w.s * (0.45 + Math.sin(o.ph * (dv ? 46 : 32) - w.k * 0.9) * 0.75);
+      for (const a of o.arms) a.a.rotation.x = -dv * 1.5 + Math.sin(o.ph * 5 + a.s) * 0.18;
+      o.legs.forEach((l, i) => { l.rotation.x = dv * -0.5 + Math.sin(o.ph * 4 + i * 2) * 0.15; });
+    } else if (o.kind === 'eye') {
       const ch = o.st === 'charge' ? 1 - o.t / 0.8 : 0;
       o.g.position.set(o.pos.x, 1.45 + Math.sin(o.ph * 1.9) * 0.09, o.pos.z); o.g.rotation.y = o.yaw; o.g.scale.setScalar(pop * (1 + ch * 0.18));
       o.ten.forEach((p, i) => { p.rotation.x = Math.sin(o.ph * 2.1 + i * 1.3) * 0.17 - mv * 0.3; p.rotation.z = Math.cos(o.ph * 1.6 + i * 2.1) * 0.15; });
@@ -5332,7 +5416,7 @@ function resetWorld() {
   const nSb = STAGE >= SHELLBACK_FROM ? Math.min(4, 1 + Math.floor((STAGE - SHELLBACK_FROM) / 3)) : 0;
   for (let i = 0; i < nSb; i++) { const c = cells[nInf + nSk + nHug + nSl + i]; if (c) spawnShellback(cellCenter(c[0], c[1])); }
   let nx = nInf + nSk + nHug + nSl + nSb;
-  for (const kind of ['cube', 'eye', 'crab']) { const from = ODD_FROM[kind], n = STAGE >= from ? Math.min(3, 1 + Math.floor((STAGE - from) / 6)) : 0; for (let i = 0; i < n; i++) { const c = cells[nx++]; if (c) spawnOdd(kind, cellCenter(c[0], c[1])); } }
+  for (const kind of ['fairy', 'cube', 'eye', 'crab']) { const from = ODD_FROM[kind], n = STAGE >= from ? Math.min(kind === 'fairy' ? 5 : 3, (kind === 'fairy' ? 2 : 1) + Math.floor((STAGE - from) / 6)) : 0; for (let i = 0; i < n; i++) { const c = cells[nx++]; if (c) spawnOdd(kind, cellCenter(c[0], c[1])); } }
   popT = 14;
 }
 function updateObjective() {
