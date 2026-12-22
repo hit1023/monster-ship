@@ -7,6 +7,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { stageDef, customMap, customDef, FINAL_STAGE } from './stages.js';
 import { runCredits } from './credits.js';
+import { makeBeasts } from './monsters2.js';
 
 /* ------------------------------------------------------------------ utils */
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -2122,7 +2123,7 @@ function updateHuggers(dt, t) {
 const SLOUGH_FROM = 5;                  // first stage that has them
 const sloughs = [];
 /* ---------- ORBIT EYE, CRYSTAL CRAB, GELATIN CUBE : the three odd ones ---------- */
-const oddities = [], ODD_FROM = { cube: 4, fairy: 6, eye: 8, maw: 9, stalker: 11, nurse: 12, crab: 13, turret: 14, blister: 16, crawler: 14, splitter: 17, bird: 18, rotten: 20, stitch: 24 };
+const oddities = [], ODD_FROM = { cube: 4, fairy: 6, eye: 8, maw: 9, stalker: 11, nurse: 12, crab: 13, turret: 14, blister: 16, crawler: 14, splitter: 17, bird: 18, rotten: 20, stitch: 24, lasher: 15, dripper: 16, swarm: 18, tick: 19, herd: 21, rockmaw: 22, sandleech: 23, wire: 25 };
 const oddM = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.4, metalness: 0.05, ...o });
 const scleraTex = canvasTex(512, 256, (x, w, h) => {
   x.fillStyle = '#d8d2c4'; x.fillRect(0, 0, w, h);
@@ -2616,13 +2617,41 @@ Object.assign(BATCH1, {
       else if (c.los && c.dist < 8 && c.dist > 2 && o.cd <= 0) { o.st = 'wind'; o.t = 0.8; sfx.roar(false, 1.5); } else if (c.dist < 1.6 && o.cd <= 0) { hurtPlayer(10, o.pos.x, o.pos.z); sfx.bite(); o.cd = 1.4; } else if (c.dist > 1.4) { c.vx = c.tx * 1.5; c.vz = c.tz * 1.5; } },
     pose(o, c) { const ch = o.st === 'charge' ? 1 : 0, wd = o.st === 'wind' ? 1 - o.t / 0.8 : 0, w = o.ph * (ch ? 13 : 5); o.g.position.copy(o.pos); o.body.position.y = Math.abs(Math.sin(w)) * 0.04 * c.mv; o.body.position.z = -wd * 0.18; o.body.rotation.x = wd * 0.14 + Math.sin(w) * 0.04 * ch; o.head.rotation.x = wd * 0.3 + Math.sin(o.ph * 1.3) * 0.06; o.head.rotation.z = Math.sin(o.ph * 0.8) * 0.12; o.jaw.rotation.x = 0.1 + ch * 0.5 + wd * 0.35; for (const l of o.legs) l.l.rotation.x = Math.sin(w + (l.s > 0 ? 2 : 0) + (l.z > 0 ? 0 : 1.6)) * (ch ? 0.6 : 0.35) * c.mv; } },
 });
-const ODD = { ...BATCH1, fairy: { build: buildFairy, hp: 30, score: 160 }, eye: { build: buildEye, hp: 40, score: 180 }, crab: { build: buildCrab, hp: 95, score: 220 }, cube: { build: buildCube, hp: 70, score: 150 } };
+const MUSE = makeBeasts({ THREE, V3, mesh, sphere, lump, taper, thorn, warts, hash, hideM, oddM, fwd, lerp, scene, get player() { return player; }, get sfx() { return sfx; },
+  mats: { fangM: fairyFangM, clawM: fairyClawM, slimeM: oddSlimeM, throatM, pitM: fairyPitM, eyeM: milkEyeM, gumM: mawGumM },
+  hurt: (n, x, z) => hurtPlayer(n, x, z), spark: (p, l, c) => spark(p, l, c), shake: v => { camShake = Math.max(camShake, v); }, slow: t => { webT = Math.max(webT, t); },
+  shoot: (from, speed, dmg, col, mat, r) => { const m = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), mat); m.position.copy(from); scene.add(m); projectiles.push({ m, v: V3(player.pos.x - from.x, 1.15 - from.y, player.pos.z - from.z).normalize().multiplyScalar(speed), life: 3, dmg, col }); },
+  losClear: (a, b, c, d) => losClear(a, b, c, d), solidAt: (x, z) => solidAt(x, z), hurtKind: (o, n) => hurtOdd(o, n),
+  blast: (o, r, n) => { for (const q of [...oddities]) if (q !== o && Math.hypot(q.pos.x - o.pos.x, q.pos.z - o.pos.z) < r) hurtOdd(q, n); },
+  spawn: (kind, x, z) => spawnOdd(kind, { x, z }), get list() { return oddities; } });
+const ODD = { ...MUSE, ...BATCH1, fairy: { build: buildFairy, hp: 30, score: 160 }, eye: { build: buildEye, hp: 40, score: 180 }, crab: { build: buildCrab, hp: 95, score: 220 }, cube: { build: buildCube, hp: 70, score: 150 } };
+/* Every boil, thorn and drip used to be its own draw call. Weld the still parts of each joint that share a material;
+   parts the model hands back by name (they are animated on their own) are left alone. */
+function bake(model) {
+  const keep = new Set(), seen = new Set();
+  const note = v => { if (!v || typeof v !== 'object' || seen.has(v)) return; seen.add(v); if (v.isObject3D) keep.add(v); else if (Array.isArray(v) || Object.getPrototypeOf(v) === Object.prototype) Object.values(v).forEach(note); };
+  note(model);
+  const groups = []; model.g.traverse(o => { if (o.children.length) groups.push(o); });
+  for (const grp of groups) {
+    const by = new Map();
+    for (const c of grp.children) if (c.isMesh && !c.isInstancedMesh && !keep.has(c) && !c.children.length && c.geometry.index) { const k = c.material.uuid + (c.castShadow ? 's' : ''); if (!by.has(k)) by.set(k, []); by.get(k).push(c); }
+    for (const list of by.values()) {
+      if (list.length < 2) continue;
+      const parts = list.map(m => { m.updateMatrix(); return m.geometry.clone().applyMatrix4(m.matrix); });
+      const names = ['position', 'normal', 'uv', 'aSeed'].filter(n => parts.every(p => p.attributes[n])), geo = new THREE.BufferGeometry(), index = []; let base = 0;
+      for (const n of names) { const size = parts[0].attributes[n].itemSize, a = new Float32Array(parts.reduce((t, p) => t + p.attributes[n].count * size, 0)); let at = 0; for (const p of parts) { a.set(p.attributes[n].array, at); at += p.attributes[n].count * size; } geo.setAttribute(n, new THREE.BufferAttribute(a, size)); }
+      for (const p of parts) { const ix = p.index.array; for (let i = 0; i < ix.length; i++) index.push(ix[i] + base); base += p.attributes.position.count; p.dispose(); }
+      geo.setIndex(index); const welded = mesh(geo, list[0].material, list[0].castShadow);
+      for (const m of list) { grp.remove(m); m.geometry.dispose(); } grp.add(welded);
+    }
+  }
+}
 function spawnOdd(kind, c, small, side) {
   const d = ODD[kind], m = d.build(small, side), sc = small ? 0.62 : 1; m.g.scale.setScalar(sc);
   const o = { ...m, kind, small: !!small, sc, hp: Math.round((small ? 25 : d.hp) * (1 + 0.06 * Math.max(0, STAGE - (ODD_FROM[kind] || STAGE)))), pos: V3(c.x, 0, c.z), yaw: Math.random() * 6.28, flash: 0, ph: Math.random() * 6.28, st: 'walk', t: 0, cd: 1.2 + Math.random() * 1.5, side: Math.random() < 0.5 ? -1 : 1, awake: false, h: 1.75 };
   if (d.high) o.h = d.high;
   if (d.still === 'wall') { const w = [[1, 0], [-1, 0], [0, 1], [0, -1]].find(([x, z]) => solidAt(c.x + x * CS, c.z + z * CS)); if (!w) return null; o.pos.set(c.x + w[0] * (CS / 2 - 0.03), 0, c.z + w[1] * (CS / 2 - 0.03)); o.yaw = Math.atan2(-w[0], -w[1]); }
-  o.g.position.copy(o.pos); o.g.rotation.y = o.yaw; if (kind === 'fairy') o.g.position.y = o.h; if (d.pose) { o.g.traverse(q => { if (q.isMesh && !q.geometry.attributes.aSeed) seedGeo(q.geometry); }); d.pose(o, { dt: 0, mv: 0 }); } scene.add(o.g); oddities.push(o); return o;
+  o.g.position.copy(o.pos); o.g.rotation.y = o.yaw; if (kind === 'fairy') o.g.position.y = o.h; o.g.traverse(q => { if (q.isMesh && !q.geometry.attributes.aSeed) seedGeo(q.geometry); }); bake(m); if (d.pose) d.pose(o, { dt: 0, mv: 0 }); scene.add(o.g); oddities.push(o); return o;
 }
 function oddBody(o) { const D = ODD[o.kind]; if (D.body) return D.body(o); return o.kind === 'fairy' ? { c: V3(o.pos.x, o.h, o.pos.z), r: 0.34 } : o.kind === 'eye' ? { c: V3(o.pos.x, 1.45, o.pos.z), r: 0.4 } : o.kind === 'crab' ? { c: V3(o.pos.x, 0.45, o.pos.z), r: 0.6 } : { c: V3(o.pos.x, 0.38 * o.sc, o.pos.z), r: 0.5 * o.sc }; }
 function oddRay(o, org, dir) {   // the pupil, the eye stalks and the dark core are the weak points
@@ -2656,6 +2685,7 @@ function updateOddities(dt, t) {
     const D = ODD[o.kind], lx = o.pos.x + (D.still === 'wall' ? Math.sin(o.yaw) * 0.45 : 0), lz = o.pos.z + (D.still === 'wall' ? Math.cos(o.yaw) * 0.45 : 0);
     const dx = player.pos.x - o.pos.x, dz = player.pos.z - o.pos.z, dist = Math.hypot(dx, dz) || 1e-3, los = play && dist < 26 && losClear(lx, lz, player.pos.x, player.pos.z);
     if (los && dist < 19) o.awake = true;
+    if (o.awake && !o.cried && D.cry && los && dist < 15) { o.cried = true; sfx.cry(D.cry, Math.max(0.35, 1 - dist / 18)); }
     let mv = 0, vx = 0, vz = 0, want = o.yaw;
     if (o.awake && play) {
       want = Math.atan2(dx, dz); steerDir(o.pos, _sd); const tx = los ? dx / dist : _sd.x, tz = los ? dz / dist : _sd.z;
@@ -6106,7 +6136,7 @@ function popManager() {
 /* kind: [last stage with all of them, first stage with none] */
 const RETIRE = { infected: [7, 13], skitter: [9, 15], cube: [12, 20], slough: [14, 24], hugger: [18, 28], fairy: [20, 30], eye: [26, 36] };
 const stillAround = kind => { const r = RETIRE[kind]; return r ? Math.max(0, Math.min(1, (r[1] - STAGE) / (r[1] - r[0]))) : 1; };
-const SUCCESSORS = [['stitch', 3], ['rotten', 5], ['splitter', 4], ['crawler', 5], ['bird', 4], ['blister', 4], ['nurse', 6], ['stalker', 6], ['turret', 4], ['crab', 5], ['shellback', 7], ['maw', 5], ['eye', 4], ['fairy', 5], ['hugger', 8], ['slough', 6]];   // newest first
+const SUCCESSORS = [['wire', 4], ['sandleech', 4], ['rockmaw', 4], ['herd', 9], ['tick', 4], ['swarm', 4], ['dripper', 4], ['lasher', 5], ['stitch', 3], ['rotten', 5], ['splitter', 4], ['crawler', 5], ['bird', 4], ['blister', 4], ['nurse', 6], ['stalker', 6], ['turret', 4], ['crab', 5], ['shellback', 7], ['maw', 5], ['eye', 4], ['fairy', 5], ['hugger', 8], ['slough', 6]];   // newest first
 function resetWorld() {
   resetExit(); grid[DOOR.cz * MW + DOOR.cx] = 2; doorState.open = false; lastDoor = false; doorState.t = 0; doorState.mesh.visible = true; doorState.mesh.position.y = 0;
   for (const b of barrels) if (!b.alive) { b.alive = true; b.hp = 30; b.g.visible = true; addProp(b.x, b.z, 0.4); }
@@ -6124,7 +6154,7 @@ function resetWorld() {
   cnt.hugger = STAGE >= HUG_FROM ? Math.min(8, 2 + Math.floor((STAGE - HUG_FROM) / 2)) : 0;
   cnt.slough = STAGE >= SLOUGH_FROM ? Math.min(6, 1 + Math.floor((STAGE - SLOUGH_FROM) / 2)) : 0;
   cnt.shellback = STAGE >= SHELLBACK_FROM ? Math.min(4, 1 + Math.floor((STAGE - SHELLBACK_FROM) / 3)) : 0;
-  for (const kind in ODD_FROM) { const from = ODD_FROM[kind], per = ODD[kind].think ? 10 : 6, top = kind === 'fairy' ? 5 : kind === 'maw' || !ODD[kind].think ? 3 : 2; cnt[kind] = STAGE >= from ? Math.min(top, (kind === 'fairy' ? 2 : 1) + Math.floor((STAGE - from) / per)) : 0; }
+  for (const kind in ODD_FROM) { const from = ODD_FROM[kind], per = ODD[kind].think ? 10 : 6, top = kind === 'fairy' ? 5 : kind === 'maw' || !ODD[kind].think ? 3 : 2; cnt[kind] = STAGE >= from ? Math.min(top, (kind === 'fairy' ? 2 : 1) + Math.floor((STAGE - from) / per)) : 0; if (kind === 'herd') cnt[kind] *= 3; }   // they come as a pack
   // the early ones thin out and disappear; newer ones take their places
   let gone = 0;
   for (const kind in RETIRE) { const n = Math.round(cnt[kind] * stillAround(kind)); gone += cnt[kind] - n; cnt[kind] = n; }

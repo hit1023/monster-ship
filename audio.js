@@ -122,6 +122,26 @@ export const sfx = {
       sfx.groan(mode === 'die', v);
     } catch (e) {}
   },
+  /* one-off calls for the muse monsters */
+  cry(kind, v = 1) {
+    try {
+      const j = 0.9 + Math.random() * 0.2, R = {
+        creak: () => { for (let i = 0; i < 5; i++) osc(190 * j - i * 18, 120, 0.09, 0.16 * v, 'square', { at: i * 0.07, lp: 900, rev: 0.4 }); },
+        crack: () => { nz(0.05, 9000, 3000, 0.6 * v, { type: 'highpass', rev: 0.4 }); osc(900, 90, 0.12, 0.3 * v, 'square', { lp: 2200 }); },
+        crunch: () => { for (let i = 0; i < 3; i++) nz(0.1, 1400, 200, 0.5 * v, { at: i * 0.06, rev: 0.3 }); osc(90, 40, 0.3, 0.45 * v); },
+        snap: () => { nz(0.06, 3200, 900, 0.35 * v, { type: 'bandpass', q: 2 }); osc(240, 80, 0.1, 0.25 * v, 'sawtooth'); },
+        drip: () => { osc(1500 * j, 320, 0.09, 0.25 * v, 'sine', { rev: 0.7 }); osc(900 * j, 250, 0.12, 0.2 * v, 'sine', { at: 0.22, rev: 0.7 }); nz(0.2, 900, 200, 0.2 * v, { at: 0.02 }); },
+        sizzle: () => { nz(0.35, 7000, 2500, 0.25 * v, { type: 'highpass' }); },
+        giggle: () => { for (let i = 0; i < 6; i++) { vocal((720 - i * 45) * j, 480 - i * 30, 0.09, 0.28 * v, I, { rough: 70, dist: 3, at: i * 0.11 }); nz(0.03, 6000, 3000, 0.1 * v, { at: i * 0.11 + 0.05, type: 'highpass' }); } },
+        suck: () => { nz(0.9, 250, 2600, 0.3 * v, { type: 'bandpass', q: 3 }); osc(70, 210, 0.9, 0.2 * v, 'sawtooth', { vib: 13, vibd: 40, lp: 700 }); },
+        sip: () => { nz(0.22, 400, 2000, 0.25 * v, { type: 'bandpass', q: 5 }); },
+        howl: () => { vocal(300 * j, 520, 0.45, 0.4 * v, O, { rough: 14, dist: 3, rev: 0.6 }); vocal(540 * j, 260, 0.6, 0.35 * v, O, { rough: 14, dist: 3, at: 0.4, rev: 0.6 }); },
+        slither: () => { for (let i = 0; i < 4; i++) nz(0.16, 700, 180, 0.3 * v, { at: i * 0.13, type: 'bandpass', q: 1.5 }); },
+        buzz: () => { osc(190 * j, 215 * j, 0.6, 0.12 * v, 'sawtooth', { vib: 34, vibd: 45, lp: 2400 }); osc(228 * j, 205 * j, 0.6, 0.1 * v, 'sawtooth', { vib: 27, vibd: 40, lp: 2400 }); },
+      };
+      if (R[kind]) R[kind]();
+    } catch (e) {}
+  },
   /* ---- more effects (2026-12-20) */
   step(inf = 0, run = 0) { try { const v = run ? 1 : 0.7; nz(0.05, 700, 160, 0.18 * v, { type: 'lowpass', rev: 0.15 }); osc(70 + Math.random() * 20, 40, 0.07, 0.22 * v, 'sine'); if (inf > 0.3) nz(0.09, 900, 250, 0.1 * inf, { type: 'bandpass', q: 2 }); else nz(0.02, 3500, 1500, 0.08 * v, { type: 'highpass' }); } catch (e) {} },
   ricochet() { try { osc(3200 + Math.random() * 800, 1400, 0.1, 0.16, 'triangle', { rev: 0.5 }); nz(0.03, 9000, 4000, 0.18, { type: 'highpass' }); osc(5200, 2600, 0.06, 0.08, 'sine', { at: 0.03 }); } catch (e) {} },
