@@ -2123,7 +2123,7 @@ function updateHuggers(dt, t) {
 const SLOUGH_FROM = 5;                  // first stage that has them
 const sloughs = [];
 /* ---------- ORBIT EYE, CRYSTAL CRAB, GELATIN CUBE : the three odd ones ---------- */
-const oddities = [], ODD_FROM = { cube: 4, fairy: 6, eye: 8, maw: 9, stalker: 11, nurse: 12, crab: 13, turret: 14, blister: 16, crawler: 14, splitter: 17, bird: 18, rotten: 20, stitch: 24, tumor: 17, hatch: 26, eggmother: 27, gutsnake: 28, mirror: 31, queen: 34, lasher: 15, dripper: 16, swarm: 18, tick: 19, herd: 21, rockmaw: 22, sandleech: 23, wire: 25 };
+const oddities = [], ODD_FROM = { cube: 4, fairy: 6, eye: 8, maw: 9, stalker: 11, nurse: 12, crab: 13, turret: 14, blister: 16, crawler: 14, splitter: 17, bird: 18, rotten: 20, stitch: 24, drowned: 29, bell: 32, angler: 33, firstborn: 36, throne: 40, tumor: 17, hatch: 26, eggmother: 27, gutsnake: 28, mirror: 31, queen: 34, lasher: 15, dripper: 16, swarm: 18, tick: 19, herd: 21, rockmaw: 22, sandleech: 23, wire: 25 };
 const oddM = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.4, metalness: 0.05, ...o });
 const scleraTex = canvasTex(512, 256, (x, w, h) => {
   x.fillStyle = '#d8d2c4'; x.fillRect(0, 0, w, h);
@@ -2621,7 +2621,9 @@ const MUSE = makeBeasts({ THREE, V3, mesh, sphere, lump, taper, thorn, warts, ha
   mats: { fangM: fairyFangM, clawM: fairyClawM, slimeM: oddSlimeM, throatM, pitM: fairyPitM, eyeM: milkEyeM, gumM: mawGumM },
   hurt: (n, x, z) => hurtPlayer(n, x, z), spark: (p, l, c) => spark(p, l, c), shake: v => { camShake = Math.max(camShake, v); }, slow: t => { webT = Math.max(webT, t); },
   shoot: (from, speed, dmg, col, mat, r) => { const m = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), mat); m.position.copy(from); scene.add(m); projectiles.push({ m, v: V3(player.pos.x - from.x, 1.15 - from.y, player.pos.z - from.z).normalize().multiplyScalar(speed), life: 3, dmg, col }); },
-  losClear: (a, b, c, d) => losClear(a, b, c, d), seed: g => seedGeo(g), solidAt: (x, z) => solidAt(x, z), hurtKind: (o, n) => hurtOdd(o, n),
+  losClear: (a, b, c, d) => losClear(a, b, c, d), seed: g => seedGeo(g),
+  wake: (o, r) => { for (const q of oddities) if (q !== o && Math.hypot(q.pos.x - o.pos.x, q.pos.z - o.pos.z) < r) q.awake = true; for (const e of infected) if (!e.dead && Math.hypot(e.pos.x - o.pos.x, e.pos.z - o.pos.z) < r) alertInfected(e); toast('THE BELL WAKES THEM', 1400); },
+  rally: (o, r, dt) => { for (const q of oddities) if (q !== o && q.kind !== 'throne' && Math.hypot(q.pos.x - o.pos.x, q.pos.z - o.pos.z) < r) { q.rally = 0.3; if (q.full) q.hp = Math.min(q.full, q.hp + dt * 4); } }, solidAt: (x, z) => solidAt(x, z), hurtKind: (o, n) => hurtOdd(o, n),
   blast: (o, r, n) => { for (const q of [...oddities]) if (q !== o && Math.hypot(q.pos.x - o.pos.x, q.pos.z - o.pos.z) < r) hurtOdd(q, n); },
   spawn: (kind, x, z) => spawnOdd(kind, { x, z }), get list() { return oddities; } });
 const ODD = { ...MUSE, ...BATCH1, fairy: { build: buildFairy, hp: 30, score: 160 }, eye: { build: buildEye, hp: 40, score: 180 }, crab: { build: buildCrab, hp: 95, score: 220 }, cube: { build: buildCube, hp: 70, score: 150 } };
@@ -2651,7 +2653,7 @@ function spawnOdd(kind, c, small, side) {
   const o = { ...m, kind, small: !!small, sc, hp: Math.round((small ? 25 : d.hp) * (1 + 0.06 * Math.max(0, STAGE - (ODD_FROM[kind] || STAGE)))), pos: V3(c.x, 0, c.z), yaw: Math.random() * 6.28, flash: 0, ph: Math.random() * 6.28, st: 'walk', t: 0, cd: 1.2 + Math.random() * 1.5, side: Math.random() < 0.5 ? -1 : 1, awake: false, h: 1.75 };
   if (d.high) o.h = d.high;
   if (d.still === 'wall') { const w = [[1, 0], [-1, 0], [0, 1], [0, -1]].find(([x, z]) => solidAt(c.x + x * CS, c.z + z * CS)); if (!w) return null; o.pos.set(c.x + w[0] * (CS / 2 - 0.03), 0, c.z + w[1] * (CS / 2 - 0.03)); o.yaw = Math.atan2(-w[0], -w[1]); }
-  o.g.position.copy(o.pos); o.g.rotation.y = o.yaw; if (kind === 'fairy') o.g.position.y = o.h; o.g.traverse(q => { if (q.isMesh && !q.geometry.attributes.aSeed) seedGeo(q.geometry); }); bake(m); if (d.pose) d.pose(o, { dt: 0, mv: 0 }); scene.add(o.g); oddities.push(o); return o;
+  o.full = o.hp; o.g.position.copy(o.pos); o.g.rotation.y = o.yaw; if (kind === 'fairy') o.g.position.y = o.h; o.g.traverse(q => { if (q.isMesh && !q.geometry.attributes.aSeed) seedGeo(q.geometry); }); bake(m); if (d.pose) d.pose(o, { dt: 0, mv: 0 }); scene.add(o.g); oddities.push(o); return o;
 }
 function oddBody(o) { const D = ODD[o.kind]; if (D.body) return D.body(o); return o.kind === 'fairy' ? { c: V3(o.pos.x, o.h, o.pos.z), r: 0.34 } : o.kind === 'eye' ? { c: V3(o.pos.x, 1.45, o.pos.z), r: 0.4 } : o.kind === 'crab' ? { c: V3(o.pos.x, 0.45, o.pos.z), r: 0.6 } : { c: V3(o.pos.x, 0.38 * o.sc, o.pos.z), r: 0.5 * o.sc }; }
 function oddRay(o, org, dir) {   // the pupil, the eye stalks and the dark core are the weak points
@@ -2717,6 +2719,7 @@ function updateOddities(dt, t) {
         if (dist > 0.85) { vx = tx * sp; vz = tz * sp; }
         if (dist < 1.1 && o.cd <= 0) { hurtPlayer(o.small ? 5 : 10, o.pos.x, o.pos.z); o.cd = 1.3; sfx.splat(0.35); }
       }
+      if (o.rally > 0) { o.rally -= dt; vx *= 1.35; vz *= 1.35; }
       if (vx || vz) { o.pos.x += vx * dt; o.pos.z += vz * dt; mv = 1; resolve(o.pos, D.rad ? D.rad : o.kind === 'crab' ? 0.55 : o.kind === 'fairy' ? 0.35 : 0.42 * o.sc); }
       if (!D.still) for (const p of oddities) if (p !== o && !ODD[p.kind].still) { const ox = o.pos.x - p.pos.x, oz = o.pos.z - p.pos.z, od = Math.hypot(ox, oz); if (od < 0.9 && od > 1e-3) { o.pos.x += ox / od * (0.9 - od) * 0.4; o.pos.z += oz / od * (0.9 - od) * 0.4; } }
     }
@@ -6136,7 +6139,7 @@ function popManager() {
 /* kind: [last stage with all of them, first stage with none] */
 const RETIRE = { infected: [7, 13], skitter: [9, 15], cube: [12, 20], slough: [14, 24], hugger: [18, 28], fairy: [20, 30], eye: [26, 36] };
 const stillAround = kind => { const r = RETIRE[kind]; return r ? Math.max(0, Math.min(1, (r[1] - STAGE) / (r[1] - r[0]))) : 1; };
-const SUCCESSORS = [['mirror', 3], ['gutsnake', 3], ['eggmother', 3], ['hatch', 9], ['tumor', 4], ['wire', 4], ['sandleech', 4], ['rockmaw', 4], ['herd', 9], ['tick', 4], ['swarm', 4], ['dripper', 4], ['lasher', 5], ['stitch', 3], ['rotten', 5], ['splitter', 4], ['crawler', 5], ['bird', 4], ['blister', 4], ['nurse', 6], ['stalker', 6], ['turret', 4], ['crab', 5], ['shellback', 7], ['maw', 5], ['eye', 4], ['fairy', 5], ['hugger', 8], ['slough', 6]];   // newest first
+const SUCCESSORS = [['angler', 3], ['drowned', 4], ['mirror', 3], ['gutsnake', 3], ['eggmother', 3], ['hatch', 9], ['tumor', 4], ['wire', 4], ['sandleech', 4], ['rockmaw', 4], ['herd', 9], ['tick', 4], ['swarm', 4], ['dripper', 4], ['lasher', 5], ['stitch', 3], ['rotten', 5], ['splitter', 4], ['crawler', 5], ['bird', 4], ['blister', 4], ['nurse', 6], ['stalker', 6], ['turret', 4], ['crab', 5], ['shellback', 7], ['maw', 5], ['eye', 4], ['fairy', 5], ['hugger', 8], ['slough', 6]];   // newest first
 function resetWorld() {
   resetExit(); grid[DOOR.cz * MW + DOOR.cx] = 2; doorState.open = false; lastDoor = false; doorState.t = 0; doorState.mesh.visible = true; doorState.mesh.position.y = 0;
   for (const b of barrels) if (!b.alive) { b.alive = true; b.hp = 30; b.g.visible = true; addProp(b.x, b.z, 0.4); }

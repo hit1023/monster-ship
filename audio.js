@@ -142,6 +142,11 @@ export const sfx = {
         baby: () => { vocal(620 * j, 820, 0.22, 0.22 * v, A, { vib: 9, vibd: 0.08, rev: 0.5 }); vocal(800 * j, 430, 0.5, 0.22 * v, A, { vib: 11, vibd: 0.1, at: 0.24, rev: 0.5 }); },
         pulse: () => { osc(62, 42, 0.18, 0.4 * v); osc(55, 36, 0.22, 0.32 * v, 'sine', { at: 0.24 }); nz(0.12, 300, 90, 0.12 * v, { at: 0.24 }); },
         scrape: () => { nz(0.55, 1600, 300, 0.32 * v, { type: 'bandpass', q: 2.5 }); osc(120, 60, 0.5, 0.14 * v, 'sawtooth', { vib: 17, vibd: 30, lp: 800 }); },
+        gurgle: () => { for (let i = 0; i < 7; i++) osc((170 + Math.random() * 240) * j, 80, 0.07, 0.22 * v, 'sine', { at: i * 0.075, rev: 0.3 }); nz(0.5, 500, 250, 0.16 * v, { type: 'bandpass', q: 3 }); },
+        vomit: () => { vocal(230 * j, 90, 0.5, 0.4 * v, O, { rough: 45, dist: 3 }); nz(0.55, 2400, 300, 0.4 * v, { rev: 0.3 }); },
+        bell: () => { for (const [f, g2] of [[146, 0.34], [203, 0.2], [293, 0.16], [437, 0.1], [611, 0.06]]) osc(f, f * 0.994, 2.6, g2 * v, 'sine', { rev: 0.9 }); nz(0.07, 3800, 900, 0.3 * v, { type: 'bandpass', q: 2 }); },
+        growl: () => { vocal(88 * j, 66, 0.9, 0.45 * v, O, { rough: 26, dist: 4, rev: 0.5 }); },
+        laugh: () => { for (let i = 0; i < 5; i++) vocal((132 - i * 9) * j, 96 - i * 7, 0.22, 0.42 * v, O, { rough: 24, dist: 3, at: i * 0.27, rev: 0.8 }); },
       };
       if (R[kind]) R[kind]();
     } catch (e) {}

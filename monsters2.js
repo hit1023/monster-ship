@@ -224,6 +224,108 @@ export function makeBeasts(E) {
     for (let i = 0; i < 26; i++) { const a = i * 2.4, q = 0.05 + hash(i) * 0.13; body.add(taper([V3(Math.cos(a) * q, 1.12, Math.sin(a) * q * 0.6), V3(Math.cos(a) * q * 1.2, 0.62, Math.sin(a) * q * 0.7), V3(Math.cos(a + 0.5) * q * 1.4, 0.04 + hash(i * 3) * 0.4, Math.sin(a) * q - 0.06)], 0.045, 0.003, i % 3 ? veilM : shadeM, 12, 5, 0.5)); }
     return { g, body, trunk, head, arms };
   }
+
+  /* ---------------- deep ---------------- */
+  const drownM = hideM(0x46504a, 0x7a8474, { scale: 8, rough: 0.12, width: 0.04 }), drownRagM = hideM(0x1c241e, 0x323c30, { scale: 24, rough: 0.3 }), waterM = oddM(0x2a3a30, { roughness: 0.02, transparent: true, opacity: 0.8, emissive: 0x0e1a12 });
+  function buildDrowned() {   // no sheet for this one: a swollen body that hauls itself out on its arms
+    const { g, body } = frame(), trunk = grp(body, 0, 0.3, 0); trunk.rotation.x = -0.35;
+    lump(trunk, 0.3, 0.26, 0.4, drownM, 0, 0.08, 0.02, 0.2); lump(trunk, 0.34, 0.24, 0.28, drownM, 0.02, 0.02, -0.2, 0.22); lump(trunk, 0.2, 0.12, 0.34, drownRagM, 0, -0.08, -0.14, 0.4);
+    const head = grp(trunk, 0, 0.28, 0.4); lump(head, 0.17, 0.19, 0.17, drownM, 0, 0, 0, 0.26); ball(head, 0.075, throatM, 0.01, -0.08, 0.13, 0.9, 1.25, 0.55); ball(head, 0.024, eyeM, -0.075, 0.04, 0.145); ball(head, 0.014, eyeM, 0.08, 0.025, 0.14);
+    for (let i = 0; i < 9; i++) thorn(head, V3((i - 4) * 0.016, -0.035, 0.165), V3(0, -1, 0.1), 0.02 + hash(i) * 0.02, 0.006, fangM);
+    for (let i = 0; i < 22; i++) { const a = -0.4 - hash(i) * 2.4; head.add(taper([V3(Math.cos(a) * 0.12, 0.15, Math.sin(a) * 0.08), V3(Math.cos(a) * 0.19, 0.0, Math.sin(a) * 0.12), V3(Math.cos(a) * 0.2, -0.24 - hash(i * 3) * 0.2, Math.sin(a) * 0.12)], 0.006, 0.001, drownRagM, 8, 4, 0)); }
+    warts(trunk, 46, 0, 0.06, -0.02, 0.31, 0.26, 0.4, 0.016, 0.07, drownM, 191);
+    const arms = [];
+    for (const s of [-1, 1]) { const a = grp(trunk, s * 0.27, 0.14, 0.22); arms.push({ a, s }); const L = s < 0 ? 1.12 : 0.92; a.add(taper([V3(0, 0, 0), V3(s * 0.2, -0.04, 0.1 * L), V3(s * 0.18, -0.26, 0.28 * L), V3(s * 0.14, -0.36, 0.5 * L)], 0.11, 0.045, drownM, 20, 8, 0.25));
+      for (let f = 0; f < 4; f++) a.add(taper([V3(s * 0.14, -0.36, 0.5 * L), V3(s * 0.14 + (f - 1.5) * 0.04, -0.36, 0.6 * L), V3(s * 0.14 + (f - 1.5) * 0.06, -0.39, 0.68 * L)], 0.022, 0.006, drownM, 8, 5, 0.3)); }
+    for (const s of [-1, 1]) body.add(taper([V3(s * 0.16, 0.22, -0.36), V3(s * 0.22, 0.12, -0.66), V3(s * 0.2, 0.07, -0.98)], 0.14, 0.05, drownM, 14, 8, 0.25));
+    for (let i = 0; i < 8; i++) drip(trunk, (hash(i) - 0.5) * 0.5, -0.1, (hash(i * 3) - 0.3) * 0.6, 0.08 + hash(i * 5) * 0.14, 0.008, waterM);
+    const puddle = mesh(new THREE.CircleGeometry(0.75, 22), waterM, false); puddle.rotation.x = -P / 2; puddle.position.y = 0.012; puddle.scale.y = 1.2; body.add(puddle);
+    return { g, body, trunk, head, arms };
+  }
+
+  const bellM = oddM(0x33402e, { roughness: 0.5, metalness: 0.75, emissive: 0x0a0e06, side: THREE.DoubleSide }), rustM = oddM(0x4a2a14, { roughness: 0.7, metalness: 0.5, emissive: 0x120804 }), bellHideM = hideM(0x2c2014, 0x5e4a30, { scale: 9, width: 0.05 });
+  function buildBell() {
+    const { g, body } = frame();
+    lump(body, 0.52, 0.44, 0.62, bellHideM, 0, 0.74, -0.28, 0.2); lump(body, 0.44, 0.46, 0.34, bellHideM, 0, 0.94, 0.14, 0.22);
+    warts(body, 70, 0, 0.76, -0.24, 0.52, 0.45, 0.62, 0.018, 0.07, bellHideM, 211, d => d.y > -0.2);
+    const head = grp(body, 0, 1.22, 0.42), bell = grp(head);   // the bell is its head
+    const prof = [[0.02, 0.5], [0.2, 0.48], [0.31, 0.36], [0.35, 0.1], [0.38, -0.14], [0.45, -0.34], [0.5, -0.42]].map(([x, y]) => new THREE.Vector2(x, y));
+    bell.add(mesh(new THREE.LatheGeometry(prof, 30), bellM, false)); bell.rotation.x = -0.75;
+    for (const [y, r] of [[-0.41, 0.49], [-0.24, 0.41], [0.3, 0.33]]) { const t = mesh(new THREE.TorusGeometry(r, 0.028, 7, 30), rustM, false); t.rotation.x = P / 2; t.position.y = y; bell.add(t); }
+    warts(bell, 34, 0, 0.05, 0, 0.36, 0.4, 0.36, 0.012, 0.04, rustM, 223, d => Math.abs(d.y) < 0.8);
+    const loop = mesh(new THREE.TorusGeometry(0.11, 0.035, 8, 18), rustM, false); loop.position.y = 0.56; bell.add(loop);
+    for (let i = 0; i < 9; i++) { const a = i * 2.4; head.add(taper([V3(Math.cos(a) * 0.12, 0.1, -0.3), V3(Math.cos(a) * 0.36, 0.2 + Math.sin(a) * 0.2, -0.14), V3(Math.cos(a) * 0.34, 0.14 + Math.sin(a) * 0.3, 0.06)], 0.07, 0.012, bellHideM, 12, 6, 0.4)); }
+    const tongue = grp(head, 0, -0.14, 0.14); tongue.add(taper([V3(0, 0.1, -0.1), V3(0.03, -0.14, 0.14), V3(-0.02, -0.42, 0.22), V3(0.05, -0.68, 0.14)], 0.13, 0.04, gumM, 20, 9, 0.22));
+    const legs = [];
+    for (const f of [1, -1]) for (const s of [-1, 1]) { const l = grp(body, s * 0.36, 0.66, f > 0 ? 0.12 : -0.56); legs.push({ l, s, f }); l.add(taper([V3(0, 0, 0), V3(s * 0.22, -0.14, f * 0.1), V3(s * 0.2, -0.42, f * 0.02), V3(s * 0.22, -0.62, f * 0.1)], f > 0 ? 0.2 : 0.17, 0.085, bellHideM, 16, 9, 0.25));
+      for (let t = -1; t <= 1; t++) thorn(l, V3(s * 0.22 + t * 0.055, -0.62, f * 0.1 + 0.05), V3(t * 0.3, -0.2, 1), 0.12, 0.026, clawM); }
+    body.add(taper([V3(0, 0.72, -0.84), V3(0.07, 0.52, -1.06), V3(-0.06, 0.24, -1.22), V3(0.03, 0.08, -1.42)], 0.17, 0.02, bellHideM, 18, 8, 0.35));
+    for (let i = 0; i < 6; i++) drip(head, (hash(i) - 0.5) * 0.5, -0.42, 0.2 + hash(i * 3) * 0.16, 0.14 + hash(i * 5) * 0.2, 0.012);
+    return { g, body, head, bell, tongue, legs };
+  }
+
+  const angM = hideM(0x1c220c, 0x414c1a, { scale: 12, width: 0.045 }), lureM = oddM(0xd8e070, { roughness: 0.08, emissive: 0xb0c030, emissiveIntensity: 2.2, transparent: true, opacity: 0.93 });
+  function buildAngler() {
+    const { g, body } = frame();
+    lump(body, 0.5, 0.36, 0.56, angM, 0, 0.55, -0.12, 0.22); lump(body, 0.3, 0.22, 0.3, angM, 0, 0.44, -0.6, 0.3);
+    const top = grp(body, 0, 0.5, 0.02), jaw = grp(body, 0, 0.42, 0.02);
+    lump(top, 0.46, 0.2, 0.34, angM, 0, 0.13, 0.22, 0.2); lump(jaw, 0.48, 0.12, 0.36, angM, 0, -0.17, 0.24, 0.2);
+    ball(body, 0.34, throatM, 0, 0.45, 0.22, 1.15, 0.6, 0.7);
+    for (let i = 0; i < 15; i++) { const a = (i - 7) / 7 * 1.2, x = Math.sin(a) * 0.43, z = Math.cos(a) * 0.32 + 0.22; thorn(top, V3(x, 0.03, z), V3(hash(i) - 0.5, -1, 0.15), 0.08 + hash(i * 3) * 0.13, 0.018, fangM); thorn(jaw, V3(x * 1.03, -0.1, z + 0.02), V3(hash(i * 5) - 0.5, 1, 0.15), 0.07 + hash(i * 7) * 0.12, 0.017, fangM); }
+    warts(body, 60, 0, 0.58, -0.12, 0.5, 0.36, 0.56, 0.016, 0.065, angM, 241, d => d.y > 0); warts(top, 20, 0, 0.15, 0.22, 0.45, 0.2, 0.33, 0.014, 0.04, angM, 251, d => d.y > 0.2);
+    for (let i = 0; i < 20; i++) thorn(body, V3((hash(i) - 0.5) * 0.5, 0.86 - Math.abs(i - 7) * 0.012, 0.06 - i * 0.035), V3(hash(i * 5) - 0.5, 1, -0.6), 0.05 + hash(i * 3) * 0.1, 0.028, angM);
+    for (const [x, y] of [[-0.25, 0.28], [0.27, 0.25]]) ball(top, 0.028, pitM, x, y, 0.4);
+    const stalk = grp(body, 0, 0.86, -0.06); stalk.add(taper([V3(0, 0, 0), V3(0.02, 0.36, 0.14), V3(-0.02, 0.44, 0.48), V3(0, 0.22, 0.72)], 0.055, 0.016, angM, 22, 7, 0.3));
+    const lure = grp(stalk, 0, 0.14, 0.73); ball(lure, 0.1, lureM, 0, 0, 0, 0.9, 1.2, 0.9); drip(lure, 0, -0.1, 0, 0.16, 0.007, lureM); drip(lure, 0.04, -0.08, 0.02, 0.09, 0.005, lureM);
+    for (const s of [-1, 1]) for (const z of [0.1, -0.42]) body.add(taper([V3(s * 0.34, 0.4, z), V3(s * 0.62, 0.24, z + 0.08), V3(s * 0.62, 0.02, z + 0.18)], 0.12, 0.035, angM, 14, 7, 0.4));
+    body.add(taper([V3(0, 0.44, -0.8), V3(0.06, 0.34, -1.02), V3(-0.05, 0.22, -1.2)], 0.14, 0.01, angM, 12, 6, 0.45));
+    return { g, body, top, jaw, stalk, lure };
+  }
+
+  const throneM = hideM(0x2a0e12, 0x5e2a30, { scale: 7, width: 0.06 }), rootM = hideM(0x24140e, 0x52301e, { scale: 13 }), boneM = hideM(0x5a4a2a, 0x8a7448, { scale: 18, rough: 0.45 }), coreM = oddM(0xc0201a, { roughness: 0.06, transparent: true, opacity: 0.88, emissive: 0x8a0a04, emissiveIntensity: 1.8 });
+  function buildThrone() {
+    const { g, body } = frame();
+    // the seat: roots and vertebrae grown up through the deck
+    for (let i = 0; i < 26; i++) { const a = i * 2.4, q = 0.5 + hash(i) * 0.7, y = 0.5 + hash(i * 3) * 0.7; body.add(taper([V3(Math.cos(a) * 0.3, y, Math.sin(a) * 0.3 - 0.1), V3(Math.cos(a) * q * 0.8, y * 0.4, Math.sin(a) * q * 0.7), V3(Math.cos(a + 0.3) * q * 1.3, 0.02, Math.sin(a + 0.3) * q * 1.1)], 0.16, 0.015, rootM, 14, 7, 0.45)); }
+    lump(body, 0.72, 0.5, 0.55, rootM, 0, 0.45, -0.12, 0.34); lump(body, 0.55, 0.85, 0.3, rootM, 0, 1.4, -0.5, 0.3);
+    for (let i = 0; i < 13; i++) { const x = (i - 6) * 0.13, h = 1.15 - Math.abs(i - 6) * 0.11 + hash(i) * 0.4; body.add(taper([V3(x * 0.6, 1.4, -0.55), V3(x, 1.7 + h * 0.5, -0.6 - hash(i * 3) * 0.2), V3(x * 1.25, 1.85 + h, -0.42)], 0.085, 0.004, i % 3 ? rootM : boneM, 14, 6, 0.35)); }
+    // the thing on it
+    const torso = grp(body, 0, 0.9, -0.14); lump(torso, 0.34, 0.5, 0.25, throneM, 0, 0.5, 0, 0.2); lump(torso, 0.28, 0.2, 0.22, throneM, 0, 0.1, 0.02, 0.25);
+    for (let i = 0; i < 6; i++) for (const s of [-1, 1]) torso.add(taper([V3(s * 0.33, 0.82 - i * 0.1, -0.02), V3(s * 0.26, 0.77 - i * 0.1, 0.22), V3(s * 0.07, 0.75 - i * 0.1, 0.25)], 0.026, 0.008, boneM, 10, 6, 0.3));
+    const core = grp(torso, 0, 0.55, 0.23); ball(core, 0.13, coreM, 0, 0, 0, 1, 1.35, 0.7);
+    const head = grp(torso, 0, 1.16, 0.08); lump(head, 0.17, 0.22, 0.17, throneM, 0, 0, 0, 0.2); ball(head, 0.05, coreM, 0.05, 0.03, 0.15, 1, 0.8, 0.6); ball(head, 0.07, throatM, -0.01, -0.11, 0.13, 1.1, 0.8, 0.5);
+    for (let i = 0; i < 7; i++) thorn(head, V3((i - 3) * 0.028, -0.075, 0.17), V3(0, -1, 0.1), 0.04 + hash(i) * 0.05, 0.009, fangM);
+    for (let i = 0; i < 9; i++) { const x = (i - 4) / 4; head.add(taper([V3(x * 0.13, 0.14, -0.02), V3(x * 0.34, 0.34 - x * x * 0.1, -0.04), V3(x * 0.42 + (hash(i) - 0.5) * 0.1, 0.62 - x * x * 0.3 + hash(i * 3) * 0.14, 0.04)], 0.045, 0.003, i % 2 ? boneM : rootM, 14, 6, 0.3)); }
+    const arms = [];
+    for (const s of [-1, 1]) { const a = grp(torso, s * 0.36, 0.8, 0); arms.push({ a, s }); const big = s < 0 ? 1.3 : 0.9; a.add(taper([V3(0, 0, 0), V3(s * 0.3, -0.24, 0.02), V3(s * 0.38, -0.56, 0.24), V3(s * 0.3, -0.66, 0.6)], 0.14 * big, 0.055 * big, throneM, 20, 8, 0.3));
+      for (let f = 0; f < 4; f++) a.add(taper([V3(s * 0.3, -0.66, 0.6), V3(s * 0.3 + (f - 1.5) * 0.08 * big, -0.7, 0.76), V3(s * 0.3 + (f - 1.5) * 0.1 * big, -0.9 - hash(f + s) * 0.1, 0.8)], 0.035 * big, 0.004, boneM, 10, 5, 0.2));
+      body.add(taper([V3(s * 0.2, 0.95, 0.05), V3(s * 0.42, 0.85, 0.5), V3(s * 0.46, 0.4, 0.7), V3(s * 0.52, 0.04, 0.82)], 0.19, 0.07, throneM, 16, 8, 0.3)); }
+    warts(body, 60, 0, 0.55, -0.1, 0.75, 0.5, 0.56, 0.025, 0.09, throneM, 271); warts(torso, 36, 0, 0.45, -0.02, 0.33, 0.48, 0.24, 0.016, 0.055, throneM, 281, d => d.z < 0.5);
+    const tents = [];
+    for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283 + 0.4, t = grp(body, Math.cos(a) * 0.75, 0.2, Math.sin(a) * 0.55); tents.push({ t, i }); t.add(taper([V3(0, 0, 0), V3(Math.cos(a) * 0.4, 0.3, Math.sin(a) * 0.4), V3(Math.cos(a + 0.5) * 0.6, 0.6, Math.sin(a + 0.5) * 0.6), V3(Math.cos(a + 0.9) * 0.55, 1.0, Math.sin(a + 0.9) * 0.55)], 0.11, 0.006, i % 2 ? throneM : rootM, 20, 7, 0.4)); }
+    return { g, body, torso, head, core, arms, tents };
+  }
+
+  const firstM = hideM(0x2c2230, 0x6a5a36, { scale: 10, width: 0.055 });
+  function buildFirst() {
+    const { g, body } = frame();
+    lump(body, 0.34, 0.32, 0.56, firstM, 0, 0.66, -0.12, 0.22); lump(body, 0.3, 0.3, 0.3, firstM, 0, 0.74, 0.28, 0.25);
+    const head = grp(body, 0, 0.66, 0.62); lump(head, 0.25, 0.2, 0.24, firstM, 0, 0, 0.02, 0.2);
+    const jaw = grp(head, 0, -0.1, 0.02); lump(jaw, 0.19, 0.07, 0.21, firstM, 0, -0.04, 0.08, 0.2);
+    ball(head, 0.14, throatM, 0, -0.07, 0.17, 1.15, 0.55, 0.6);
+    for (let i = 0; i < 11; i++) { const x = (i - 5) * 0.032; thorn(head, V3(x, -0.06, 0.24 - x * x * 3), V3(0, -1, 0.2), 0.06 + hash(i) * 0.07, 0.013, fangM); thorn(jaw, V3(x * 0.9, 0, 0.25 - x * x * 3), V3(0, 1, 0.2), 0.05 + hash(i * 3) * 0.06, 0.012, fangM); }
+    for (const [x, y, r] of [[-0.15, 0.09, 0.034], [-0.07, 0.14, 0.02], [0.14, 0.1, 0.024], [0.2, 0.04, 0.016]]) ball(head, r, pitM, x, y, 0.17);
+    for (let i = 0; i < 26; i++) thorn(body, V3((hash(i) - 0.5) * 0.3, 0.97 - Math.abs(i - 9) * 0.011, 0.44 - i * 0.045), V3((hash(i * 5) - 0.5) * 1.2, 1, -0.5), 0.09 + hash(i * 3) * 0.17, 0.04, firstM);
+    warts(body, 80, 0, 0.68, -0.05, 0.36, 0.34, 0.56, 0.016, 0.065, firstM, 291, d => d.y > -0.4);
+    const sacs = [ball(body, 0.15, lashSacM, 0.3, 0.58, -0.2, 0.75, 1, 1.2), ball(body, 0.1, lashSacM, -0.31, 0.66, 0.06, 0.75, 1, 1.2)];
+    const legs = [];
+    for (let i = 0; i < 3; i++) for (const s of [-1, 1]) { const l = grp(body, s * 0.24, 0.6, 0.3 - i * 0.34); legs.push({ l, s, i }); const L = (i === 0 ? 1.15 : 1) * (s < 0 ? 1.08 : 0.94);
+      l.add(taper([V3(0, 0, 0), V3(s * 0.32 * L, 0.14, 0.02), V3(s * 0.44 * L, -0.26, 0.08 - i * 0.07), V3(s * 0.46 * L, -0.59, 0.17 - i * 0.12)], 0.12 * L, 0.016, firstM, 20, 8, 0.32));
+      for (let t = -1; t <= 1; t += 2) thorn(l, V3(s * 0.46 * L + t * 0.025, -0.57, 0.17 - i * 0.12), V3(t * 0.3, -0.3, 1), 0.13, 0.022, clawM); }
+    body.add(taper([V3(0, 0.66, -0.62), V3(0.06, 0.52, -0.86), V3(-0.07, 0.36, -1.02), V3(0.03, 0.3, -1.18)], 0.16, 0.014, firstM, 18, 8, 0.4));
+    for (let i = 0; i < 7; i++) drip(head, (hash(i) - 0.5) * 0.3, -0.14, 0.14 + hash(i * 3) * 0.1, 0.09 + hash(i * 5) * 0.16, 0.008);
+    return { g, body, head, jaw, legs, sacs };
+  }
   const kinds = {
     lasher: { build: buildLasher, hp: 95, score: 240, col: 0x8a9a28, rad: 0.45, cry: 'creak',
       body: o => ({ c: V3(o.pos.x, 0.48, o.pos.z), r: 0.52 }), weak: o => ({ c: fwd(o, 0.66, 0.44), r: 0.17, dmg: 32 }),
@@ -344,6 +446,49 @@ export function makeBeasts(E) {
       pose(o, c) { const d = Math.hypot(player.pos.x - o.pos.x, player.pos.z - o.pos.z), k = prog(o, 0.7), grab = k ? Math.sin(k * P) : 0; o.reach = (o.reach || 0) + ((c.dt && d < 3.4 ? 1 : 0) - (o.reach || 0)) * Math.min(1, c.dt * 3);
         o.g.position.copy(o.pos); o.body.position.y = 0.04 + Math.sin(o.ph * 1.8) * 0.04; o.body.rotation.z = Math.sin(o.ph * 1.1) * 0.04; o.trunk.rotation.x = 0.14 + grab * 0.25; o.head.rotation.z = Math.sin(o.ph * 0.9) * 0.25;
         o.arms.forEach(a => { a.a.rotation.x = -o.reach * (1.15 + a.s * 0.12) - grab * 0.45 + Math.sin(o.ph * 2 + a.s) * 0.07; a.a.rotation.z = a.s * 0.05; }); } },
+
+    drowned: { build: buildDrowned, hp: 110, score: 250, col: 0x5a7a60, rad: 0.5, cry: 'gurgle',
+      body: o => ({ c: V3(o.pos.x, 0.42, o.pos.z), r: 0.52 }), weak: o => ({ c: fwd(o, 0.46, 0.62), r: 0.18, dmg: 34 }),
+      think(o, c) { if (o.st === 'spew') { o.t -= c.dt; if (o.t <= 0) { const from = fwd(o, 0.62, 0.55); for (let k = 0; k < 3; k++) shoot(from.clone().add(V3(0, k * 0.07, 0)), 6.5 + k * 1.1, 5, 0x3a6a4a, waterM, 0.11 - k * 0.018); sfx.cry('vomit'); o.st = 'walk'; o.cd = 2.8; } }
+        else { if (bite(o, c, 1.3, 0.6, 0.55, 10, 1.4, 'snap')) return; if (c.los && c.dist > 3 && c.dist < 10 && o.cd <= 0) { o.st = 'spew'; o.t = 0.9; sfx.cry('gurgle'); } else { const haul = Math.max(0, Math.sin(o.ph * 3.4)); walk(c, 2.6 * haul, 1.1); } } },
+      pose(o, c) { const k = o.st === 'spew' ? 1 - o.t / 0.9 : 0, h = o.ph * 3.4, b = prog(o, 0.6), l = b ? Math.sin(b * P) : 0; o.g.position.copy(o.pos); o.trunk.rotation.x = -0.35 - k * 0.3 + l * 0.25 + Math.sin(h) * 0.07 * c.mv; o.trunk.scale.setScalar(1 + k * 0.12 + Math.sin(o.ph * 1.4) * 0.015 + o.flash * 0.06); o.head.rotation.x = -k * 0.4 + Math.sin(o.ph * 1.7) * 0.12; o.head.rotation.z = Math.sin(o.ph * 0.9) * 0.25;
+        o.arms.forEach(a => { a.a.rotation.x = -l * 0.9 + Math.sin(h + (a.s > 0 ? P : 0)) * 0.4 * c.mv; }); } },
+
+    bell: { build: buildBell, hp: 340, score: 420, col: 0x6a6a40, rad: 0.7, cry: 'bell', top: 2,
+      body: o => ({ c: V3(o.pos.x, 0.85, o.pos.z), r: 0.82 }), weak: o => ({ c: fwd(o, 0.72, 0.82 + (o.ring || 0) * 0.3), r: 0.24, dmg: 40 }),
+      think(o, c) { o.toll = (o.toll == null ? 2.5 : o.toll) - c.dt;
+        if (o.st === 'ring') { o.t -= c.dt; if (o.t < 0.5 && !o.struck) { o.struck = true; sfx.cry('bell'); shake(0.35); E.wake(o, 22); } if (o.t <= 0) { o.st = 'walk'; o.toll = 9; } }
+        else { if (bite(o, c, 2.0, 1.0, 0.65, 18, 1.8, 'crunch')) return; if (c.los && c.dist < 14 && o.toll <= 0) { o.st = 'ring'; o.t = 1.3; o.struck = false; } else walk(c, 1.5 * (0.5 + Math.max(0, Math.sin(o.ph * 3))), 1.6); } },
+      pose(o, c) { const r = o.st === 'ring' ? 1 - o.t / 1.3 : 0, k = prog(o, 1.0), lift = k ? (k < 0.62 ? k / 0.62 : Math.max(0, 1 - (k - 0.62) * 8)) : 0, sw = r ? Math.sin(r * 24) * (1 - r) : 0; o.ring = r ? 1 : lift; o.g.position.copy(o.pos);
+        o.head.rotation.x = -lift * 0.75 + (k > 0.66 ? Math.sin(Math.min(1, (k - 0.66) * 3) * P) * 0.45 : 0) - (r ? Math.sin(r * P) * 0.45 : 0); o.head.rotation.z = sw * 0.5 + Math.sin(o.ph * 1.5) * 0.05; o.tongue.rotation.x = Math.sin(o.ph * 2.6) * 0.15 - lift * 0.5; o.tongue.rotation.z = -sw * 0.9;
+        o.body.scale.setScalar(1 + Math.sin(o.ph * 1.5) * 0.012 + o.flash * 0.03); o.legs.forEach(q => { q.l.rotation.x = Math.sin(o.ph * 3 + (q.f > 0 ? 0 : 2) + (q.s > 0 ? P : 0)) * 0.3 * c.mv; }); } },
+
+    angler: { build: buildAngler, hp: 140, score: 280, col: 0xc0d040, rad: 0.6, cry: 'growl',
+      body: o => ({ c: V3(o.pos.x, 0.55, o.pos.z), r: 0.65 }), weak: o => ({ c: fwd(o, 0.68, 1.55), r: 0.18, dmg: 36 }),
+      think(o, c) { if (o.st === 'lunge') { o.t -= c.dt; if (o.t < 0.45) { c.vx = o.lx * 7; c.vz = o.lz * 7; if (!o.struck && c.dist < 1.5) { o.struck = true; hurt(16, o.pos.x, o.pos.z); sfx.cry('crunch'); shake(0.45); } } if (o.t <= 0) { o.st = 'walk'; o.cd = 2.2; } }
+        else if (c.los && c.dist < 3.6 && o.cd <= 0) { o.st = 'lunge'; o.t = 0.95; o.struck = false; o.lx = c.dx / c.dist; o.lz = c.dz / c.dist; sfx.cry('growl'); }
+        else if (c.dist < 2 || o.hp < (o.full || o.hp)) walk(c, 1.6, 1.4); },   // it waits in the dark with the light out in front until you come to it
+      pose(o, c) { const k = o.st === 'lunge' ? 1 - o.t / 0.95 : 0, d = Math.hypot(player.pos.x - o.pos.x, player.pos.z - o.pos.z), want = k ? (k < 0.82 ? 1 : 0) : c.dt && d < 4.5 ? 0.45 : 0.06; o.gape = (o.gape || 0) + (want - (o.gape || 0)) * Math.min(1, c.dt * (k >= 0.82 ? 24 : 6));
+        o.g.position.copy(o.pos); o.top.rotation.x = -o.gape * 0.6; o.jaw.rotation.x = o.gape * 0.42; o.stalk.rotation.y = Math.sin(o.ph * 1.3) * 0.22; o.stalk.rotation.x = Math.sin(o.ph * 1.9) * 0.1 - o.gape * 0.15; o.lure.scale.setScalar(1 + Math.sin(o.ph * 4) * 0.14 + o.flash * 0.2); o.body.scale.setScalar(1 + Math.sin(o.ph * 1.2) * 0.015 + o.flash * 0.04); } },
+
+    throne: { build: buildThrone, hp: 1100, score: 1800, col: 0xc0201a, rad: 0, still: 'floor', cry: 'laugh', top: 1,
+      body: o => ({ c: V3(o.pos.x, 1.15, o.pos.z), r: 1.02 }), weak: o => ({ c: fwd(o, 0.5, 2.0), r: 0.34, dmg: 38 }),
+      think(o, c) { o.full = o.full || o.hp; if (c.dist > 24) return; E.rally(o, 13, c.dt);   // everything near it mends and moves faster
+        o.laugh = (o.laugh || 4) - c.dt; if (o.laugh <= 0) { o.laugh = 8 + Math.random() * 4; sfx.cry('laugh'); }
+        if (o.st === 'volley') { o.t -= c.dt; if (o.t <= 0) { const from = fwd(o, 0.9, 2.1); for (const s of [-1, 0, 1]) shoot(from.clone().add(V3(Math.cos(o.yaw) * s * 0.55, -Math.abs(s) * 0.25, -Math.sin(o.yaw) * s * 0.55)), 8 - Math.abs(s), 11, 0xd02818, coreM, 0.17); sfx.spit(); o.st = 'walk'; o.cd = 3; } }
+        else { if (bite(o, c, 2.7, 1.0, 0.6, 20, 1.6, 'crunch')) return; if (c.los && c.dist < 20 && o.cd <= 0) { o.st = 'volley'; o.t = 1.2; sfx.charge(); } } },
+      pose(o, c) { o.g.position.copy(o.pos); const ch = o.st === 'volley' ? 1 - o.t / 1.2 : 0, k = prog(o, 1.0), lift = k ? (k < 0.55 ? k / 0.55 : Math.max(0, 1 - (k - 0.55) * 7)) : 0;
+        o.torso.rotation.x = -ch * 0.14 + (k > 0.6 ? Math.sin(Math.min(1, (k - 0.6) / 0.4) * P) * 0.24 : 0) + Math.sin(o.ph * 0.9) * 0.02; o.head.rotation.y = Math.sin(o.ph * 0.5) * 0.25; o.head.rotation.z = Math.sin(o.ph * 0.8) * 0.08; o.core.scale.setScalar(1 + Math.max(0, Math.sin(o.ph * 3.4)) * 0.18 + ch * 0.6 + o.flash * 0.25);
+        o.arms.forEach(a => { a.a.rotation.x = -lift * 1.5 - ch * 0.5 + Math.sin(o.ph * 1.2 + a.s) * 0.05; }); o.tents.forEach(({ t, i }) => { t.rotation.y = Math.sin(o.ph * 1.6 + i * 1.3) * 0.3; t.rotation.z = Math.sin(o.ph * 1.1 + i * 2) * 0.16; }); } },
+
+    firstborn: { build: buildFirst, hp: 560, score: 1000, col: 0xa89a28, rad: 0.65, top: 1,
+      body: o => ({ c: V3(o.pos.x, 0.68, o.pos.z), r: 0.72 }), weak: o => ({ c: fwd(o, 0.85, 0.62), r: 0.24, dmg: 40 }),
+      think(o, c) { if (!o.hello && c.los && c.dist < 14) { o.hello = true; o.st = 'roar'; o.t = 1.1; sfx.roar(false, 1.5); shake(0.3); }
+        if (o.st === 'roar') { o.t -= c.dt; if (o.t <= 0) { o.st = 'charge'; o.t = 1.5; o.struck = false; o.lx = c.dx / c.dist; o.lz = c.dz / c.dist; } }
+        else if (o.st === 'charge') { o.t -= c.dt; c.vx = o.lx * 7.2; c.vz = o.lz * 7.2; if (!o.struck && c.dist < 1.6) { o.struck = true; hurt(20, o.pos.x, o.pos.z); sfx.cry('crunch'); shake(0.55); } if (o.t <= 0 || (o.struck && c.dist > 2.5)) { o.st = 'walk'; o.cd = 3.5; } }
+        else { if (o.biting = bite(o, c, 1.7, 0.55, 0.55, 12, 1.0, 'snap')) return; if (c.los && c.dist > 4 && c.dist < 14 && o.cd <= 0) { o.st = 'roar'; o.t = 0.9; sfx.roar(false, 1.5); } else walk(c, 2.7, 1.3); } },
+      pose(o, c) { const r = o.st === 'roar' ? Math.sin((1 - Math.max(0, o.t) / 1.1) * P) : 0, ch = o.st === 'charge' ? 1 : 0, k = prog(o, 0.55), l = k ? Math.sin(k * P) : 0, g = o.ph * (ch ? 19 : 9); o.g.position.copy(o.pos); o.body.rotation.x = -r * 0.2 + ch * 0.08; o.body.position.y = Math.abs(Math.sin(g)) * 0.05 * c.mv; o.body.position.z = l * 0.22;
+        o.head.rotation.x = -r * 0.45 + ch * 0.15 + Math.sin(o.ph * 2) * 0.06; o.jaw.rotation.x = 0.16 + r * 0.6 + l * 0.55 + ch * 0.3; o.legs.forEach(q => { q.l.rotation.x = Math.sin(g + q.i * 2.1 + (q.s > 0 ? P : 0)) * 0.42 * c.mv; }); o.sacs.forEach((q, i) => q.scale.setScalar(1 + Math.max(0, Math.sin(o.ph * 3 + i * 2)) * 0.12 + r * 0.3 + o.flash * 0.1)); } },
   };
   return kinds;
 }
