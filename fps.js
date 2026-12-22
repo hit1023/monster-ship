@@ -1075,6 +1075,7 @@ function drawMap(t) {
   for (const s of skitters) blip(s.pos.x, s.pos.z);
   for (const s of huggers) blip(s.pos.x, s.pos.z);
   for (const s of sloughs) blip(s.pos.x, s.pos.z);
+  for (const o of oddities) blip(o.pos.x, o.pos.z);
   for (const s of shellbacks) blip(s.pos.x, s.pos.z);
   if (!brute.asleep && !brute.dead && gStage === 'mid') blip(brute.pos.x, brute.pos.z);
   mapX.save(); mapX.translate(player.pos.x / CS * S, player.pos.z / CS * S); mapX.rotate(-player.yaw); mapX.fillStyle = '#fff'; mapX.beginPath(); mapX.moveTo(0, -5); mapX.lineTo(3.5, 4); mapX.lineTo(-3.5, 4); mapX.closePath(); mapX.fill(); mapX.restore();
@@ -1906,6 +1907,181 @@ function updateHuggers(dt, t) {
    It keeps its distance: it walks in until it has a clear line, rears the snout (the telegraph, sacs swell), spits a heavy glob of venom, then backs off while it refills. */
 const SLOUGH_FROM = 5;                  // first stage that has them
 const sloughs = [];
+/* ---------- ORBIT EYE, CRYSTAL CRAB, GELATIN CUBE : the three odd ones ---------- */
+const oddities = [], ODD_FROM = { cube: 4, eye: 8, crab: 13 };
+const oddM = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.4, metalness: 0.05, ...o });
+const scleraTex = canvasTex(512, 256, (x, w, h) => {
+  x.fillStyle = '#d8d2c4'; x.fillRect(0, 0, w, h);
+  for (let i = 0; i < 70; i++) {   // veins crawling in from all sides toward the iris
+    let px = Math.random() * w, py = Math.random() < 0.5 ? Math.random() * 60 : h - Math.random() * 60; x.strokeStyle = `rgba(107,31,31,${0.35 + Math.random() * 0.5})`; x.lineWidth = 1 + Math.random() * 3; x.beginPath(); x.moveTo(px, py);
+    for (let k = 0; k < 9; k++) { px += (128 - px) * 0.08 + (Math.random() - 0.5) * 26; py += (128 - py) * 0.08 + (Math.random() - 0.5) * 22; x.lineTo(px, py); x.lineWidth *= 0.86; } x.stroke();
+  }
+  const g = x.createRadialGradient(128, 128, 6, 128, 128, 52); g.addColorStop(0, '#c8842a'); g.addColorStop(0.55, '#7a4a1f'); g.addColorStop(0.9, '#3a1c0c'); g.addColorStop(1, 'rgba(70,20,10,0)');
+  x.fillStyle = g; x.beginPath(); x.arc(128, 128, 52, 0, 6.29); x.fill();
+  for (let i = 0; i < 90; i++) { const a = Math.random() * 6.29; x.strokeStyle = 'rgba(20,8,4,.5)'; x.lineWidth = 1; x.beginPath(); x.moveTo(128 + Math.cos(a) * 14, 128 + Math.sin(a) * 14); x.lineTo(128 + Math.cos(a) * (30 + Math.random() * 16), 128 + Math.sin(a) * (30 + Math.random() * 16)); x.stroke(); }
+  x.fillStyle = '#050202'; x.beginPath(); [[128, 90], [136, 108], [133, 124], [139, 146], [129, 168], [121, 144], [124, 128], [118, 106]].forEach(([a, b], i) => i ? x.lineTo(a, b) : x.moveTo(a, b)); x.fill();   // the uneven slit
+});
+const eyeBallM = new THREE.MeshStandardMaterial({ map: scleraTex, color: 0xa89c90, emissiveMap: scleraTex, emissive: 0x262020, roughness: 0.14 });
+const eyeTubeM = oddM(0x4a2e2a, { roughness: 0.3, emissive: 0x160a08 }), eyeHoleM = oddM(0x1a0606, { roughness: 0.15 }), oddSlimeM = oddM(0xa8a03a, { roughness: 0.08, transparent: true, opacity: 0.6, emissive: 0x3a3808 });
+const tube = (pts, r, mat, seg = 14) => mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), seg, r, 7), mat, false);
+function buildEye() {
+  const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
+  body.add(sphere(0.3, eyeBallM, 28, 20));
+  const ten = [];
+  for (let i = 0; i < 7; i++) {
+    const a = i / 7 * 6.283 + (i % 3) * 0.23, piv = new THREE.Group(), len = 0.34 + ((i * 37) % 10) / 24, ox = Math.sin(a) * 0.17, oz = Math.cos(a) * 0.15 - 0.06;
+    piv.position.set(ox, -0.22, oz);
+    const end = V3(ox * 0.9 + Math.sin(i * 2.3) * 0.1, -len, oz * 0.7 + Math.cos(i * 1.7) * 0.1);
+    piv.add(tube([V3(0, 0, 0), V3(ox * 0.8, -len * 0.3, oz * 0.6), V3(end.x * 0.7, -len * 0.75, end.z * 0.9), end], 0.028 + (i % 2) * 0.012, eyeTubeM));
+    const lip = mesh(new THREE.TorusGeometry(0.036, 0.016, 7, 12), eyeTubeM, false); lip.position.copy(end); lip.rotation.x = Math.PI / 2; piv.add(lip);
+    const hole = sphere(0.026, eyeHoleM, 8, 6); hole.position.copy(end); hole.position.y += 0.008; piv.add(hole);
+    if (i % 3 === 0) { const d = tube([end, V3(end.x, end.y - 0.14, end.z), V3(end.x + 0.01, end.y - 0.27, end.z)], 0.006, oddSlimeM, 6); piv.add(d); }
+    body.add(piv); ten.push(piv);
+  }
+  const moons = [];
+  [[0.56, 0.2, 0.085, 1.1], [0.62, -0.08, 0.06, -0.8], [0.45, 0.38, 0.05, 1.7], [0.7, 0.05, 0.072, 0.55], [0.5, -0.24, 0.045, -1.35]].forEach(([R, y, r, sp], i) => {
+    const orb = new THREE.Group(); orb.rotation.y = i * 1.45; const m = sphere(r, eyeBallM, 14, 10); m.position.set(R, y, 0); orb.add(m);
+    orb.add(tube([V3(0.16, y * 0.3, 0), V3(R * 0.55, y * 0.5 - 0.09, 0.08), V3(R - r * 0.7, y, 0)], 0.009, eyeTubeM, 10));
+    body.add(orb); moons.push({ orb, m, sp });
+  });
+  return { g, body, ten, moons };
+}
+const crabShellM = oddM(0x33252e, { roughness: 0.32, flatShading: true, emissive: 0x0c0810 }), crabLimbM = oddM(0x1b1614, { roughness: 0.35, emissive: 0x0a0806 });
+const crystalM = oddM(0x6a5a96, { roughness: 0.1, metalness: 0.35, transparent: true, opacity: 0.86, flatShading: true, emissive: 0x2a1860, emissiveIntensity: 0.5 }), crabEyeM = oddM(0x100000, { emissive: 0xff2a20, emissiveIntensity: 1.6 });
+const seg = (a, b, r0, r1, mat) => { const d = b.clone().sub(a), L = d.length(), m = mesh(new THREE.CylinderGeometry(r1, r0, L, 7), mat, false); m.position.copy(a).addScaledVector(d, 0.5); m.quaternion.setFromUnitVectors(UP, d.normalize()); return m; };
+function crystal(parent, p, h, tx, tz) { const c = mesh(new THREE.ConeGeometry(h * 0.28, h, 6 + (h * 100 | 0) % 3), crystalM, false); c.geometry.translate(0, h * 0.42, 0); c.position.copy(p); c.rotation.set(tx, p.x * 9, tz); parent.add(c); }
+function buildCrab() {
+  const g = new THREE.Group(), body = new THREE.Group(); body.position.y = 0.4; g.add(body);
+  const geo = new THREE.IcosahedronGeometry(1, 2), pa = geo.attributes.position, v = V3();
+  for (let i = 0; i < pa.count; i++) { v.fromBufferAttribute(pa, i); v.multiplyScalar(1 + 0.11 * Math.sin(v.x * 7 + v.z * 3) * Math.sin(v.z * 8 - v.y * 2)); pa.setXYZ(i, v.x * 0.52, v.y * 0.2, v.z * 0.38); }
+  geo.computeVertexNormals(); body.add(mesh(geo, crabShellM));
+  for (let i = 0; i < 26; i++) { const a = i * 2.4, rr = Math.sqrt((i + 0.6) / 26), x = Math.cos(a) * rr * 0.45, z = Math.sin(a) * rr * 0.3 - 0.02; crystal(body, V3(x, 0.19 * Math.sqrt(Math.max(0.05, 1 - (x / 0.52) ** 2 - (z / 0.38) ** 2)), z), 0.1 + ((i * 53) % 17) / 90, z * 1.6, -x * 1.3); }
+  const legs = [];
+  for (const s of [-1, 1]) for (let i = 0; i < 4; i++) {
+    const hip = new THREE.Group(); hip.position.set(s * 0.38, -0.04, 0.16 - i * 0.14);
+    const k = V3(s * (0.3 + (i % 2) * 0.04), 0.16, 0.05 - i * 0.04), f = V3(s * 0.52, -0.08, 0.1 - i * 0.09), t = V3(s * 0.58, -0.36, 0.11 - i * 0.11);
+    hip.add(seg(V3(0, 0, 0), k, 0.06, 0.045, crabShellM), seg(k, f, 0.05, 0.032, crabLimbM), seg(f, t, 0.032, 0.006, crabLimbM));
+    for (const [p, r] of [[k, 0.052], [f, 0.038]]) { const j = sphere(r, crabShellM, 8, 6); j.position.copy(p); hip.add(j); }
+    if (i % 2 === 0) crystal(hip, k, 0.09, 0, -s * 0.5);
+    body.add(hip); legs.push({ hip, s, i });
+  }
+  const claws = [];
+  for (const [s, k] of [[1, 1.35], [-1, 0.8]]) {   // one big claw, one small
+    const arm = new THREE.Group(); arm.position.set(s * 0.36, -0.02, 0.27);
+    const el = V3(s * 0.2 * k, 0.04, 0.14 * k), wr = V3(s * 0.12 * k, 0.02, 0.36 * k);
+    arm.add(seg(V3(0, 0, 0), el, 0.07 * k, 0.06 * k, crabShellM), seg(el, wr, 0.06 * k, 0.07 * k, crabShellM));
+    const palm = sphere(0.12 * k, crabShellM, 10, 8); palm.scale.set(0.9, 0.7, 1.25); palm.position.copy(wr); arm.add(palm);
+    const jaws = [];
+    for (const u of [1, -1]) { const jaw = new THREE.Group(); jaw.position.set(wr.x, wr.y + u * 0.035 * k, wr.z + 0.1 * k); const c = cone(0.055 * k, 0.26 * k, crabLimbM, 6); c.rotation.x = Math.PI / 2; jaw.add(c); for (let n = 0; n < 4; n++) { const t = cone(0.012 * k, 0.04 * k, crystalM, 4); t.position.set(0, -u * 0.028 * k, (0.05 + n * 0.045) * k); t.rotation.x = u > 0 ? Math.PI : 0; jaw.add(t); } arm.add(jaw); jaws.push({ jaw, u }); }
+    crystal(arm, V3(wr.x, wr.y + 0.07 * k, wr.z - 0.02), 0.15 * k, -0.3, -s * 0.3);
+    body.add(arm); claws.push({ arm, jaws });
+  }
+  for (const s of [-1, 1]) { const top = V3(s * 0.16, 0.24, 0.42); body.add(seg(V3(s * 0.11, 0.08, 0.32), top, 0.03, 0.022, crabLimbM)); const e = sphere(0.048, crabEyeM, 10, 8); e.position.copy(top); body.add(e); }
+  return { g, body, legs, claws };
+}
+const jellyM = oddM(0x5a6a28, { roughness: 0.05, transparent: true, opacity: 0.5, emissive: 0x1c2208, emissiveIntensity: 0.8, depthWrite: false }), coreM = oddM(0x4a1f1f, { roughness: 0.3, emissive: 0x2a0806, flatShading: true });
+const oddBoneM = oddM(0xcabf9c, { roughness: 0.6, emissive: 0x2a2614 }), bubbleM = oddM(0xc8d68a, { roughness: 0.05, transparent: true, opacity: 0.45, emissive: 0x5a6a20, emissiveIntensity: 0.3 });
+function buildCube() {
+  const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
+  const geo = new THREE.BoxGeometry(0.8, 0.72, 0.8, 9, 9, 9), pa = geo.attributes.position, v = V3();
+  for (let i = 0; i < pa.count; i++) {
+    v.fromBufferAttribute(pa, i); const len = v.length() || 1; v.lerp(v.clone().multiplyScalar(0.5 / len), 0.3);   // soft corners, but still a cube
+    const low = Math.max(0, -v.y / 0.36); v.x *= 1 + 0.2 * low * low; v.z *= 1 + 0.2 * low * low;                    // the base sags and spreads
+    v.x += 0.028 * Math.sin(v.y * 13 + v.z * 7); v.y += 0.026 * Math.sin(v.x * 11 - v.z * 9); v.z += 0.028 * Math.sin(v.x * 9 + v.y * 12);
+    pa.setXYZ(i, v.x, v.y + 0.38, v.z);
+  }
+  geo.computeVertexNormals();
+  const core = mesh(new THREE.IcosahedronGeometry(0.15, 1), coreM, false); core.position.set(0.07, 0.34, 0.06); core.scale.set(1.1, 0.85, 1); body.add(core);
+  for (let i = 0; i < 8; i++) { const a = i * 2.4; body.add(tube([core.position.clone(), V3(Math.cos(a) * 0.17, 0.3 + Math.sin(i * 1.9) * 0.16, Math.sin(a) * 0.17), V3(Math.cos(a + 0.6) * 0.3, 0.34 + Math.sin(i * 3.1) * 0.26, Math.sin(a + 0.6) * 0.3)], 0.008, coreM, 8)); }
+  for (const [x, y, z, rx, rz, L] of [[-0.17, 0.46, 0.12, 0.4, 1.1, 0.3], [0.2, 0.2, -0.1, 1.2, 0.3, 0.24], [-0.08, 0.17, 0.18, -0.2, -1.3, 0.2], [0.1, 0.55, -0.18, 0.9, -0.7, 0.18]]) {
+    const b = new THREE.Group(); b.position.set(x, y, z); b.rotation.set(rx, 0, rz); b.add(mesh(new THREE.CylinderGeometry(0.018, 0.022, L, 6), oddBoneM, false)); for (const u of [-1, 1]) for (const w of [-1, 1]) { const k = sphere(0.027, oddBoneM, 6, 5); k.position.set(w * 0.018, u * L / 2, 0); b.add(k); } body.add(b);
+  }
+  for (let i = 0; i < 22; i++) { const b = sphere(0.008 + ((i * 29) % 7) / 420, bubbleM, 6, 5); b.position.set(Math.sin(i * 4.1) * 0.3, 0.1 + ((i * 17) % 23) / 40, Math.cos(i * 2.7) * 0.3); body.add(b); }
+  const jelly = mesh(geo, jellyM, false); jelly.renderOrder = 2; body.add(jelly);
+  const pool = mesh(new THREE.CircleGeometry(0.62, 18), jellyM, false); const pp = pool.geometry.attributes.position; for (let i = 1; i < pp.count; i++) { const k = 1 + 0.25 * Math.sin(i * 2.3); pp.setXY(i, pp.getX(i) * k, pp.getY(i) * k); } pool.rotation.x = -Math.PI / 2; pool.position.y = 0.02; g.add(pool);
+  for (const [x, z] of [[0.38, 0.38], [-0.4, 0.34], [0.36, -0.4]]) g.add(tube([V3(x, 0.34, z), V3(x * 1.1, 0.14, z * 1.1), V3(x * 1.2, 0.02, z * 1.2)], 0.022, jellyM, 8));
+  return { g, body, core };
+}
+const ODD = { eye: { build: buildEye, hp: 40, score: 180 }, crab: { build: buildCrab, hp: 95, score: 220 }, cube: { build: buildCube, hp: 70, score: 150 } };
+function spawnOdd(kind, c, small) {
+  const d = ODD[kind], m = d.build(), sc = small ? 0.62 : 1; m.g.scale.setScalar(sc);
+  const o = { ...m, kind, small: !!small, sc, hp: small ? 25 : d.hp, pos: V3(c.x, 0, c.z), yaw: Math.random() * 6.28, flash: 0, ph: Math.random() * 6.28, st: 'walk', t: 0, cd: 1.2 + Math.random() * 1.5, side: Math.random() < 0.5 ? -1 : 1, awake: false };
+  o.g.position.copy(o.pos); scene.add(o.g); oddities.push(o); return o;
+}
+function oddBody(o) { return o.kind === 'eye' ? { c: V3(o.pos.x, 1.45, o.pos.z), r: 0.4 } : o.kind === 'crab' ? { c: V3(o.pos.x, 0.45, o.pos.z), r: 0.6 } : { c: V3(o.pos.x, 0.38 * o.sc, o.pos.z), r: 0.5 * o.sc }; }
+function oddRay(o, org, dir) {   // the pupil, the eye stalks and the dark core are the weak points
+  const b = oddBody(o), tb = raySphere(org, dir, b.c, b.r), fx = Math.sin(o.yaw), fz = Math.cos(o.yaw);
+  const front = (fx * (org.x - o.pos.x) + fz * (org.z - o.pos.z)) / (Math.hypot(org.x - o.pos.x, org.z - o.pos.z) || 1);
+  const w = o.kind === 'eye' ? { c: V3(o.pos.x + fx * 0.27, 1.45, o.pos.z + fz * 0.27), r: 0.15, dmg: 38 } : o.kind === 'crab' ? { c: V3(o.pos.x + fx * 0.44, 0.64, o.pos.z + fz * 0.44), r: 0.2, dmg: 32 } : { c: V3(o.pos.x, 0.34 * o.sc, o.pos.z), r: 0.19 * o.sc, dmg: 36 };
+  const th = raySphere(org, dir, w.c, w.r);
+  if (th < 60 && th <= tb + 0.65) return { t: Math.min(th, tb), dmg: w.dmg, head: true, armor: false };
+  const armor = o.kind === 'crab' && front > 0.3;   // crystals turn a frontal hit
+  return { t: tb, dmg: o.kind === 'crab' ? (armor ? 7 : 15) : 16, head: false, armor };
+}
+function hurtOdd(o, n) { o.hp -= n; o.flash = 1; o.awake = true; if (o.hp <= 0) killOdd(o, false); }
+function killOdd(o, silent) {
+  const i = oddities.indexOf(o); if (i < 0) return; oddities.splice(i, 1); scene.remove(o.g); if (silent) return;
+  const b = oddBody(o), col = o.kind === 'eye' ? 0xd8c8a0 : o.kind === 'crab' ? 0xb090ff : 0xb8c94a;
+  for (let k = 0; k < 8; k++) spark(b.c.clone().add(V3((Math.random() - 0.5) * 0.8, (Math.random() - 0.5) * 0.6, (Math.random() - 0.5) * 0.8)), 0.7, col);
+  kills++; addScore(ODD[o.kind].score); sfx.splat(o.kind === 'cube' && o.small ? 0.7 : 1); if (o.kind === 'crab') sfx.ricochet(); gore(o.pos, o.small ? 0.5 : 0.9);
+  if (o.kind === 'cube' && !o.small) for (const s of [-1, 1]) {   // cut a big one down and it goes on as two
+    const x = o.pos.x + Math.cos(o.yaw) * s * 0.55, z = o.pos.z - Math.sin(o.yaw) * s * 0.55; spawnOdd('cube', solidAt(x, z) ? o.pos : { x, z }, true).awake = true;
+  }
+}
+function spitGaze(o) {
+  const from = V3(o.pos.x + Math.sin(o.yaw) * 0.34, 1.45, o.pos.z + Math.cos(o.yaw) * 0.34), m = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), gazeM); m.position.copy(from);
+  const dir = V3(player.pos.x - from.x, 1.2 - from.y, player.pos.z - from.z).normalize(); scene.add(m); projectiles.push({ m, v: dir.multiplyScalar(8.5), life: 3.2, dmg: 9, col: 0xc86030 }); sfx.spit();
+}
+const gazeM = new THREE.MeshBasicMaterial({ toneMapped: false }); gazeM.color.setRGB(3.2, 0.9, 0.2);
+function updateOddities(dt, t) {
+  const play = player.hp > 0 && state === 'play';
+  for (const o of oddities) {
+    o.flash = Math.max(0, o.flash - dt * 6); o.cd -= dt; o.ph += dt;
+    const dx = player.pos.x - o.pos.x, dz = player.pos.z - o.pos.z, dist = Math.hypot(dx, dz) || 1e-3, los = play && dist < 26 && losClear(o.pos.x, o.pos.z, player.pos.x, player.pos.z);
+    if (los && dist < 19) o.awake = true;
+    let mv = 0, vx = 0, vz = 0, want = o.yaw;
+    if (o.awake && play) {
+      want = Math.atan2(dx, dz); steerDir(o.pos, _sd); const tx = los ? dx / dist : _sd.x, tz = los ? dz / dist : _sd.z;
+      if (o.kind === 'eye') {
+        if (o.st === 'charge') { o.t -= dt; if (o.t <= 0) { spitGaze(o); o.st = 'walk'; o.cd = 2.6 + Math.random() * 1.2; } }
+        else {
+          if (!los || dist > 9) { vx = tx * 2.2; vz = tz * 2.2; } else if (dist < 4.5) { vx = -dx / dist * 1.6; vz = -dz / dist * 1.6; } else { vx = -dz / dist * o.side * 1.2; vz = dx / dist * o.side * 1.2; }
+          if (los && o.cd <= 0 && dist < 15) { o.st = 'charge'; o.t = 0.8; sfx.squeak(0.35); }
+        }
+      } else if (o.kind === 'crab') {
+        if (o.st === 'pinch') { o.t -= dt; if (o.t <= 0) { if (dist < 1.9) { hurtPlayer(12, o.pos.x, o.pos.z); camShake = Math.max(camShake, 0.3); } sfx.bite(); o.st = 'walk'; o.cd = 1.5; } }
+        else if (dist < 1.5 && o.cd <= 0) { o.st = 'pinch'; o.t = 0.5; sfx.ricochet(); }
+        else if (dist > 1.35) { const sw = los && dist > 3 && dist < 9 ? Math.sin(o.ph * 1.7) * 0.9 : 0; vx = (tx - tz * sw) * 2.9; vz = (tz + tx * sw) * 2.9; }   // it scuttles in sideways
+      } else {
+        const hop = Math.max(0, Math.sin(o.ph * (o.small ? 7 : 4.6))), sp = (o.small ? 3.4 : 2.3) * hop;
+        if (dist > 0.85) { vx = tx * sp; vz = tz * sp; }
+        if (dist < 1.1 && o.cd <= 0) { hurtPlayer(o.small ? 5 : 10, o.pos.x, o.pos.z); o.cd = 1.3; sfx.splat(0.35); }
+      }
+      if (vx || vz) { o.pos.x += vx * dt; o.pos.z += vz * dt; mv = 1; resolve(o.pos, o.kind === 'crab' ? 0.55 : 0.42 * o.sc); }
+      for (const p of oddities) if (p !== o) { const ox = o.pos.x - p.pos.x, oz = o.pos.z - p.pos.z, od = Math.hypot(ox, oz); if (od < 0.9 && od > 1e-3) { o.pos.x += ox / od * (0.9 - od) * 0.4; o.pos.z += oz / od * (0.9 - od) * 0.4; } }
+    }
+    o.yaw = lerpAngle(o.yaw, want, 1 - Math.exp(-dt * 5));
+    const pop = o.sc * (1 + o.flash * 0.07);
+    if (o.kind === 'eye') {
+      const ch = o.st === 'charge' ? 1 - o.t / 0.8 : 0;
+      o.g.position.set(o.pos.x, 1.45 + Math.sin(o.ph * 1.9) * 0.09, o.pos.z); o.g.rotation.y = o.yaw; o.g.scale.setScalar(pop * (1 + ch * 0.18));
+      o.ten.forEach((p, i) => { p.rotation.x = Math.sin(o.ph * 2.1 + i * 1.3) * 0.17 - mv * 0.3; p.rotation.z = Math.cos(o.ph * 1.6 + i * 2.1) * 0.15; });
+      o.moons.forEach((q, i) => { q.orb.rotation.y += dt * q.sp * (1 + ch * 3); q.orb.rotation.z = Math.sin(o.ph * 0.9 + i) * 0.14; q.m.rotation.y = -q.orb.rotation.y; });
+    } else if (o.kind === 'crab') {
+      const wind = o.st === 'pinch' ? 1 - o.t / 0.5 : 0;
+      o.g.position.copy(o.pos); o.g.rotation.y = o.yaw; o.g.scale.setScalar(pop * 1.15);
+      o.body.position.y = 0.4 + Math.abs(Math.sin(o.ph * 11)) * 0.03 * mv; o.body.rotation.x = -wind * 0.28;
+      for (const l of o.legs) { const s = Math.sin(o.ph * 13 + l.i * 1.6 + (l.s > 0 ? 0 : 3.14)); l.hip.rotation.z = s * 0.14 * mv * l.s; l.hip.rotation.y = s * 0.1 * mv; }
+      o.claws.forEach((c, i) => { c.arm.rotation.x = -wind * 0.6 + Math.sin(o.ph * 2 + i * 2) * 0.06; for (const j of c.jaws) j.jaw.rotation.x = -j.u * (0.12 + wind * 0.55 + Math.max(0, Math.sin(o.ph * 1.4 + i)) * 0.1); });
+    } else {
+      const s = Math.sin(o.ph * (o.small ? 7 : 4.6)), sq = 1 + (mv ? s * 0.13 : Math.sin(o.ph * 2.2) * 0.045);
+      o.g.position.set(o.pos.x, 0, o.pos.z); o.g.rotation.y = o.yaw; o.g.scale.setScalar(pop * 1.1);
+      o.body.scale.set(1 / Math.sqrt(sq), sq, 1 / Math.sqrt(sq)); o.body.position.y = mv ? Math.max(0, s) * 0.1 : 0; o.body.rotation.z = Math.sin(o.ph * 3.1) * 0.035;
+      o.core.rotation.x += dt * 0.7; o.core.scale.setScalar(1 + Math.max(0, Math.sin(o.ph * 5)) * 0.14);
+    }
+  }
+}
+
 const slSkin = new THREE.MeshStandardMaterial({ color: 0x35361f, roughness: 0.32, emissive: 0x0e1208, emissiveIntensity: 0.6 });
 const slSkin2 = new THREE.MeshStandardMaterial({ color: 0x3d2b33, roughness: 0.4, emissive: 0x140c10, emissiveIntensity: 0.6 });
 const slSac = new THREE.MeshStandardMaterial({ color: 0x9aae3c, roughness: 0.15, transparent: true, opacity: 0.82, emissive: 0x7a9a10, emissiveIntensity: 1.1 });
@@ -2300,6 +2476,7 @@ function traceShot(spread, scale, o2, d2) {
     else if (tb < best.t) { const fx = Math.sin(sb.yaw), fz = Math.cos(sb.yaw), ox = _o.x - sb.pos.x, oz = _o.z - sb.pos.z, front = (fx * ox + fz * oz) / (Math.hypot(ox, oz) || 1) > 0.25; best = { t: tb, kind: 'sback', sb, dmg: front ? 11 : 3.5, head: false, armor: !front }; }
   }
   for (const hg of huggers) { const t = raySphere(_o, _dd, V3(hg.pos.x, hg.h + 0.2, hg.pos.z), 0.34); if (t < best.t) best = { t, kind: 'hug', hg, dmg: 30, head: true }; }
+  for (const od of oddities) { const h = oddRay(od, _o, _dd); if (h.t < best.t) best = { t: h.t, kind: 'odd', od, dmg: h.dmg, head: h.head, armor: h.armor }; }
   for (const b of barrels) if (b.alive) { const t = raySphere(_o, _dd, V3(b.x, 0.5, b.z), 0.5); if (t < best.t) best = { t, kind: 'barrel', b, dmg: 12 }; }
   if (best.dmg) best.dmg *= scale;
   const hit = _o.clone().addScaledVector(_dd, best.t); if (best.kind === 'wall') secretShot(hit, _dd);
@@ -2318,6 +2495,8 @@ function traceShot(spread, scale, o2, d2) {
     if (best.sk.hp <= 0) killSkitter(best.sk, false);
   } else if (best.kind === 'sback') {
     best.sb.hp -= best.dmg; best.sb.flash = 1; shotsH++; hitmarker(best.head); sfx.hit(best.head); if (best.armor) sfx.ricochet(); spark(hit, best.armor ? 0.7 : 0.5, best.armor ? 0xffe090 : 0xb8c050); if (best.sb.hp <= 0) killShellback(best.sb, false);
+  } else if (best.kind === 'odd') {
+    shotsH++; hitmarker(best.head); sfx.hit(best.head); if (best.armor) sfx.ricochet(); spark(hit, best.head ? 0.7 : 0.45, best.od.kind === 'crab' ? 0xc0a8ff : best.od.kind === 'cube' ? 0xb8c94a : 0xc85040); hurtOdd(best.od, best.dmg);
   } else if (best.kind === 'slough') {
     best.sl.hp -= best.dmg; best.sl.flash = 1; shotsH++; hitmarker(best.head); sfx.hit(best.head); spark(hit, 0.5, 0xb8d83a); if (best.sl.hp <= 0) killSlough(best.sl, false);
   } else if (best.kind === 'hug') {
@@ -2528,6 +2707,7 @@ function bodyHit(p, dir, step) {
   for (const s of skitters) if (test(V3(s.pos.x, s.g.position.y + 0.45 * Math.cos(Math.PI * (s.cl || 0)), s.pos.z), 0.5)) return true;
   for (const q of shellbacks) if (test(V3(q.pos.x, 0.95, q.pos.z), 0.65)) return true;
   for (const q of sloughs) if (test(V3(q.pos.x, 0.6, q.pos.z), 0.8)) return true;
+  for (const q of oddities) { const b = oddBody(q); if (test(b.c, b.r)) return true; }
   for (const h of huggers) if (test(V3(h.pos.x, h.h + 0.2, h.pos.z), 0.3)) return true;
   if (gStage === 'mid' && !brute.dead && bruteSpheres().some(s => test(s.c, s.r))) return true;
   if (gStage === 'mid' && fogSpheres().some(s => test(s.c, s.r))) return true;
@@ -2580,6 +2760,7 @@ function splashAt(pos, R, dmg) {
   for (const e of infected) if (!e.dead) { const d = Math.hypot(e.pos.x - pos.x, (e.sc * 1.1) - pos.y, e.pos.z - pos.z); if (d < R + 0.5) { e.hp -= dmg * fall(d, 0.5); e.flash = 1; alertInfected(e); if (e.hp <= 0) killInfected(e); } }
   for (const s of [...skitters]) { const d = Math.hypot(s.pos.x - pos.x, s.g.position.y + 0.45 * Math.cos(Math.PI * (s.cl || 0)) - pos.y, s.pos.z - pos.z); if (d < R + 0.5) { s.hp -= dmg * fall(d, 0.5); s.flash = 1; if (s.hp <= 0) killSkitter(s, false); } }
   for (const q of [...shellbacks]) { const d = Math.hypot(q.pos.x - pos.x, 0.95 - pos.y, q.pos.z - pos.z); if (d < R + 0.8) { q.hp -= dmg * fall(d, 0.8) * 0.5; q.flash = 1; if (q.hp <= 0) killShellback(q, false); } }
+  for (const q of [...oddities]) { const b = oddBody(q), d = b.c.distanceTo(pos); if (d < R + b.r) hurtOdd(q, dmg * fall(d, b.r) * (q.kind === 'crab' ? 0.7 : 1)); }
   for (const q of [...sloughs]) { const d = Math.hypot(q.pos.x - pos.x, 0.6 - pos.y, q.pos.z - pos.z); if (d < R + 0.9) { q.hp -= dmg * fall(d, 0.9); q.flash = 1; if (q.hp <= 0) killSlough(q, false); } }
   for (const h of [...huggers]) { const d = Math.hypot(h.pos.x - pos.x, h.h + 0.2 - pos.y, h.pos.z - pos.z); if (d < R + 0.4) { h.hp -= dmg * fall(d, 0.4); h.flash = 1; if (h.hp <= 0) killHugger(h, false); } }
   if (gStage === 'mid' && !brute.dead) { const d = Math.hypot(brute.pos.x - pos.x, 1.0 - pos.y, brute.pos.z - pos.z); if (d < R + 1.4) damageBrute(dmg * fall(d, 1.4), false); }
@@ -2631,6 +2812,7 @@ function updateBolts(dt) {
       for (const e of infected) if (!e.dead && infectedSpheres(e).some(s => test(s.c, s.r))) { hit = true; break; }
       if (!hit) for (const s of skitters) if (test(V3(s.pos.x, s.g.position.y + 0.45 * Math.cos(Math.PI * (s.cl || 0)), s.pos.z), 0.5)) { hit = true; break; }
       if (!hit) for (const q of shellbacks) if (test(V3(q.pos.x, 0.95, q.pos.z), 0.65)) { hit = true; break; }
+      if (!hit) for (const q of oddities) { const b = oddBody(q); if (test(b.c, b.r)) { hit = true; break; } }
       if (!hit) for (const q of sloughs) if (test(V3(q.pos.x, 0.6, q.pos.z), 0.8)) { hit = true; break; }
       if (!hit) for (const h of huggers) if (test(V3(h.pos.x, h.h + 0.2, h.pos.z), 0.3)) { hit = true; break; }
       if (!hit) for (const b of barrels) if (b.alive && test(V3(b.x, 0.5, b.z), 0.5)) { hit = true; break; }
@@ -2905,6 +3087,7 @@ function resetGame() {
   for (const s of [...skitters]) killSkitter(s, true);
   for (const s of [...huggers]) killHugger(s, true); hugOn = null; hugCover = 0;
   for (const s of [...sloughs]) killSlough(s, true);
+  for (const o of [...oddities]) killOdd(o, true);
   for (const s of [...shellbacks]) killShellback(s, true);
   spawnT = 5; score = 0; combo = 0; comboT = 0; bossBonus = 0; kills = 0; shotsF = 0; shotsH = 0; playTime = 0; overT = 0; dmgA = 0;
   tentacles.forEach(t => { t.wave = t.wave0; });
@@ -4573,6 +4756,7 @@ function botTargets() {
   for (const s of skitters) if (s.hp > 0 && !s.dying) add(s.pos, (s.g ? s.g.position.y : 0) + 0.5, 0.4, s);
   for (const s of huggers) if (s.hp > 0 && !s.dead) add(s.pos, (s.h || 0.8), 0.4, s);
   for (const s of sloughs) if (s.hp > 0 && !s.dead) add(s.pos, 1.1, 0.5, s);
+  for (const o of oddities) add(o.pos, oddBody(o).c.y, 0.5, o);
   for (const s of shellbacks) if (s.hp > 0 && !s.dead) add(s.pos, 1.3, 0.5, s);
   if (gStage === 'mid' && !brute.dead && !brute.asleep) add(brute.pos, 1.7, 1, brute, true);
   if (gStage === 'mid' && fog.active && !fog.dead) add(fog.pos, 0.9, 1, fog, true);
@@ -4756,7 +4940,7 @@ function step() {
     else { player.yaw = lerpAngle(player.yaw, Math.atan2(-(boss.pos.x - player.pos.x), -(boss.pos.z - player.pos.z)), 1 - Math.exp(-dt * 3)); player.pitch = lerp(player.pitch, isWorm ? (cineT < 1.6 ? -0.32 : 0.32) : isMany ? 0.26 : 0.12, 1 - Math.exp(-dt * 3)); }
     updateSecrets(dt); if (cineT <= 0) popT -= dt; if (!boss.dead && popT <= 0) popManager();
   }
-  if (sim) { if (player.boost > 0 && cineT <= 0) { player.boost -= dt; if (player.boost <= 0) { player.boost = 0; toast('DOUBLE DAMAGE ENDED', 1400); } } updateDrops(dt); updateStains(dt); roarTick(dt); updateBoss(dt); updateBrute(dt); updateFog(dt); updateInfected(dt, t); updateSkitters(dt, t); updateHuggers(dt, t); updateSloughs(dt, t); updateShellbacks(dt, t); updateProjectilesGame(dt); }
+  if (sim) { if (player.boost > 0 && cineT <= 0) { player.boost -= dt; if (player.boost <= 0) { player.boost = 0; toast('DOUBLE DAMAGE ENDED', 1400); } } updateDrops(dt); updateStains(dt); roarTick(dt); updateBoss(dt); updateBrute(dt); updateFog(dt); updateInfected(dt, t); updateSkitters(dt, t); updateHuggers(dt, t); updateSloughs(dt, t); updateOddities(dt, t); updateShellbacks(dt, t); updateProjectilesGame(dt); }
   if (state === 'play' && player.hp <= 0) { overT -= raw; if (overT <= 0) endGame(false); }
   if (state === 'play' && boss.dead && boss.deadTime > 1.0) {
     if (!lastDoor) { lastDoor = true; grid[DOOR.cz * MW + DOOR.cx] = 0; doorState.open = true; doorState.t = 0; doorState.mesh.visible = true; sfx.thud(); camShake = 0.6; toast('THE LAST DOOR IS OPEN', 2600); }
@@ -4804,7 +4988,7 @@ function step() {
   $('bossBar').classList.toggle('enr', gStage === 'mid' ? (brute.hp < brute.max * 0.4 || brute.state === 'stun') : enr);
   $('hpFill').style.width = player.hp + '%'; $('arFill').style.width = (player.armor || 0) + '%'; $('armorRow').style.display = player.armor > 0 ? '' : 'none'; const bs = Math.ceil(player.boost || 0); $('boostRow').style.display = bs > 0 ? '' : 'none'; if (bs > 0) $('boostRow').textContent = 'DOUBLE DAMAGE  ' + Math.floor(bs / 60) + ':' + String(bs % 60).padStart(2, '0'); $('me').classList.toggle('low', player.hp < 30);
   comboT = Math.max(0, comboT - dt); if (comboT <= 0) combo = 0;
-  infPulse(t); musicTick(); $('statTxt').textContent = `STAGE ${STAGE}  /  SCORE ${score}${combo > 1 ? '  x' + (1 + Math.min(combo - 1, 5) * 0.2).toFixed(1) : ''}  /  HOSTILES ${aliveInfected() + skitters.length + huggers.length + sloughs.length + shellbacks.length}  /  KILLS ${kills}`;
+  infPulse(t); musicTick(); $('statTxt').textContent = `STAGE ${STAGE}  /  SCORE ${score}${combo > 1 ? '  x' + (1 + Math.min(combo - 1, 5) * 0.2).toFixed(1) : ''}  /  HOSTILES ${aliveInfected() + skitters.length + huggers.length + sloughs.length + shellbacks.length + oddities.length}  /  KILLS ${kills}`;
   $('boss').style.opacity = (gStage === 'mid' ? !brute.asleep : !boss.dormant) ? 1 : 0;
 
   updateWorld(dt, t); drawMap(t); updateObjective();
@@ -4856,6 +5040,8 @@ function resetWorld() {
   for (let i = 0; i < nSl; i++) { const c = cells[nInf + nSk + nHug + i]; if (c) spawnSlough(cellCenter(c[0], c[1])); }
   const nSb = STAGE >= SHELLBACK_FROM ? Math.min(4, 1 + Math.floor((STAGE - SHELLBACK_FROM) / 3)) : 0;
   for (let i = 0; i < nSb; i++) { const c = cells[nInf + nSk + nHug + nSl + i]; if (c) spawnShellback(cellCenter(c[0], c[1])); }
+  let nx = nInf + nSk + nHug + nSl + nSb;
+  for (const kind of ['cube', 'eye', 'crab']) { const from = ODD_FROM[kind], n = STAGE >= from ? Math.min(3, 1 + Math.floor((STAGE - from) / 6)) : 0; for (let i = 0; i < n; i++) { const c = cells[nx++]; if (c) spawnOdd(kind, cellCenter(c[0], c[1])); } }
   popT = 14;
 }
 function updateObjective() {
@@ -4874,7 +5060,7 @@ function glueInit() {}
 window.addEventListener('error', e => { try { toast('ERROR: ' + String(e.message).slice(0, 90), 8000); } catch (_) {} });
 renderer.debug.onShaderError = (gl, prog, vs, fs) => { try { toast('SHADER ERROR (see console)', 10000); } catch (_) {} };
 
-window.__fps = { wd, ch, mid, brute, dg, fog, damageFog,  secrets, openSecret, bRoot, get gStage() { return gStage; }, hatches, ma, worm, updateWorm, get cineT() { return cineT; }, set cineT(v) { cineT = v; }, get barrels() { return barrels; }, explodeBarrel, renderer, losClear, solidAt, summonCeiling, fireNova, get score() { return score; }, addScore, DIFFS, setDiff, endGame, wst, WEAPONS, switchTo, tryFire, giveAll() { wst.owned.shotgun = wst.owned.plasma = true; wst.ammo.shells = 20; wst.ammo.cells = 60; hudKey = ''; }, bolts, makeLoot, pickups, damageBrute, brute, infected, spawnInfected, killInfected, grid, flow, doorState, pickups, wakeBrute, startMain, resetWorld, get gStage() { return gStage; }, boss, player, skitters, huggers, spawnHugger, INF, sloughs, spawnSlough, shellbacks, spawnShellback, hc, get hugOn() { return hugOn; }, shootPlayer, spawnSkitter, begin, damageBoss, hurtPlayer, get state() { return state; }, camera, scene, CS, MW, MH, cellCenter, HALL, REACT };
+window.__fps = { oddities, spawnOdd, wd, ch, mid, brute, dg, fog, damageFog,  secrets, openSecret, bRoot, get gStage() { return gStage; }, hatches, ma, worm, updateWorm, get cineT() { return cineT; }, set cineT(v) { cineT = v; }, get barrels() { return barrels; }, explodeBarrel, renderer, losClear, solidAt, summonCeiling, fireNova, get score() { return score; }, addScore, DIFFS, setDiff, endGame, wst, WEAPONS, switchTo, tryFire, giveAll() { wst.owned.shotgun = wst.owned.plasma = true; wst.ammo.shells = 20; wst.ammo.cells = 60; hudKey = ''; }, bolts, makeLoot, pickups, damageBrute, brute, infected, spawnInfected, killInfected, grid, flow, doorState, pickups, wakeBrute, startMain, resetWorld, get gStage() { return gStage; }, boss, player, skitters, huggers, spawnHugger, INF, sloughs, spawnSlough, shellbacks, spawnShellback, hc, get hugOn() { return hugOn; }, shootPlayer, spawnSkitter, begin, damageBoss, hurtPlayer, get state() { return state; }, camera, scene, CS, MW, MH, cellCenter, HALL, REACT };
 
 /* =========================================================================
    SPRITE BAKE  (open fps.html?bake)  -- renders the 3D creatures into 8-direction sprite atlases for the 2D version
