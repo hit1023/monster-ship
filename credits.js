@@ -12,10 +12,15 @@ export const CREDITS = [
 const CSS = `
 #cr{position:fixed;inset:0;z-index:99999;background:#000;color:#e8e4da;overflow:hidden;font-family:"Hiragino Mincho ProN","Yu Mincho",Georgia,serif;user-select:none;animation:crIn 1.2s ease}
 @keyframes crIn{from{opacity:0}to{opacity:1}}
-#cr .bg{position:absolute;inset:0;background:radial-gradient(ellipse 60% 45% at 50% 55%,rgba(120,20,16,.22),transparent 70%),#000}
-#cr .vg{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse 90% 85% at 50% 50%,transparent 55%,rgba(0,0,0,.8))}
-#cr .sc{position:absolute;inset:0;pointer-events:none;opacity:.14;background:repeating-linear-gradient(0deg,transparent 0 3px,rgba(0,0,0,.6) 3px 4px)}
-#cr .trk{position:absolute;left:0;right:0;top:0;padding:0 20px;will-change:transform;text-align:center}
+#cr .bg{position:absolute;inset:0;background:#000}
+#cr .pic{position:absolute;inset:0;background:url(/sprites/ending.webp) 62% 50%/cover no-repeat;transform-origin:65% 62%;animation:crPan 90s ease-out forwards;opacity:0;transition:opacity 2.4s}
+#cr .pic.on{opacity:1}
+@keyframes crPan{from{transform:scale(1.14)}to{transform:scale(1)}}
+#cr .shade{position:absolute;inset:0;background:linear-gradient(90deg,rgba(0,0,0,.82) 0,rgba(0,0,0,.62) 34%,rgba(0,0,0,0) 56%)}
+#cr .vg{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse 100% 95% at 55% 50%,transparent 62%,rgba(0,0,0,.66))}
+#cr .sc{position:absolute;inset:0;pointer-events:none;opacity:.08;background:repeating-linear-gradient(0deg,transparent 0 3px,rgba(0,0,0,.6) 3px 4px)}
+#cr .trk{position:absolute;left:0;width:48%;top:0;padding:0 20px;box-sizing:border-box;will-change:transform;text-align:center;text-shadow:0 1px 3px #000,0 0 14px rgba(0,0,0,.9)}
+#cr .trk .ttl{font-size:clamp(34px,5.6vw,76px);text-shadow:none;filter:drop-shadow(0 2px 8px #000)}
 #cr .ttl{font:700 clamp(38px,9vw,84px)/1.1 Georgia,serif;letter-spacing:.14em;margin:0;background:linear-gradient(#f3ead2,#b59f74);-webkit-background-clip:text;background-clip:text;color:transparent}
 #cr .tsub{letter-spacing:.5em;color:#9aa39e;margin:16px 0 0;font-size:14px}
 #cr .rule{width:64px;height:1px;background:#c0271f;margin:46px auto 0}
@@ -29,7 +34,8 @@ const CSS = `
 #cr button:hover{border-color:#4a5458}
 #cr button.pri{background:#c0271f;border-color:#c0271f;color:#fff}
 #cr .fin{position:absolute;left:0;right:0;bottom:44px;display:none;gap:10px;justify-content:center;z-index:3;flex-wrap:wrap;padding:0 16px}
-#cr .fin.on{display:flex}`;
+#cr .fin.on{display:flex}
+@media (max-aspect-ratio:1/1){#cr .trk{width:100%}#cr .shade{background:rgba(0,0,0,.52)}#cr .pic{background-position:66% 50%}}`;
 export function runCredits(run = {}) {
   try { document.exitPointerLock && document.exitPointerLock(); } catch (e) {}
   if (!document.getElementById('crCss')) { const s = document.createElement('style'); s.id = 'crCss'; s.textContent = CSS; document.head.appendChild(s); }
@@ -40,10 +46,11 @@ export function runCredits(run = {}) {
   rows.push(E('role', 'SPECIMENS RECORDED'), ...MONSTERS.map(m => E('nm s', m)));
   for (const c of CREDITS) rows.push(E('role', c.role), E('nm', c.name), c.small ? E('nm s', c.small) : '');
   rows.push('<div class="rule"></div>', E('nt', '艦内の調査は、これで終わりではない。\n新たな区画は、まだ開かれていない。'), E('end', 'THE END'), E('nt', 'THANK YOU FOR PLAYING'), '<div style="height:60px"></div>');
-  root.innerHTML = `<div class="bg"></div><div class="trk">${rows.join('')}</div><div class="vg"></div><div class="sc"></div>
+  root.innerHTML = `<div class="bg"></div><div class="pic"></div><div class="shade"></div><div class="trk">${rows.join('')}</div><div class="vg"></div><div class="sc"></div>
     <div class="ctl"><button data-a="p">PAUSE</button><button data-a="s">SPEED x1</button><button data-a="k">SKIP</button></div>
     <div class="fin"><button class="pri" data-a="r">WATCH AGAIN</button><button data-a="n">NEW GAME (STAGE 1)</button><button data-a="t">TITLE</button></div>`;
   document.body.appendChild(root);
+  const art = new Image(); art.onload = () => root.querySelector('.pic').classList.add('on'); art.src = '/sprites/ending.webp';
   const trk = root.querySelector('.trk'), fin = root.querySelector('.fin'), ctl = root.querySelector('.ctl');
   let y = innerHeight * 0.92, speed = 1, paused = false, last = null, raf = 0, done = false;
   const endY = () => -(trk.scrollHeight - innerHeight * 0.42);
