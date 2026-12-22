@@ -4769,7 +4769,7 @@ const BINTRO = { baron: { name: 'GRAVE BARON', sub: '// THE SECOND MOUTH', f1: '
 const BIDX = SD.boss;
 const BNAME = { creature: 'CREATURE-01', worm: 'DUNE WORM', many: 'MANY-ARM', widow: 'WIDOW', choir: 'CHOIR', warden: 'WARDEN', hellcat: 'HELLCAT', dragon: 'SPACE DRAGON', levi: 'LEVIATHAN', baron: 'GRAVE BARON' }[['creature', 'worm', 'many', 'widow', 'choir', 'warden', 'hellcat', 'dragon', 'levi', 'baron'][SD.boss]];
 const BK = ['creature', 'worm', 'many', 'widow', 'choir', 'warden', 'hellcat', 'dragon', 'levi', 'baron'][SD.boss], isBaron = BK === 'baron', isLevi = BK === 'levi', isDragon = BK === 'dragon', isWarden = BK === 'warden', isWorm = BK === 'worm', isMany = BK === 'many', isWidow = BK === 'widow', isChoir = BK === 'choir', isHellcat = BK === 'hellcat';
-boss.max = boss.hp = Math.round(800 * SM * (isWorm ? 1.7 : isMany ? 2.0 : isWidow ? 2.2 : isChoir ? 2.0 : isWarden ? 1.2 : isHellcat ? 1.8 : isDragon ? 1.5 : isLevi ? 1.6 : isBaron ? 1.6 : 1));   // the stage 2/3 bosses are huge and were dying too fast
+boss.max = boss.hp = Math.round(800 * SM * (isWorm ? 1.7 : isMany ? 2.0 : isWidow ? 2.2 : isChoir ? 2.0 : isWarden ? 0.85 : isHellcat ? 1.8 : isDragon ? 1.5 : isLevi ? 1.6 : isBaron ? 1.6 : 1));   // the stage 2/3 bosses are huge and were dying too fast
 const WN = 18, WSC = 0.55;   // WSC: the worm was too big and reached too far for the closed arena, so its whole body is scaled down
 const worm = { g: new THREE.Group(), segs: [], st: 'burrow', t: 0, emerge: 0, lean: 0, hx: 0, hz: 0, tx: 0, tz: 0, spitT: 0, biteCd: 0, cycle: 0, mx: 0, mz: 0, phase: 0 };
 scene.add(worm.g); worm.g.visible = false;
@@ -5288,7 +5288,7 @@ function wardenInit() {
 }
 function wardenSpheres() {
   const out = []; if (boss.dormant || boss.dead) return out; const W = (o, y = 0, z = 0) => o.localToWorld(V3(0, y, z));
-  out.push({ c: W(wr.skull), r: 0.3, dmg: 30, head: true }); out.push({ c: W(wr.chest), r: 0.42, dmg: 14, head: false }); out.push({ c: W(wr.pelvis), r: 0.3, dmg: 10, head: false });
+  out.push({ c: W(wr.skull), r: 0.4, dmg: 30, head: true }); out.push({ c: W(wr.chest), r: 0.56, dmg: 14, head: false }); out.push({ c: W(wr.pelvis), r: 0.3, dmg: 10, head: false });
   for (const l of wr.legs) { out.push({ c: W(l.knee), r: 0.2, dmg: 8, head: false }); out.push({ c: W(l.foot, 0.4), r: 0.22, dmg: 7, head: false }); }
   for (const a of wr.arms) out.push({ c: W(a.hand, 0, 0.1), r: 0.16, dmg: 7, head: false });
   return out;
@@ -5297,9 +5297,9 @@ function wardenFire(kind) {
   const b = boss, o = V3(b.pos.x, 1.28, b.pos.z), tg = V3(player.pos.x, 1.2, player.pos.z), d = tg.clone().sub(o), dist = d.length(); d.normalize();
   const spawn = (dir, sp, dmg, geo, mat, col, life) => { const m = new THREE.Mesh(geo, mat); m.position.copy(o).addScaledVector(dir, 0.7); m.lookAt(m.position.clone().add(dir)); scene.add(m); projectiles.push({ m, v: dir.clone().multiplyScalar(sp), life, dmg, col }); };
   const jit = (v, a) => { v.x += (Math.random() - 0.5) * a; v.y += (Math.random() - 0.5) * a * 0.6; v.z += (Math.random() - 0.5) * a; return v.normalize(); };
-  wr.kick = 1; if (kind === 'rifle') { spawn(jit(d.clone(), 0.05 + dist * 0.002), 38, 7, wTracerGeo, wTracerM, 0xffe080, 1.6); sfx.shot && sfx.shot(); }
-  else if (kind === 'shotgun') { for (let i = 0; i < 7; i++) spawn(jit(d.clone(), 0.2), 30, 5, wTracerGeo, wTracerM, 0xffc060, 0.55); sfx.boom && sfx.boom(0.5); }
-  else { spawn(jit(d.clone(), 0.03), 17, 16, wPlasmaGeo, wPlasmaM, 0x60e8ff, 2.4); sfx.spit && sfx.spit(0.8); }
+  wr.kick = 1; if (kind === 'rifle') { spawn(jit(d.clone(), 0.09 + dist * 0.004), 30, 5, wTracerGeo, wTracerM, 0xffe080, 1.6); sfx.shot && sfx.shot(); }
+  else if (kind === 'shotgun') { for (let i = 0; i < 7; i++) spawn(jit(d.clone(), 0.24), 26, 4, wTracerGeo, wTracerM, 0xffc060, 0.55); sfx.boom && sfx.boom(0.5); }
+  else { spawn(jit(d.clone(), 0.05), 13, 12, wPlasmaGeo, wPlasmaM, 0x60e8ff, 2.4); sfx.spit && sfx.spit(0.8); }
 }
 function wardenStep(dt, dirx, dirz, sp) { const b = boss, l = Math.hypot(dirx, dirz) || 1; b.pos.x += dirx / l * sp * dt; b.pos.z += dirz / l * sp * dt; resolve(b.pos, 0.45); wr.spd = lerp(wr.spd, sp, 1 - Math.exp(-dt * 8)); }
 function wardenPickHideout() {
@@ -5324,32 +5324,32 @@ function updateWarden(dt) {
   if (W0.st === 'fight') {
     if (b.hp < b.max * 0.5 && W0.retreats < 1) { W0.st = 'flee'; W0.retreats++; W0.fleeT = 0; wardenPickHideout(); W0.warn.material.opacity = 0; toast('WARDEN FALLS BACK', 1600); sfx.roar && sfx.roar(false); return; }
     const lookYaw = Math.atan2(dx, dz); b.yaw = lerpAngle(b.yaw, lookYaw, 1 - Math.exp(-dt * 9));
-    if (b.hit > 0.6 && W0.dodge <= 0 && Math.random() < 0.05) { W0.dodge = 0.28; W0.dodgeDir = Math.random() < 0.5 ? 1 : -1; }   // it jinks when you land hits
+    if (b.hit > 0.6 && W0.dodge <= 0 && Math.random() < 0.012) { W0.dodge = 0.22; W0.dodgeDir = Math.random() < 0.5 ? 1 : -1; }   // it jinks when you land hits
     const pr = dist < 6 ? 'shotgun' : dist < 15 ? 'rifle' : 'plasma';
-    if (W0.burst <= 0 && W0.cd <= 0 && los) { W0.wpn = Math.random() < 0.8 ? pr : ['rifle', 'plasma', 'shotgun'][(Math.random() * 3) | 0]; for (const k in W0.guns) W0.guns[k].visible = k === W0.wpn; W0.burst = W0.wpn === 'rifle' ? 4 + ((Math.random() * 3) | 0) : 1; W0.burstT = 0.25; }
-    if (W0.burst > 0) { W0.burstT -= dt; if (W0.burstT <= 0) { wardenFire(W0.wpn); W0.burst--; W0.burstT = 0.1; if (W0.burst <= 0) W0.cd = (W0.wpn === 'rifle' ? 0.9 : W0.wpn === 'shotgun' ? 1.1 : 1.3) + Math.random() * 0.7; } }
+    if (W0.burst <= 0 && W0.cd <= 0 && los) { W0.wpn = Math.random() < 0.8 ? pr : ['rifle', 'plasma', 'shotgun'][(Math.random() * 3) | 0]; for (const k in W0.guns) W0.guns[k].visible = k === W0.wpn; W0.burst = W0.wpn === 'rifle' ? 3 : 1; W0.burstT = 0.5; }
+    if (W0.burst > 0) { W0.burstT -= dt; if (W0.burstT <= 0) { wardenFire(W0.wpn); W0.burst--; W0.burstT = 0.15; if (W0.burst <= 0) W0.cd = (W0.wpn === 'rifle' ? 1.7 : W0.wpn === 'shotgun' ? 2.0 : 2.3) + Math.random() * 0.8; } }
     let sp = 0;
-    if (W0.dodge > 0) { const ax = -dz / dist * W0.dodgeDir, az = dx / dist * W0.dodgeDir; wardenStep(dt, ax, az, 9); sp = 9; }
+    if (W0.dodge > 0) { const ax = -dz / dist * W0.dodgeDir, az = dx / dist * W0.dodgeDir; wardenStep(dt, ax, az, 6); sp = 6; }
     else if (!los) { steerDir(b.pos, _sd); wardenStep(dt, _sd.x, _sd.z, 4.6); sp = 4.6; }
     else {
       if (W0.sideT <= 0) { W0.side = -W0.side; W0.sideT = 0.9 + Math.random() * 1.6; }
       const want = dist < 6 ? -1 : dist > 13 ? 1 : 0, ax = dx / dist, az = dz / dist, mv = W0.burst > 0 ? 0.35 : 1;
-      wardenStep(dt, ax * want * 3.6 + (-az) * W0.side * 3.2 * mv, az * want * 3.6 + ax * W0.side * 3.2 * mv, 4.2); sp = 4.2;
+      wardenStep(dt, ax * want * 2.6 + (-az) * W0.side * 1.9 * mv, az * want * 2.6 + ax * W0.side * 1.9 * mv, 2.9); sp = 2.9;
     }
     b.moving = sp > 0;
   } else {                                                                                  // flee: run for cover, heal, come back
-    W0.fleeT += dt; const rate = 0.02; b.moving = true;
+    W0.fleeT += dt; const rate = 0.01; b.moving = true;
     const seen = los && dist < 18;
     if (!los) b.hp = Math.min(b.max, b.hp + b.max * rate * dt);
     const tx = (W0.tgt ? (W0.tgt[0] + 0.5) * CS : b.pos.x), tz = (W0.tgt ? (W0.tgt[1] + 0.5) * CS : b.pos.z), atT = Math.hypot(tx - b.pos.x, tz - b.pos.z) < 1.2;
     if (!atT) {
       const cx = Math.floor(b.pos.x / CS), cz = Math.floor(b.pos.z / CS); let best = W0.field[cz * MW + cx], bx = -1, bz = -1;
       for (const [ex, ez] of dirs4) { const a = cx + ex, c2 = cz + ez; if (G(a, c2) !== 0) continue; const d2 = W0.field[c2 * MW + a]; if (d2 < best) { best = d2; bx = a; bz = c2; } }
-      if (bx >= 0) { const wx = (bx + 0.5) * CS - b.pos.x, wz = (bz + 0.5) * CS - b.pos.z; wardenStep(dt, wx, wz, 6.4); b.yaw = lerpAngle(b.yaw, Math.atan2(wx, wz), 1 - Math.exp(-dt * 8)); } else wardenStep(dt, tx - b.pos.x, tz - b.pos.z, 6.4);
+      if (bx >= 0) { const wx = (bx + 0.5) * CS - b.pos.x, wz = (bz + 0.5) * CS - b.pos.z; wardenStep(dt, wx, wz, 5.2); b.yaw = lerpAngle(b.yaw, Math.atan2(wx, wz), 1 - Math.exp(-dt * 8)); } else wardenStep(dt, tx - b.pos.x, tz - b.pos.z, 5.2);
     } else { b.moving = false; W0.spd = lerp(W0.spd, 0, 1 - Math.exp(-dt * 6)); b.yaw = lerpAngle(b.yaw, Math.atan2(dx, dz), 1 - Math.exp(-dt * 3)); }
     W0.warn.position.set(b.pos.x, 0.05, b.pos.z); W0.warn.material.opacity = (!los ? 0.25 + 0.25 * Math.sin(W0.ph * 6) : 0); W0.warn.scale.setScalar(1.2 + Math.sin(W0.ph * 3) * 0.2);
-    if (seen && dist < 14) { W0.shotT -= dt; if (W0.shotT <= 0) { W0.shotT = 1.4; wardenFire('rifle'); } if (atT || W0.fleeT > 4 && dist < 9) { wardenPickHideout(); W0.fleeT = 0; } }   // found while healing: shoot back and move on
-    if (b.hp >= b.max * 0.7 || W0.fleeT > 20) { W0.st = 'fight'; W0.cd = 0.6; W0.warn.material.opacity = 0; toast('WARDEN RETURNS', 1600); sfx.roar && sfx.roar(true); }
+    if (seen && dist < 14) { W0.shotT -= dt; if (W0.shotT <= 0) { W0.shotT = 2.4; wardenFire('rifle'); } if (atT || W0.fleeT > 4 && dist < 9) { wardenPickHideout(); W0.fleeT = 0; } }   // found while healing: shoot back and move on
+    if (b.hp >= b.max * 0.58 || W0.fleeT > 11) { W0.st = 'fight'; W0.cd = 0.6; W0.warn.material.opacity = 0; toast('WARDEN RETURNS', 1600); sfx.roar && sfx.roar(true); }
   }
 }
 const _wp = V3(), _wq = V3();
