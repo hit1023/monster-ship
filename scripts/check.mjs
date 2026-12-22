@@ -29,12 +29,12 @@ for (let n = 1; n <= 60; n++) {
   const d = stageDef(n), isB = (n > 1 && n % 3 === 0) || n === 50;   // the last stage always has its own boss
   if (!d) { fail('stageDef(' + n + ') returned nothing'); continue; }
   if (d.bossless === isB) fail(`stage ${n}: bossless=${d.bossless} but boss expected=${isB}`);
-  if (!(d.boss >= 0 && d.boss <= 8)) fail(`stage ${n}: boss ${d.boss} is not a known boss`);
+  if (!(d.boss >= 0 && d.boss <= 9)) fail(`stage ${n}: boss ${d.boss} is not a known boss`);
   if (!(d.mid >= 0 && d.mid <= 4)) fail(`stage ${n}: mid ${d.mid} is not a known mid-boss`);
   if (isB) seen.add(d.boss);
   if (isB && d.boss === 1 && d.id !== 'hull') fail(`stage ${n}: worm outside the yard`);
 }
-if (seen.size !== 9) fail('not every boss appears in stages 1-60 (got ' + [...seen].join() + ')');
+if (seen.size !== 10) fail('not every boss appears in stages 1-60 (got ' + [...seen].join() + ')');
 console.log('ok   stages (' + STAGES.length + ' maps, 60 stages checked)');
 
 // 3. files the pages load

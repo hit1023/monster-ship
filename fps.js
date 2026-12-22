@@ -2669,7 +2669,7 @@ function hitmarker(head) {
 /* ---------------------------------------------------------- player shooting */
 const _o = V3(), _dd = V3(), _mpos = V3();
 function bossSpheres() {
-  if (isWorm) return wormSpheres(); if (isMany) return manySpheres(); if (isWidow) return widowSpheres(); if (isChoir) return choirSpheres(); if (isWarden) return wardenSpheres(); if (isHellcat) return hellcatSpheres(); if (isDragon) return dragonSpheres(); if (isLevi) return lvSpheres();
+  if (isWorm) return wormSpheres(); if (isMany) return manySpheres(); if (isWidow) return widowSpheres(); if (isChoir) return choirSpheres(); if (isWarden) return wardenSpheres(); if (isHellcat) return hellcatSpheres(); if (isDragon) return dragonSpheres(); if (isLevi) return lvSpheres(); if (isBaron) return baronSpheres();
   const out = [];
   const add = (obj, loc, r, dmg, hd = false) => { const c = V3(); if (loc) { c.copy(loc); obj.localToWorld(c); } else obj.getWorldPosition(c); out.push({ c, r, dmg, head: hd }); };
   add(head, V3(0, 0.05, 0.1), 0.5, 30, true); add(chest, null, 0.78, 12); add(pelvis, null, 0.58, 10);
@@ -3317,7 +3317,7 @@ function summonCeiling(n) {
   }
 }
 function updateBoss(dt) {
-  const b = boss; if (isLevi) { updateLevi(dt); return; } if (isDragon) { updateDragon(dt); return; } if (isWorm) { updateWorm(dt); return; } if (isMany) { updateMany(dt); return; } if (isWidow) { updateWidow(dt); return; } if (isChoir) { updateChoir(dt); return; } if (isWarden) { updateWarden(dt); return; } if (isHellcat) { updateHellcat(dt); return; }
+  const b = boss; if (isBaron) { updateBaron(dt); return; } if (isLevi) { updateLevi(dt); return; } if (isDragon) { updateDragon(dt); return; } if (isWorm) { updateWorm(dt); return; } if (isMany) { updateMany(dt); return; } if (isWidow) { updateWidow(dt); return; } if (isChoir) { updateChoir(dt); return; } if (isWarden) { updateWarden(dt); return; } if (isHellcat) { updateHellcat(dt); return; }
   if (b.dormant) return;
   if (b.dead) {
     b.deathT = Math.min(1, b.deathT + dt / 4.2); b.moving = false; b.roarOv = 0; novaRing.visible = false;
@@ -3382,7 +3382,7 @@ function resetGame() {
   for (const s of [...shellbacks]) killShellback(s, true);
   spawnT = 5; score = 0; combo = 0; comboT = 0; bossBonus = 0; kills = 0; shotsF = 0; shotsH = 0; playTime = 0; overT = 0; dmgA = 0;
   tentacles.forEach(t => { t.wave = t.wave0; });
-  resetBrute(); resetFog(); dragonClear(); dg.g.visible = false; if (lv.g) { lv.g.visible = false; lv.ring.visible = false; } resetWorld();
+  resetBrute(); resetFog(); dragonClear(); dg.g.visible = false; gb.g.visible = false; gb.warn.visible = false; if (lv.g) { lv.g.visible = false; lv.ring.visible = false; } resetWorld();
   carryIn = 0; const cy = (STAGE > 1 && !CUSTOM) ? JSON.parse(localStorage.getItem('c3d.carry') || 'null') : null;
   if (cy) { score = carryIn = cy.score; Object.assign(wst.owned, cy.owned); Object.assign(wst.ammo, cy.ammo); wst.mag = cy.mag; player.armor = cy.armor || 0; applyModel(); hudKey = ''; }
 }
@@ -4467,11 +4467,213 @@ function poseLevi(dt, t) {
   L.fill.position.copy(L.pos).addScaledVector(fwd, 2.6).add(V3(0.8, 1.1, 0));
 }
 
+/* =========================================================================
+   GRAVE BARON (reference sheet GB-01): stage 45 boss. A 3.2 m heavy-infantry brute: ram horns curled to its jaw, fused armour plates, a grossly swollen right arm, and a second mouth torn open across its chest.
+   It walks you down, slams with the big arm, hurls bile, charges horns-first, and opens the chest mouth to spew — which is when to shoot it. The bare spine on its back is the other soft spot.
+   ========================================================================= */
+const gb = { g: new THREE.Group(), st: 'walk', t: 0, cd: 2, open: 0, walk: 0, spd: 0, thrown: 0, hitDone: false, dir: V3(0, 0, 1), arms: [], legs: [], drool: [] };
+{
+  const wet = makeSkin({ flesh: 0x161a48, bone: 0x283266, scale: 5, bias: 0.04, width: 0.035, glow: 0, rough: 0.3, bump: 0.9, raw: true }); wet.emissive = new THREE.Color(0x05071a);
+  const hard = makeSkin({ flesh: 0x10121f, bone: 0x2b3457, scale: 9, bias: 0.34, width: 0.07, glow: 0, rough: 0.36, bump: 1.1, raw: true }); hard.emissive = new THREE.Color(0x04050e);
+  const black = new THREE.MeshStandardMaterial({ color: 0x07080d, roughness: 0.25, metalness: 0.2 }), maw = new THREE.MeshStandardMaterial({ color: 0x3a060a, emissive: 0x3a0308, roughness: 0.18 });
+  const horn = new THREE.MeshStandardMaterial({ color: 0x343a4c, roughness: 0.5, metalness: 0.2 }), fang = new THREE.MeshStandardMaterial({ color: 0x6c7690, roughness: 0.3 }), slime = new THREE.MeshStandardMaterial({ color: 0x6474b8, roughness: 0.05, transparent: true, opacity: 0.55, emissive: 0x0c1234 });
+  const g = gb.g, wartGeo = seedGeo(new THREE.SphereGeometry(1, 8, 6));
+  const warts = (parent, c, rx, ry, rz, n, sz, mat = wet) => { for (let i = 0; i < n; i++) { const a = i * 2.399, v = 1 - 2 * (i + 0.5) / n, q = Math.sqrt(1 - v * v), r = sz * (0.4 + ((i * 37) % 10) / 9), m = mesh(wartGeo, mat, false); m.position.set(c.x + Math.cos(a) * q * rx, c.y + v * ry, c.z + Math.sin(a) * q * rz); m.scale.set(r, r * 0.8, r); parent.add(m); } };
+  const lump = (parent, rx, ry, rz, mat, x, y, z, amp = 0.14, freq = 3) => { const m = blob(rx, ry, rz, mat, { amp, freq, ws: 30, hs: 22 }); m.position.set(x, y, z); parent.add(m); return m; };
+  const tube = (parent, pts, r0, r1, mat, seg = 16) => { const m = taperTube(pts, r0, r1, mat, { seg, rad: 8 }); parent.add(m); return m; };
+  const spike = (parent, p, dir, len, r, mat = hard) => { const c = cone(r, len, mat, 5); seedGeo(c.geometry); c.position.copy(p); c.quaternion.setFromUnitVectors(UP, dir.clone().normalize()); parent.add(c); };
+  const drip = (parent, p, len) => { const d = new THREE.Group(); d.position.copy(p); tube(d, [V3(0, 0, 0), V3(0.004, -len * 0.55, 0), V3(0, -len, 0.004)], 0.009, 0.004, slime, 6); const b = mesh(wartGeo, slime, false); b.scale.setScalar(0.016); b.position.y = -len; d.add(b); parent.add(d); gb.drool.push(d); };
+  /* armour plate: a shallow dome, ribbed along its rim and studded */
+  const plate = (parent, x, y, z, rx, ry, rz, tilt, roll, spikes = 4) => {
+    const p = new THREE.Group(); p.position.set(x, y, z); p.rotation.set(tilt, 0, roll); parent.add(p);
+    for (let k = 0; k < 3; k++) { const s = 1 - k * 0.14, geo = new THREE.SphereGeometry(1, 26, 10, 0, 6.29, 0, Math.PI * (0.5 - k * 0.05)), a = geo.attributes.position, v = V3(); for (let i = 0; i < a.count; i++) { v.fromBufferAttribute(a, i); v.multiplyScalar(1 + 0.07 * Math.sin(v.x * 11 + k) * Math.sin(v.z * 9)); a.setXYZ(i, v.x * rx * s, v.y * ry * s, v.z * rz * s); } geo.computeVertexNormals(); const m = mesh(seedGeo(geo), hard); m.position.y = k * ry * 0.34; m.rotation.y = k * 0.7; p.add(m);
+      const rim = mesh(seedGeo(new THREE.TorusGeometry(1, 0.06, 6, 26)), hard, false); rim.rotation.x = Math.PI / 2; rim.scale.set(rx * s, rz * s, ry * 0.5); rim.position.y = m.position.y + Math.cos(Math.PI * (0.5 - k * 0.05)) * ry * s; p.add(rim); }
+    for (let i = 0; i < spikes; i++) { const a = (i / spikes) * 4.2 - 2.1, d = V3(Math.sin(a) * 0.6, 1, -Math.cos(a) * 0.35 - 0.3); spike(p, V3(Math.sin(a) * rx * 0.6, ry * 0.85, -Math.cos(a) * rz * 0.45), d, 0.14 + (i % 3) * 0.05, 0.04); }
+  };
+  const hips = new THREE.Group(); g.add(hips); gb.hips = hips;
+  lump(hips, 0.38, 0.27, 0.3, wet, 0, 0, 0); warts(hips, V3(0, 0, 0), 0.37, 0.25, 0.29, 30, 0.035);
+  const torso = new THREE.Group(); hips.add(torso); gb.torso = torso;
+  tube(torso, [V3(0, -0.02, 0), V3(0, 0.22, -0.02), V3(0, 0.46, -0.02)], 0.29, 0.38, wet);
+  lump(torso, 0.6, 0.47, 0.41, wet, 0, 0.72, 0); lump(torso, 0.56, 0.36, 0.36, wet, 0.02, 0.98, -0.14, 0.18);   // chest and the hump of the back
+  for (const s of [1, -1]) { lump(torso, 0.3, 0.2, 0.16, wet, s * 0.25, 0.94, 0.3, 0.2, 4); lump(torso, 0.22, 0.34, 0.24, wet, s * (s > 0 ? 0.36 : 0.4), 0.56, 0.06, 0.2); }
+  for (let i = 0; i < 7; i++) for (const s of [1, -1]) tube(torso, [V3(s * 0.06, 0.2 + i * 0.12, 0.3 + Math.min(i, 3) * 0.035), V3(s * 0.28, 0.24 + i * 0.125, 0.36), V3(s * (0.44 + Math.min(i, 4) * 0.03), 0.34 + i * 0.13, 0.14)], 0.028, 0.008, i % 2 ? hard : wet, 10);   // muscle cords pulled toward the mouth
+  warts(torso, V3(0, 0.74, -0.02), 0.6, 0.46, 0.42, 130, 0.028); warts(torso, V3(0.02, 1.0, -0.16), 0.55, 0.36, 0.38, 60, 0.04);
+  for (let i = 0; i < 9; i++) { const y = 0.3 + i * 0.12, z = -(0.34 + Math.sin(i / 8 * Math.PI) * 0.19); const v = lump(torso, 0.07, 0.05, 0.06, hard, 0, y, z, 0.3, 5); spike(torso, v.position.clone().add(V3(0, 0.02, -0.04)), V3(0, 0.55, -1), 0.13 + Math.sin(i / 8 * Math.PI) * 0.09, 0.038, fang); }
+  gb.spine = new THREE.Object3D(); gb.spine.position.set(0, 0.8, -0.56); torso.add(gb.spine);
+  plate(torso, -0.68, 1.12, -0.02, 0.4, 0.25, 0.38, -0.1, 0.5, 6); plate(torso, 0.62, 1.08, -0.04, 0.33, 0.2, 0.32, -0.1, -0.55, 4);
+  /* the second mouth */
+  const m2 = new THREE.Group(); m2.position.set(0, 0.62, 0.42); torso.add(m2); gb.m2 = m2;
+  gb.gullet = lump(m2, 0.24, 0.17, 0.08, maw, 0, 0, -0.03, 0.12); gb.throat = lump(m2, 0.12, 0.1, 0.04, black, 0, 0, 0.035, 0.2);
+  gb.lips = [1, -1].map(u => {
+    const l = new THREE.Group(); m2.add(l);
+    const at = f => V3(f * 0.27, u * (0.11 * (1 - f * f) - 0.01), 0.08 - f * f * 0.07);
+    tube(l, [-1, -0.6, -0.2, 0.25, 0.65, 1].map(f => at(f).add(V3(0, u * 0.028, -0.008))), 0.046, 0.04, wet, 20); warts(l, V3(0, u * 0.13, 0.04), 0.24, 0.04, 0.06, 22, 0.022);
+    for (let i = 0; i < 12; i++) { const f = (i / 11) * 1.8 - 0.9, p = at(f); spike(l, p.clone().add(V3(0, 0, 0.012)), V3(-f * 0.4, -u, -0.15 + ((i * 7) % 5) * 0.06), 0.05 + ((i * 29) % 7) * 0.011, 0.017, fang); if (u > 0 && i % 3 === 1) drip(l, p.clone().add(V3(0, -0.04, 0.02)), 0.1 + (i % 4) * 0.04); }
+    return { l, u };
+  });
+  /* head: sunk between the shoulders, eyeless pits, jaw hanging, horns curling down to it */
+  const head = new THREE.Group(); head.position.set(0, 1.18, 0.34); torso.add(head); gb.head = head;
+  lump(head, 0.2, 0.23, 0.22, hard, 0, 0.02, 0, 0.1); lump(head, 0.17, 0.07, 0.11, wet, 0, 0.06, 0.15, 0.2);
+  for (const s of [1, -1]) { lump(head, 0.052, 0.038, 0.03, black, s * 0.072, -0.005, 0.195, 0.15); lump(head, 0.075, 0.09, 0.08, wet, s * 0.11, -0.09, 0.11, 0.2); }
+  lump(head, 0.1, 0.07, 0.11, wet, 0, -0.075, 0.16); lump(head, 0.09, 0.055, 0.07, maw, 0, -0.15, 0.14);
+  const jaw = new THREE.Group(); jaw.position.set(0, -0.14, 0.04); head.add(jaw); gb.jaw = jaw;
+  lump(jaw, 0.13, 0.055, 0.15, wet, 0, -0.06, 0.1, 0.15);
+  for (let i = 0; i < 9; i++) { const f = (i / 8) * 2 - 1; spike(jaw, V3(f * 0.09, -0.025, 0.23 - f * f * 0.08), V3(f * 0.2, 1, 0), 0.045 + (i % 3) * 0.02, 0.014, fang); spike(head, V3(f * 0.085, -0.105, 0.255 - f * f * 0.08), V3(f * 0.2, -1, 0), 0.04 + ((i + 1) % 3) * 0.018, 0.013, fang); }
+  drip(jaw, V3(0.03, -0.09, 0.2), 0.3); drip(jaw, V3(-0.05, -0.09, 0.17), 0.18);
+  for (const s of [1, -1]) {
+    const c = new THREE.CatmullRomCurve3([V3(s * 0.12, 0.14, 0.02), V3(s * 0.42, 0.33, 0.03), V3(s * 0.68, 0.19, 0.12), V3(s * 0.69, -0.11, 0.27), V3(s * 0.49, -0.27, 0.45), V3(s * 0.25, -0.2, 0.53)]);
+    tube(head, c.getPoints(18), 0.16, 0.014, horn, 44);
+    for (let i = 1; i < 11; i++) { const u = i / 13, ring = mesh(seedGeo(new THREE.TorusGeometry((0.16 - 0.146 * u) * 1.05, 0.016, 6, 16)), black, false); ring.position.copy(c.getPointAt(u)); ring.quaternion.setFromUnitVectors(V3(0, 0, 1), c.getTangentAt(u)); head.add(ring); }
+  }
+  for (let i = 0; i < 6; i++) spike(head, V3((i % 2 ? 1 : -1) * 0.03, 0.24 - i * 0.015, 0.1 - i * 0.06), V3(0, 1, -0.3), 0.09 + (i % 3) * 0.03, 0.028);
+  /* arms: the right one half as big again as the left, ending in four black hooks */
+  gb.arms = [[-1, 1.42, V3(-0.66, 1.0, 0.02)], [1, 0.95, V3(0.6, 1.0, 0.02)]].map(([s, k, at]) => {
+    const up = new Limb(0.19 * k, 0.13 * k, wet, 18), fo = new Limb(0.115 * k, 0.1 * k, wet, 18), elbow = lump(g, 0.13 * k, 0.13 * k, 0.13 * k, wet, 0, 0, 0, 0.25, 4);
+    warts(elbow, V3(0, 0, 0), 0.13 * k, 0.13 * k, 0.13 * k, 18, 0.03 * k);
+    const onLimb = (limb, r, n) => { const geo = new THREE.Group(); limb.g.add(geo); for (let i = 0; i < n; i++) { const a = i * 2.4, f = 0.08 + 0.84 * ((i * 0.618) % 1), rr = r * (1 - f * 0.25) * (0.9 + 0.3 * Math.sin(f * 3.14)), m = mesh(wartGeo, i % 4 ? wet : hard, false); m.position.set(Math.cos(a) * rr, f, Math.sin(a) * rr); const sz = 0.028 + (i % 5) * 0.012 * k; m.scale.set(sz, sz, sz); geo.add(m); } return geo; };
+    const gu = onLimb(up, 0.18 * k, 26), gf = onLimb(fo, 0.125 * k, 26); up.onSet = L => { up.g.children.forEach(c => { if (c === gu) c.children.forEach(m => { if (m.userData.f === undefined) m.userData.f = m.position.y; m.position.y = m.userData.f * L; }); }); }; fo.onSet = L => { gf.children.forEach(m => { if (m.userData.f === undefined) m.userData.f = m.position.y; m.position.y = m.userData.f * L; }); };
+    const hand = new THREE.Group(); lump(hand, 0.13 * k, 0.085 * k, 0.15 * k, wet, 0, 0, 0.1 * k, 0.2); plate(hand, 0, 0.04 * k, 0.04 * k, 0.11 * k, 0.07 * k, 0.13 * k, 0, 0, 3);
+    for (let f = 0; f < 4; f++) { const x = (f - 1.5) * 0.072 * k, pts = [V3(x, 0, 0.17 * k), V3(x * 1.15, -0.02 * k, 0.29 * k), V3(x * 1.2, -0.09 * k, 0.37 * k)]; tube(hand, pts, 0.042 * k, 0.028 * k, hard, 8); hand.add(claw(pts[2], V3(0, -0.75, 0.66), 0.19 * k, 0.03 * k, V3(0, -0.6, -0.8), black)); }
+    g.add(up.g, fo.g, elbow, hand);
+    const anchor = new THREE.Object3D(); anchor.position.copy(at); torso.add(anchor);
+    return { s, k, up, fo, elbow, hand, anchor, el: V3(), end: V3(), wd: V3(0, 0, 1), pole: V3(s * 0.9, -0.4, -0.7), tgt: V3(s * 0.9, 0.9, 0.3) };
+  });
+  gb.legs = [-1, 1].map(s => {
+    const th = new Limb(0.24, 0.17, wet, 16), sh = new Limb(0.16, 0.19, hard, 16), knee = lump(g, 0.18, 0.16, 0.18, wet, 0, 0, 0, 0.25, 4);
+    plate(knee, 0, 0, 0.08, 0.14, 0.09, 0.16, Math.PI / 2 - 0.2, 0, 3);
+    const foot = new THREE.Group(); lump(foot, 0.21, 0.14, 0.25, hard, 0, 0.13, 0.05, 0.22);
+    for (let i = 0; i < 4; i++) { const x = (i - 1.5) * 0.11; tube(foot, [V3(x * 0.7, 0.13, 0.16), V3(x, 0.09, 0.3), V3(x * 1.1, 0.055, 0.36)], 0.06, 0.038, wet, 8); foot.add(claw(V3(x * 1.1, 0.055, 0.36), V3(0, -0.3, 1), 0.15, 0.036, V3(0, -1, 0), black)); }
+    warts(foot, V3(0, 0.15, 0.02), 0.2, 0.12, 0.23, 22, 0.035, hard);
+    g.add(th.g, sh.g, knee, foot);
+    const anchor = new THREE.Object3D(); anchor.position.set(s * 0.3, -0.06, -0.02); hips.add(anchor);
+    return { s, th, sh, knee, foot, anchor, el: V3(), end: V3(), pole: V3(s * 0.35, 0.1, 1) };
+  });
+  /* rags of hide hanging between the legs */
+  for (let i = 0; i < 9; i++) { const x = (i - 4) * 0.075, len = 0.75 - Math.abs(i - 4) * 0.08 + ((i * 17) % 5) * 0.05; tube(hips, [V3(x, -0.08, 0.27 - Math.abs(x) * 0.25), V3(x * 1.1, -0.08 - len * 0.5, 0.31), V3(x * 0.9, -0.08 - len, 0.27)], 0.045, 0.004, i % 2 ? hard : wet, 10); if (i % 3 === 0) drip(hips, V3(x * 0.9, -0.08 - len, 0.27), 0.14); }
+  gb.orb = new THREE.Mesh(new THREE.SphereGeometry(0.2, 14, 10), new THREE.MeshBasicMaterial({ color: 0x6a80ff, toneMapped: false })); gb.orb.visible = false; g.add(gb.orb);
+  g.traverse(o => { if (o.isMesh) o.castShadow = false; });
+  g.visible = false; scene.add(g);
+  gb.warn = new THREE.Mesh(new THREE.RingGeometry(0.82, 1, 40), new THREE.MeshBasicMaterial({ color: 0x7080ff, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false })); gb.warn.rotation.x = -Math.PI / 2; gb.warn.visible = false; scene.add(gb.warn);
+}
+function baronInit() {
+  gb.g.visible = true; gb.st = 'walk'; gb.t = 0; gb.cd = 1.8; gb.open = 0; gb.spd = 0; gb.ring = 0; gb.orb.visible = gb.warn.visible = false;
+  const c = cellCenter(CX, REACT.z1 > 5 ? 4 : 3); boss.pos.set(c.x, 0, c.z + 1); boss.p2 = false; boss.fin = false; boss.boomT = 0; boss.yaw = 0;
+}
+function baronSpheres() {
+  const out = []; if (boss.dormant || boss.dead) return out; const W = (o, x = 0, y = 0, z = 0) => o.localToWorld(V3(x, y, z));
+  if (gb.open > 0.45) out.push({ c: W(gb.m2, 0, 0, 0.12), r: 0.3, dmg: 40, head: true });
+  out.push({ c: W(gb.spine), r: 0.27, dmg: 24, head: true });
+  out.push({ c: W(gb.head), r: 0.3, dmg: 20, head: false }); out.push({ c: W(gb.torso, 0, 0.72, 0), r: 0.56, dmg: 9, head: false }); out.push({ c: W(gb.hips), r: 0.4, dmg: 9, head: false });
+  for (const l of gb.legs) { out.push({ c: W(l.knee), r: 0.23, dmg: 13, head: false }); out.push({ c: W(l.foot, 0, 0.15, 0), r: 0.24, dmg: 7, head: false }); }
+  for (const a of gb.arms) out.push({ c: W(a.elbow), r: 0.2 * a.k, dmg: 7, head: false });
+  return out;
+}
+const bileGeo = new THREE.SphereGeometry(0.19, 10, 8), bileM = new THREE.MeshBasicMaterial({ color: 0x8090ff, toneMapped: false });
+function baronSpit(from, yawOff, speed, dmg, scale) {
+  const m = new THREE.Mesh(bileGeo, bileM); m.position.copy(from); m.scale.setScalar(scale);
+  const d = V3(player.pos.x - from.x, 1.15 - from.y, player.pos.z - from.z).normalize().applyAxisAngle(UP, yawOff); scene.add(m); projectiles.push({ m, v: d.multiplyScalar(speed), life: 3, dmg, col: 0x8090ff });
+}
+function baronShock(x, z, r) { gb.ring = 0.001; gb.ringR = r; gb.warn.position.set(x, 0.08, z); camShake = 1; sfx.thud(); sfx.boom(0.7); spark(V3(x, 0.25, z), 1.8, 0x8090ff); }
+function updateBaron(dt) {
+  const b = boss, B = gb; if (b.dormant) return;
+  b.hit = Math.max(0, b.hit - dt * 6);
+  if (B.ring > 0) { B.ring += dt * 2.2; B.warn.visible = B.ring < 1; B.warn.scale.setScalar(0.5 + B.ring * B.ringR); B.warn.material.opacity = Math.max(0, 1 - B.ring) * 0.8; }
+  if (b.dead) {
+    b.deathT = Math.min(1, b.deathT + dt / 4.2); b.moving = false; B.spd = 0; B.open = Math.min(1, B.open + dt); B.orb.visible = false;
+    if (b.deathT < 0.9) { b.boomT -= dt; if (b.boomT <= 0) { b.boomT = 0.13 + Math.random() * 0.12; spark(V3(b.pos.x + (Math.random() - 0.5) * 1.4, 0.4 + Math.random() * 2.2, b.pos.z + (Math.random() - 0.5) * 1.4), 0.8 + Math.random() * 0.8, Math.random() < 0.6 ? 0x6070e0 : 0xb02030); if (Math.random() < 0.35) sfx.splat(1); } }
+    if (!b.thud && b.deathT > 0.72) { b.thud = true; sfx.thud(); camShake = 1; gore(b.pos, 2.2); }
+    if (b.deathT >= 1) { b.deadTime += dt; if (!b.fin) { b.fin = true; flashA = 0.7; flashRGB = '200,210,255'; sfx.boom(1.3); bigBlast(V3(b.pos.x, 0.8, b.pos.z)); } }
+    return;
+  }
+  const dx = player.pos.x - b.pos.x, dz = player.pos.z - b.pos.z, dist = Math.hypot(dx, dz) || 1e-3, los = losClear(b.pos.x, b.pos.z, player.pos.x, player.pos.z);
+  if (cineT > 0) { b.yaw = lerpAngle(b.yaw, Math.atan2(dx, dz), 1 - Math.exp(-dt * 3)); b.moving = false; B.open = Math.max(0, Math.sin(Math.min(1, (2.6 - cineT) / 2) * Math.PI)); return; }
+  if (player.hp <= 0) { b.moving = false; B.spd = lerp(B.spd, 0, 0.1); return; }
+  if (!b.p2 && b.hp < b.max * 0.5) { b.p2 = true; sfx.roar(true); camShake = 1; flashA = 0.5; flashRGB = '90,100,220'; toast('GRAVE BARON // BOTH MOUTHS SCREAM', 2200); }
+  const p2 = b.p2, go = (st) => { B.st = st; B.t = 0; B.hitDone = false; B.thrown = 0; };
+  let want = Math.atan2(dx, dz), turn = 2.6, sp = 0, open = p2 ? 0.2 : 0.06;
+  B.t += dt; B.cd -= dt;
+  if (B.st === 'walk') {
+    if (!los) { steerDir(b.pos, _sd); want = Math.atan2(_sd.x, _sd.z); }
+    if (dist > 2.6 || !los) sp = p2 ? 3.2 : 2.2;
+    if (los && dist < 3.6 && B.cd <= 0) go('maul');
+    else if (los && B.cd <= 0) { const r = Math.random(); if (dist > 7 && r < 0.3) { go('roar'); sfx.roar(false); } else if (r < 0.65) go('hurl'); else { go('spew'); sfx.charge(); toast('THE CHEST OPENS // SHOOT IT', 1500); } }
+  } else if (B.st === 'maul') {
+    turn = B.t < 0.6 ? 5 : 0;
+    if (B.t > 0.95 && !B.hitDone) { B.hitDone = true; const x = b.pos.x + Math.sin(b.yaw) * 1.7, z = b.pos.z + Math.cos(b.yaw) * 1.7; baronShock(x, z, 3.6); if (Math.hypot(player.pos.x - x, player.pos.z - z) < 2.7) hurtPlayer(p2 ? 32 : 26, b.pos.x, b.pos.z); }
+    if (B.t > 1.7) { go('walk'); B.cd = p2 ? 0.6 : 1.2; }
+  } else if (B.st === 'hurl') {
+    turn = 4; B.orb.visible = B.t < 0.9; B.orb.position.copy(B.arms[0].end).add(V3(0, 0.12, 0.3)); B.orb.scale.setScalar(0.3 + Math.min(1, B.t / 0.9));
+    if (B.t > 0.9 && !B.thrown) { B.thrown = 1; const from = g2w(B.orb); for (const a of p2 ? [-0.2, 0, 0.2] : [0]) baronSpit(from, a, p2 ? 15 : 13, 15, 1.5); sfx.spit(); sfx.boom(0.4); }
+    if (B.t > 1.5) { go('walk'); B.cd = (p2 ? 0.8 : 1.5) + Math.random() * 0.6; }
+  } else if (B.st === 'spew') {
+    turn = 3; open = 1;
+    const every = 0.32, n = p2 ? 4 : 2;
+    while (B.thrown < n && B.t > 1.0 + B.thrown * every) { const from = g2w(B.m2); for (let i = -2; i <= 2; i++) baronSpit(from, i * 0.16 + (B.thrown % 2) * 0.08, 9.5, 8, 0.85); B.thrown++; sfx.spit(0.7); }
+    if (B.t > 1.0 + n * every + 1.0) { go('walk'); B.cd = (p2 ? 0.9 : 1.6) + Math.random() * 0.6; }
+  } else if (B.st === 'roar') {
+    turn = 5; open = 0.8; camShake = Math.max(camShake, 0.2);
+    if (B.t > 0.9) { go('charge'); B.dir.set(dx / dist, 0, dz / dist); }
+  } else if (B.st === 'charge') {
+    turn = 0; B.spd = 8.2; b.pos.x += B.dir.x * 8.2 * dt; b.pos.z += B.dir.z * 8.2 * dt; b.yaw = Math.atan2(B.dir.x, B.dir.z);
+    if (!B.hitDone && dist < 1.8) { B.hitDone = true; hurtPlayer(30, b.pos.x, b.pos.z); player.pos.x += B.dir.x * 2; player.pos.z += B.dir.z * 2; resolve(player.pos, 0.35); camShake = 1; }
+    if (B.t > 0.25 && solidAt(b.pos.x + B.dir.x * 1.3, b.pos.z + B.dir.z * 1.3)) { go('stun'); baronShock(b.pos.x + B.dir.x, b.pos.z + B.dir.z, 3); toast('IT IS STUNNED // HIT THE SPINE', 1500); }
+    else if (B.t > 1.8) { go('walk'); B.cd = 1; }
+  } else if (B.st === 'stun') { turn = 0; open = 0.7; if (B.t > 2.4) { go('walk'); B.cd = 0.8; } }
+  b.moving = sp > 0 || B.st === 'charge';
+  if (turn > 0) b.yaw = lerpAngle(b.yaw, want, 1 - Math.exp(-dt * turn));
+  if (B.st !== 'charge') { B.spd = lerp(B.spd, sp, 1 - Math.exp(-dt * 6)); b.pos.x += Math.sin(b.yaw) * sp * dt; b.pos.z += Math.cos(b.yaw) * sp * dt; }
+  B.open = lerp(B.open, open, 1 - Math.exp(-dt * 5));
+  resolve(b.pos, 0.85);
+}
+function g2w(o) { return o.getWorldPosition(V3()); }
+function poseBaron(dt, t) {
+  const b = boss, B = gb; B.g.visible = !b.dormant; if (b.dormant) return;
+  const k = b.dead ? b.deathT : 0, kneel = Math.min(1, k / 0.4), fall = Math.max(0, Math.min(1, (k - 0.45) / 0.28)), mv = b.dead ? 0 : Math.min(1, B.spd / 2.6), e = 1 - Math.exp(-dt * 9);
+  const st = b.dead ? 'dead' : B.st, T = B.t, run = st === 'charge';
+  B.g.position.set(b.pos.x, 0, b.pos.z); B.g.rotation.set(0, b.yaw, 0);
+  B.walk += dt * (1.2 + B.spd * (run ? 1.5 : 2.0)); const ph = B.walk;
+  const slam = st === 'maul' ? (T < 0.8 ? 0 : Math.min(1, (T - 0.8) / 0.15)) : 0, wind = st === 'maul' && T < 0.8 ? Math.min(1, T / 0.6) : 0;
+  const stun = st === 'stun' ? 1 : 0;
+  const hipY = 1.36 - kneel * 0.72 - slam * 0.22 - stun * 0.3 - (run ? 0.14 : 0);
+  B.hipY = lerp(B.hipY === undefined ? hipY : B.hipY, hipY, e);
+  B.hips.position.set(Math.sin(ph) * 0.07 * mv, B.hipY + Math.abs(Math.sin(ph)) * 0.08 * mv - fall * 0.25, fall * 0.5);
+  const lean = 0.3 + (run ? 0.42 : 0) - wind * 0.45 + slam * 0.42 + stun * 0.5 + (st === 'spew' || st === 'roar' ? -0.2 : 0) + kneel * 0.25 + fall * 0.95 + Math.sin(t * 1.7) * 0.02;
+  B.lean = lerp(B.lean === undefined ? lean : B.lean, lean, e);
+  B.torso.rotation.set(B.lean, Math.sin(ph) * 0.09 * mv - wind * 0.35 + slam * 0.2, stun * Math.sin(t * 3) * 0.08);
+  B.head.rotation.set(-B.lean * 0.5 + (run ? 0.35 : 0) + stun * 0.4 + Math.sin(t * 1.1) * 0.04, stun * Math.sin(t * 2.4) * 0.4, Math.sin(t * 0.7) * 0.05);
+  B.jaw.rotation.x = 0.16 + B.open * 0.45 + Math.sin(t * 2.6) * 0.05;
+  for (const l of B.lips) { l.l.position.y = l.u * B.open * 0.13; l.l.rotation.x = -l.u * B.open * 0.2; }
+  B.gullet.scale.y = 0.3 + B.open * 0.9; B.throat.scale.y = 0.2 + B.open * 1.1 + Math.sin(t * 9) * 0.08 * B.open;
+  for (let i = 0; i < B.drool.length; i++) B.drool[i].scale.y = 0.8 + Math.sin(t * 1.3 + i * 1.7) * 0.25;
+  B.g.updateMatrixWorld(true);
+  for (const a of B.arms) {
+    const big = a.s < 0, sw = Math.sin(ph + (big ? 0 : Math.PI)) * mv; let x = a.s * (big ? 1.08 : 0.9), y = big ? 0.82 : 1.0, z = 0.25 + sw * 0.45;
+    if (big && st === 'maul') { if (T < 0.8) { x = -0.8; y = lerp(0.8, 3.0, wind); z = lerp(0.3, 0.1, wind); } else { x = -0.45; y = lerp(3.0, 0.28, slam); z = lerp(0.1, 1.55, slam); } }
+    if (big && st === 'hurl') { if (T < 0.9) { x = -1.05; y = 2.15; z = -0.35; } else { x = -0.6; y = 1.55; z = 1.5; } }
+    if (st === 'spew' || st === 'roar') { x = a.s * 1.25; y = 1.25; z = 0.45; }
+    if (run) { x = a.s * 0.95; y = 1.1; z = -0.3 + sw * 0.4; }
+    if (stun) { y = 0.45; z = 0.6; }
+    if (b.dead) { x = a.s * (0.85 + fall * 0.4); y = lerp(y, 0.2, kneel); z = 0.45 + fall * 1.0; }
+    a.tgt.lerp(_bt.set(x, y, z), 1 - Math.exp(-dt * (st === 'maul' && slam ? 26 : 8)));
+    _bs.setFromMatrixPosition(a.anchor.matrixWorld); B.g.worldToLocal(_bs);
+    ik2(_bs, a.tgt, big ? 0.82 : 0.66, big ? 0.86 : 0.68, a.pole, a.el, a.end);
+    a.up.set(_bs, a.el); a.fo.set(a.el, a.end); a.elbow.position.copy(a.el); a.hand.position.copy(a.end);
+    wristAim(a.hand, a.el, a.end, 0.15, a.wd, dt);
+  }
+  for (const l of B.legs) {
+    const lp = ph + (l.s > 0 ? 0 : Math.PI), stz = l.s > 0 ? 0.1 : -0.08, lz = Math.cos(lp) * (run ? 0.75 : 0.5) * mv + stz * (1 - mv), lift = Math.max(0, -Math.sin(lp)) * (run ? 0.4 : 0.24) * mv;
+    l.foot.position.set(l.s * 0.5, lift, lz); l.foot.rotation.set(0, l.s * 0.16, 0);
+    _bh.setFromMatrixPosition(l.anchor.matrixWorld); B.g.worldToLocal(_bh); _bt.copy(l.foot.position).add(_wq.set(0, 0.2, -0.04));
+    ik2(_bh, _bt, 0.66, 0.66, l.pole, l.el, l.end);
+    l.th.set(_bh, l.el); l.sh.set(l.el, _bt); l.knee.position.copy(l.el);
+  }
+}
+
 function startMain() {
   gStage = 'main'; lastDoor = false;
   if (isWarden) toast('WARDEN IS HUNTING YOU // USE THE WHOLE DECK', 2600);   // a gunfight with another marine: the door stays open and the maze is the battlefield
   else { grid[DOOR.cz * MW + DOOR.cx] = 2; doorState.open = false; doorState.t = 0; doorState.mesh.visible = true; doorState.mesh.position.y = 0; toast('DOOR SEALED // NO ESCAPE', 2200); }   // seal the arena so nobody can snipe from the corridor
-  boss.dormant = false; root.visible = !(isWorm || isMany || isWidow || isChoir || isWarden || isHellcat || isDragon || isLevi); if (isDragon) dragonInit(); if (isWorm) wormInit(); if (isMany) manyInit(); if (isWidow) widowInit(); if (isChoir) choirInit(); if (isWarden) wardenInit(); if (isHellcat) hellcatInit(); { const rc = cellCenter(CX, REACT.z1 > 5 ? 4 : 3); boss.pos.set(rc.x, 0, rc.z + 2); } boss.yaw = isDragon ? 0 : Math.PI; if (isLevi) lvInit(); popT = 5; boss.attackT = 3.5; boss.hp = boss.max; cineT = 0.001; cin.r1 = cin.r2 = false; boss.p2 = false; boss.nova = 0; boss.stagger = 0; boss.roarOv = 0; boss.boomT = 0; boss.fin = false; mouseDown = false;
+  boss.dormant = false; root.visible = !(isWorm || isMany || isWidow || isChoir || isWarden || isHellcat || isDragon || isLevi || isBaron); if (isBaron) baronInit(); if (isDragon) dragonInit(); if (isWorm) wormInit(); if (isMany) manyInit(); if (isWidow) widowInit(); if (isChoir) choirInit(); if (isWarden) wardenInit(); if (isHellcat) hellcatInit(); { const rc = cellCenter(CX, REACT.z1 > 5 ? 4 : 3); boss.pos.set(rc.x, 0, rc.z + 2); } boss.yaw = isDragon ? 0 : Math.PI; if (isLevi) lvInit(); popT = 5; boss.attackT = 3.5; boss.hp = boss.max; cineT = 0.001; cin.r1 = cin.r2 = false; boss.p2 = false; boss.nova = 0; boss.stagger = 0; boss.roarOv = 0; boss.boomT = 0; boss.fin = false; mouseDown = false;
   walkBlend = 0; camShake = 1; sfx.boss(); $('bossName').textContent = BNAME; $('bcName').textContent = BINTRO.name; $('bcSub').textContent = BINTRO.sub;
 }
 
@@ -4479,11 +4681,11 @@ function startMain() {
 /* =========================================================================
    DUNE WORM  --  final boss of even-numbered stages.  Tunnels under the reactor floor, telegraphs, erupts, then spits acid while exposed.
    ========================================================================= */
-const BINTRO = { levi: { name: 'LEVIATHAN', sub: '// ONLY ITS HEAD FITS INSIDE', f1: '190,200,110', f2: '90,100,30' }, creature: { name: 'CREATURE-01', sub: '// REACTOR HIVE', f1: '255,255,255', f2: '255,90,40' }, worm: { name: 'DUNE WORM', sub: '// THE SAND BENEATH', f1: '255,200,110', f2: '255,150,60' }, many: { name: 'MANY-ARM', sub: '// TOO MANY HANDS', f1: '255,60,70', f2: '150,20,40' }, widow: { name: 'WIDOW', sub: '// SHE SINGS TO THE WEB', f1: '225,225,255', f2: '120,60,170' }, choir: { name: 'CHOIR', sub: '// MANY MOUTHS, ONE SONG', f1: '255,255,255', f2: '200,60,80' }, warden: { name: 'WARDEN', sub: '// IT KNOWS HOW TO USE A RIFLE', f1: '255,255,255', f2: '255,70,50' }, hellcat: { name: 'HELLCAT', sub: '// IT WAS ONLY A KITTEN', f1: '255,255,255', f2: '255,150,40' }, dragon: { name: 'SPACE DRAGON', sub: '// THE LAST THING ABOARD', f1: '230,255,160', f2: '150,190,40' } }[['creature', 'worm', 'many', 'widow', 'choir', 'warden', 'hellcat', 'dragon', 'levi'][SD.boss]];
+const BINTRO = { baron: { name: 'GRAVE BARON', sub: '// THE SECOND MOUTH', f1: '150,170,255', f2: '60,70,170' }, levi: { name: 'LEVIATHAN', sub: '// ONLY ITS HEAD FITS INSIDE', f1: '190,200,110', f2: '90,100,30' }, creature: { name: 'CREATURE-01', sub: '// REACTOR HIVE', f1: '255,255,255', f2: '255,90,40' }, worm: { name: 'DUNE WORM', sub: '// THE SAND BENEATH', f1: '255,200,110', f2: '255,150,60' }, many: { name: 'MANY-ARM', sub: '// TOO MANY HANDS', f1: '255,60,70', f2: '150,20,40' }, widow: { name: 'WIDOW', sub: '// SHE SINGS TO THE WEB', f1: '225,225,255', f2: '120,60,170' }, choir: { name: 'CHOIR', sub: '// MANY MOUTHS, ONE SONG', f1: '255,255,255', f2: '200,60,80' }, warden: { name: 'WARDEN', sub: '// IT KNOWS HOW TO USE A RIFLE', f1: '255,255,255', f2: '255,70,50' }, hellcat: { name: 'HELLCAT', sub: '// IT WAS ONLY A KITTEN', f1: '255,255,255', f2: '255,150,40' }, dragon: { name: 'SPACE DRAGON', sub: '// THE LAST THING ABOARD', f1: '230,255,160', f2: '150,190,40' } }[['creature', 'worm', 'many', 'widow', 'choir', 'warden', 'hellcat', 'dragon', 'levi', 'baron'][SD.boss]];
 const BIDX = SD.boss;
-const BNAME = { creature: 'CREATURE-01', worm: 'DUNE WORM', many: 'MANY-ARM', widow: 'WIDOW', choir: 'CHOIR', warden: 'WARDEN', hellcat: 'HELLCAT', dragon: 'SPACE DRAGON', levi: 'LEVIATHAN' }[['creature', 'worm', 'many', 'widow', 'choir', 'warden', 'hellcat', 'dragon', 'levi'][SD.boss]];
-const BK = ['creature', 'worm', 'many', 'widow', 'choir', 'warden', 'hellcat', 'dragon', 'levi'][SD.boss], isLevi = BK === 'levi', isDragon = BK === 'dragon', isWarden = BK === 'warden', isWorm = BK === 'worm', isMany = BK === 'many', isWidow = BK === 'widow', isChoir = BK === 'choir', isHellcat = BK === 'hellcat';
-boss.max = boss.hp = Math.round(800 * SM * (isWorm ? 1.7 : isMany ? 2.0 : isWidow ? 2.2 : isChoir ? 2.0 : isWarden ? 1.2 : isHellcat ? 1.8 : isDragon ? 1.5 : isLevi ? 1.6 : 1));   // the stage 2/3 bosses are huge and were dying too fast
+const BNAME = { creature: 'CREATURE-01', worm: 'DUNE WORM', many: 'MANY-ARM', widow: 'WIDOW', choir: 'CHOIR', warden: 'WARDEN', hellcat: 'HELLCAT', dragon: 'SPACE DRAGON', levi: 'LEVIATHAN', baron: 'GRAVE BARON' }[['creature', 'worm', 'many', 'widow', 'choir', 'warden', 'hellcat', 'dragon', 'levi', 'baron'][SD.boss]];
+const BK = ['creature', 'worm', 'many', 'widow', 'choir', 'warden', 'hellcat', 'dragon', 'levi', 'baron'][SD.boss], isBaron = BK === 'baron', isLevi = BK === 'levi', isDragon = BK === 'dragon', isWarden = BK === 'warden', isWorm = BK === 'worm', isMany = BK === 'many', isWidow = BK === 'widow', isChoir = BK === 'choir', isHellcat = BK === 'hellcat';
+boss.max = boss.hp = Math.round(800 * SM * (isWorm ? 1.7 : isMany ? 2.0 : isWidow ? 2.2 : isChoir ? 2.0 : isWarden ? 1.2 : isHellcat ? 1.8 : isDragon ? 1.5 : isLevi ? 1.6 : isBaron ? 1.6 : 1));   // the stage 2/3 bosses are huge and were dying too fast
 const WN = 18, WSC = 0.55;   // WSC: the worm was too big and reached too far for the closed arena, so its whole body is scaled down
 const worm = { g: new THREE.Group(), segs: [], st: 'burrow', t: 0, emerge: 0, lean: 0, hx: 0, hz: 0, tx: 0, tz: 0, spitT: 0, biteCd: 0, cycle: 0, mx: 0, mz: 0, phase: 0 };
 scene.add(worm.g); worm.g.visible = false;
@@ -5313,7 +5515,7 @@ function updatePlayer(dt) {
 
 function poseBoss(dt, t) {
   poseFog(dt, t); poseBrute(dt, t);   // the mid-boss exists on every stage; posing it here (before the worm/many early return) fixed an invisible BRUTE on stages 2+
-  if (isLevi) { root.visible = false; poseLevi(dt, t); return; } if (isDragon) { root.visible = false; poseDragon(dt, t); return; } if (isWorm) { root.visible = false; poseWorm(dt, t); return; } if (isMany) { root.visible = false; poseMany(dt, t); return; } if (isWidow) { root.visible = false; poseWidow(dt, t); return; } if (isChoir) { root.visible = false; poseChoir(dt, t); return; } if (isWarden) { root.visible = false; poseWarden(dt, t); return; } if (isHellcat) { root.visible = false; poseHellcat(dt, t); return; }
+  if (isBaron) { root.visible = false; poseBaron(dt, t); return; } if (isLevi) { root.visible = false; poseLevi(dt, t); return; } if (isDragon) { root.visible = false; poseDragon(dt, t); return; } if (isWorm) { root.visible = false; poseWorm(dt, t); return; } if (isMany) { root.visible = false; poseMany(dt, t); return; } if (isWidow) { root.visible = false; poseWidow(dt, t); return; } if (isChoir) { root.visible = false; poseChoir(dt, t); return; } if (isWarden) { root.visible = false; poseWarden(dt, t); return; } if (isHellcat) { root.visible = false; poseHellcat(dt, t); return; }
   const enr = boss.hp < boss.max * 0.5 && !boss.dead;
   walkBlend = lerp(walkBlend, boss.moving ? 1 : 0, 1 - Math.exp(-dt * 4));
   const W = enr ? 6.2 : 5.0, A = 0.42;
@@ -5475,7 +5677,7 @@ animate();
 let popT = 14;
 function toast(msg, ms = 2600) { const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('on'), ms); }
 /* every monster with a throat bellows: when it first sees you, and again and again while the fight lasts. The pitch is its size. */
-const BOSS_VOICE = { creature: 1, worm: 0.65, many: 0.9, widow: 1.7, choir: 1.3, warden: 1.2, hellcat: 1.4, dragon: 0.78, levi: 0.5 }, MID_VOICE = [0.95, 0.7, 1.45, 1.15, 1.9];
+const BOSS_VOICE = { creature: 1, worm: 0.65, many: 0.9, widow: 1.7, choir: 1.3, warden: 1.2, hellcat: 1.4, dragon: 0.78, levi: 0.5, baron: 0.45 }, MID_VOICE = [0.95, 0.7, 1.45, 1.15, 1.9];
 let roarT = 6;
 function bellow(p, big) { sfx.roar(big, p); camShake = Math.max(camShake, big ? 0.9 : 0.6); roarT = 9 + Math.random() * 6; }
 function roarTick(dt) {

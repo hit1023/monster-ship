@@ -63,7 +63,8 @@ const BOSS_ORDER = [2, 1, 3, 0, 5, 4, 6];   // MANY-ARM, DUNE WORM, WIDOW, CREAT
 /* The last stage of the game: clearing it plays the end roll (credits.js). Raise this number when you add stages. */
 export const FINAL_STAGE = 50;
 export const LEVI_STAGE = 30;   // LEVIATHAN (8): its own stage, in the open hull yard
-export const bossFor = n => n === FINAL_STAGE ? 7 : n === LEVI_STAGE ? 8 : (n > 1 && n % 3 === 0) ? BOSS_ORDER[(n / 3 - 1) % BOSS_ORDER.length] : -1;
+export const BARON_STAGE = 45;   // GRAVE BARON (9): the gate near the end
+export const bossFor = n => n === FINAL_STAGE ? 7 : n === LEVI_STAGE ? 8 : n === BARON_STAGE ? 9 : (n > 1 && n % 3 === 0) ? BOSS_ORDER[(n / 3 - 1) % BOSS_ORDER.length] : -1;
 export const STAGES = [
   { id: 'derelict', title: 'DERELICT', sub: 'The ship is overrun.',
     layout: { type: 'maze', seed: 1337, braid: 0.9 }, react: 'small', size: WIDE_MAP,
@@ -144,7 +145,7 @@ export function customMap() {
 }
 export function customDef(c, n = Math.max(1, c.level | 0 || 1)) {
   const auto = baseStageDef(n), base = c.theme >= 0 ? STAGES[Math.min(STAGES.length - 1, c.theme | 0)] : auto;
-  const boss = c.boss === -2 || c.boss === undefined ? (auto.bossless ? -1 : auto.boss) : (c.boss >= 0 && c.boss <= 8 ? c.boss : -1);
+  const boss = c.boss === -2 || c.boss === undefined ? (auto.bossless ? -1 : auto.boss) : (c.boss >= 0 && c.boss <= 9 ? c.boss : -1);
   return { ...base, n, id: 'custom', twin: false, title: String(c.name || 'CUSTOM MAP').toUpperCase().slice(0, 24), sub: 'A custom map.', mid: c.mid >= 0 ? Math.min(4, c.mid | 0) : auto.mid, boss: boss < 0 ? 0 : boss, bossless: boss < 0,
     layout: { type: 'ascii', rows: c.rows, braid: 0.9 }, size: { w: c.w, h: c.h }, rects: { hall: { ...c.hall }, react: { ...c.react }, spawn: { ...c.spawn } }, custom: true };
 }
