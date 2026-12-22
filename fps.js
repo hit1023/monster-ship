@@ -2501,7 +2501,7 @@ const BATCH1 = {
 const ODD = { ...BATCH1, fairy: { build: buildFairy, hp: 30, score: 160 }, eye: { build: buildEye, hp: 40, score: 180 }, crab: { build: buildCrab, hp: 95, score: 220 }, cube: { build: buildCube, hp: 70, score: 150 } };
 function spawnOdd(kind, c, small) {
   const d = ODD[kind], m = d.build(), sc = small ? 0.62 : 1; m.g.scale.setScalar(sc);
-  const o = { ...m, kind, small: !!small, sc, hp: small ? 25 : d.hp, pos: V3(c.x, 0, c.z), yaw: Math.random() * 6.28, flash: 0, ph: Math.random() * 6.28, st: 'walk', t: 0, cd: 1.2 + Math.random() * 1.5, side: Math.random() < 0.5 ? -1 : 1, awake: false, h: 1.75 };
+  const o = { ...m, kind, small: !!small, sc, hp: Math.round((small ? 25 : d.hp) * (1 + 0.06 * Math.max(0, STAGE - (ODD_FROM[kind] || STAGE)))), pos: V3(c.x, 0, c.z), yaw: Math.random() * 6.28, flash: 0, ph: Math.random() * 6.28, st: 'walk', t: 0, cd: 1.2 + Math.random() * 1.5, side: Math.random() < 0.5 ? -1 : 1, awake: false, h: 1.75 };
   if (d.high) o.h = d.high;
   if (d.still === 'wall') { const w = [[1, 0], [-1, 0], [0, 1], [0, -1]].find(([x, z]) => solidAt(c.x + x * CS, c.z + z * CS)); if (!w) return null; o.pos.set(c.x + w[0] * (CS / 2 - 0.03), 0, c.z + w[1] * (CS / 2 - 0.03)); o.yaw = Math.atan2(-w[0], -w[1]); }
   o.g.position.copy(o.pos); o.g.rotation.y = o.yaw; if (kind === 'fairy') o.g.position.y = o.h; if (d.pose) { o.g.traverse(q => { if (q.isMesh && !q.geometry.attributes.aSeed) seedGeo(q.geometry); }); d.pose(o, { dt: 0, mv: 0 }); } scene.add(o.g); oddities.push(o); return o;
@@ -5985,6 +5985,10 @@ function popManager() {
   if (aliveInfected() < cap) { const c = pickFarCell(12, 45); if (c) { const r = Math.random(); spawnInfected(r < 0.5 ? 'walker' : r < 0.8 ? 'runner' : 'spitter', c); } }
   if (skitters.length < skCap && Math.random() < 0.6) { const c = pickFarCell(12, 45); if (c) spawnSkitter(c); }
 }
+/* kind: [last stage with all of them, first stage with none] */
+const RETIRE = { infected: [7, 13], skitter: [9, 15], cube: [12, 20], slough: [14, 24], hugger: [18, 28], fairy: [20, 30], eye: [26, 36] };
+const stillAround = kind => { const r = RETIRE[kind]; return r ? Math.max(0, Math.min(1, (r[1] - STAGE) / (r[1] - r[0]))) : 1; };
+const SUCCESSORS = [['bird', 4], ['blister', 4], ['nurse', 6], ['stalker', 6], ['turret', 4], ['crab', 5], ['shellback', 7], ['maw', 5], ['eye', 4], ['fairy', 5], ['hugger', 8], ['slough', 6]];   // newest first
 function resetWorld() {
   resetExit(); grid[DOOR.cz * MW + DOOR.cx] = 2; doorState.open = false; lastDoor = false; doorState.t = 0; doorState.mesh.visible = true; doorState.mesh.position.y = 0;
   for (const b of barrels) if (!b.alive) { b.alive = true; b.hp = 30; b.g.visible = true; addProp(b.x, b.z, 0.4); }
@@ -5996,21 +6000,26 @@ function resetWorld() {
   bfs(Math.floor(player.pos.x / CS), Math.floor(player.pos.z / CS), flow);
   const cells = spawnCells.slice().sort(() => Math.random() - 0.5);
   const kinds = ['walker', 'walker', 'runner', 'spitter', 'walker', 'runner', 'walker', 'spitter', 'runner', 'walker', 'walker', 'runner'];
-  const bl = !!SD.bossless, nInf = bl ? Math.min(24, Math.round((6 + STAGE * 2) * 1.5)) : Math.min(12, 6 + STAGE * 2), nSk = bl ? Math.min(8, 4 + STAGE) : Math.min(4, 2 + STAGE);   // stages without a boss are about the crowd
-  for (let i = 0; i < nInf && i < cells.length; i++) spawnInfected(kinds[i % kinds.length], cellCenter(cells[i][0], cells[i][1]));
-  for (let i = 0; i < nSk; i++) { const c = cells[nInf + i]; if (c) spawnSkitter(cellCenter(c[0], c[1])); }
-  const nHug = STAGE >= HUG_FROM ? Math.min(8, 2 + Math.floor((STAGE - HUG_FROM) / 2)) : 0;   // from the second half of the run on
-  for (let i = 0; i < nHug; i++) { const c = cells[nInf + nSk + i]; if (c) spawnHugger(cellCenter(c[0], c[1])); }
-  const nSl = STAGE >= SLOUGH_FROM ? Math.min(6, 1 + Math.floor((STAGE - SLOUGH_FROM) / 2)) : 0;
-  for (let i = 0; i < nSl; i++) { const c = cells[nInf + nSk + nHug + i]; if (c) spawnSlough(cellCenter(c[0], c[1])); }
-  const nSb = STAGE >= SHELLBACK_FROM ? Math.min(4, 1 + Math.floor((STAGE - SHELLBACK_FROM) / 3)) : 0;
-  for (let i = 0; i < nSb; i++) { const c = cells[nInf + nSk + nHug + nSl + i]; if (c) spawnShellback(cellCenter(c[0], c[1])); }
-  let nx = nInf + nSk + nHug + nSl + nSb;
-  for (const kind of ['fairy', 'cube', 'eye', 'crab']) { const from = ODD_FROM[kind], n = STAGE >= from ? Math.min(kind === 'fairy' ? 5 : 3, (kind === 'fairy' ? 2 : 1) + Math.floor((STAGE - from) / 6)) : 0; for (let i = 0; i < n; i++) { const c = cells[nx++]; if (c) spawnOdd(kind, cellCenter(c[0], c[1])); } }
-  for (const kind of ['maw', 'stalker', 'nurse', 'turret', 'blister', 'bird']) {   // batch 1 of the muse sheets
-    const from = ODD_FROM[kind], n = STAGE >= from ? Math.min(kind === 'maw' ? 3 : 2, 1 + Math.floor((STAGE - from) / 10)) : 0;
-    for (let i = 0; i < n; i++) for (let tries = 0; tries < 12; tries++) { const c = cells[nx++]; if (!c) break; if (spawnOdd(kind, cellCenter(c[0], c[1]))) break; }
-  }
+  const bl = !!SD.bossless, cnt = {};   // how many of each small monster this stage would have with all of them around
+  cnt.infected = bl ? Math.min(24, Math.round((6 + STAGE * 2) * 1.5)) : Math.min(12, 6 + STAGE * 2);   // stages without a boss are about the crowd
+  cnt.skitter = bl ? Math.min(8, 4 + STAGE) : Math.min(4, 2 + STAGE);
+  cnt.hugger = STAGE >= HUG_FROM ? Math.min(8, 2 + Math.floor((STAGE - HUG_FROM) / 2)) : 0;
+  cnt.slough = STAGE >= SLOUGH_FROM ? Math.min(6, 1 + Math.floor((STAGE - SLOUGH_FROM) / 2)) : 0;
+  cnt.shellback = STAGE >= SHELLBACK_FROM ? Math.min(4, 1 + Math.floor((STAGE - SHELLBACK_FROM) / 3)) : 0;
+  for (const kind in ODD_FROM) { const from = ODD_FROM[kind], per = ODD[kind].think ? 10 : 6, top = kind === 'fairy' ? 5 : kind === 'maw' || !ODD[kind].think ? 3 : 2; cnt[kind] = STAGE >= from ? Math.min(top, (kind === 'fairy' ? 2 : 1) + Math.floor((STAGE - from) / per)) : 0; }
+  // the early ones thin out and disappear; newer ones take their places
+  let gone = 0;
+  for (const kind in RETIRE) { const n = Math.round(cnt[kind] * stillAround(kind)); gone += cnt[kind] - n; cnt[kind] = n; }
+  let room = Math.round(gone * 0.75);   // the newcomers hit harder, so not quite one for one
+  for (let added = 1; room > 0 && added;) { added = 0; for (const [kind, max] of SUCCESSORS) if (room > 0 && cnt[kind] > 0 && cnt[kind] < max && stillAround(kind) === 1) { cnt[kind]++; room--; added++; } }
+  let nx = 0;
+  const place = (n, fn) => { for (let i = 0; i < n; i++) for (let tries = 0; tries < 12; tries++) { const c = cells[nx++]; if (!c) return; if (fn(cellCenter(c[0], c[1]), i) !== null) break; } };
+  place(cnt.infected, (c, i) => { spawnInfected(kinds[i % kinds.length], c); });
+  place(cnt.skitter, c => { spawnSkitter(c); });
+  place(cnt.hugger, c => { spawnHugger(c); });
+  place(cnt.slough, c => { spawnSlough(c); });
+  place(cnt.shellback, c => { spawnShellback(c); });
+  for (const kind in ODD_FROM) place(cnt[kind], c => spawnOdd(kind, c));   // spawnOdd says null where a MAW has no wall
   popT = 14;
 }
 function updateObjective() {
