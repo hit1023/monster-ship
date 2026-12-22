@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 SITE="${SITE:-$HOME/docker/hit-creature-3d/site}"
 SLUG="hit1023/monster-ship"
-FILES="fps.html fps2d.html index.html viewer.html ogp.jpg fps.js fps2d.js stages.js audio.js main.js telemetry.js credits.js"
+FILES="fps.html fps2d.html index.html viewer.html ogp.jpg fps.js fps2d.js stages.js audio.js main.js telemetry.js credits.js share.html ogp-card.jpg"
 log() { echo "$(date '+%F %T') $*"; }
 sync_site() {
   for f in $FILES; do install -m 644 "$f" "$SITE/$f"; done
