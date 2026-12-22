@@ -586,7 +586,7 @@ const CUSTOM = customMap();   // a map from the editor (address ends in #custom)
 const STAGE = CUSTOM ? Math.max(1, CUSTOM.level | 0 || 1) : Math.max(1, (+localStorage.getItem('c3d.stage') || 1) | 0), SD = CUSTOM ? customDef(CUSTOM) : stageDef(STAGE);
 /* INFESTATION: the ship is clean at first and is taken over by the creatures as the stages go on.  0 up to stage 4, full at stage 36 and after.
    The whole scene is rebuilt on every stage (the page reloads), so this one number decides the wall/floor textures, the tints, the fog and the growths. */
-const INF = Math.max(0, Math.min(1, (STAGE - 4) / 32)), INFQ = INF * INF * (3 - 2 * INF);
+const INF = Math.max(0, Math.min(1, (STAGE - 4) / 44)), INFQ = INF * INF * (3 - 2 * INF);
 /* Two ways the ship is taken: BLOOD (odd stages) and deep green MOSS (even stages).  Nothing white or silver is left once it has set in. */
 const INFBLOOD = STAGE % 2 === 1 || SD.id === 'hold';        // the last hold is lit red-brown so the dragon keeps its own colours
 const IP = INFBLOOD
@@ -841,7 +841,55 @@ function zoneOf(cx, cz) {
   return nearR(REACT, 1) ? 2 : nearR(HALL, 1) ? 1 : 0;
 }
 const INFW = [], INFC = [], INFF = [];
+/* THE FORWARD HATCH: on a boss deck the way on is ahead, not back. One cell of the north wall is an airlock that stays shut until the boss is dead. */
+let EXIT = null, exitT = 0, exitZ = 0; const exitHatch = { g: null, leaves: [], lamp: null, mats: [], t: 0 };
+function placeExit() {
+  if (SD.bossless) return;
+  const want = SD.boss === 8 ? REACT.x0 + 1 : CX, cz = REACT.z0 - 1; if (cz < 0) return;   // the LEVIATHAN owns the middle of that wall
+  for (const dx of [0, -1, 1, -2, 2, -3, 3]) { const x = want + dx; if (x >= REACT.x0 && x <= REACT.x1 && G(x, cz) === 1 && G(x, cz + 1) === 0) { EXIT = { cx: x, cz }; grid[cz * MW + x] = 2; return; } }
+}
+function buildExit() {
+  if (!EXIT) return;
+  const g = exitHatch.g = new THREE.Group(), cx = (EXIT.cx + 0.5) * CS, face = (EXIT.cz + 1) * CS; scene.add(g);
+  const frameM = new THREE.MeshStandardMaterial({ color: 0x2b282f, metalness: 0.8, roughness: 0.45 }), leafM = new THREE.MeshStandardMaterial({ color: 0x44444c, metalness: 0.85, roughness: 0.38 }), hazM = new THREE.MeshStandardMaterial({ color: 0xb89010, roughness: 0.55 });
+  const lamp = exitHatch.lamp = new THREE.MeshStandardMaterial({ color: 0x1a0000, emissive: 0xff1408, emissiveIntensity: 2.6 });
+  for (const s of [-1, 1]) { const post = box(0.3, WH, 0.4, frameM); post.position.set(cx + s * (CS / 2 - 0.15), WH / 2, face + 0.02); g.add(post); const l = box(0.08, WH - 0.7, 0.05, lamp); l.position.set(cx + s * (CS / 2 - 0.15), WH / 2, face + 0.24); l.castShadow = false; g.add(l); }
+  const top = box(CS, 0.34, 0.42, frameM); top.position.set(cx, WH - 0.17, face + 0.03); g.add(top);
+  const sign = box(1.2, 0.12, 0.04, lamp); sign.position.set(cx, WH - 0.17, face + 0.26); g.add(sign);
+  exitHatch.leaves = [-1, 1].map(s => {
+    const leaf = new THREE.Group(); leaf.position.set(cx + s * (CS - 0.6) / 4, 0, face - 0.12); g.add(leaf);
+    const slab = box((CS - 0.6) / 2, WH - 0.34, 0.16, leafM); slab.position.y = (WH - 0.34) / 2; leaf.add(slab);
+    for (let i = 0; i < 4; i++) { const st = box(0.16, 0.42, 0.02, hazM); st.position.set(-s * 0.5 + (i - 1.5) * 0.22 * s, 0.45, 0.09); st.rotation.z = s * 0.7; leaf.add(st); }
+    const rib = box((CS - 0.6) / 2 - 0.2, 0.14, 0.05, frameM); rib.position.set(0, 1.7, 0.1); leaf.add(rib);
+    return { leaf, x: leaf.position.x, s };
+  });
+  /* what lies beyond: a lit airlock */
+  const glowM = new THREE.MeshBasicMaterial({ color: 0xcfe8ff, toneMapped: false }), far = EXIT.cz * CS + 0.06;
+  const panel = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 2.3), glowM); panel.position.set(cx, 1.25, far); g.add(panel);
+  for (let i = 0; i < 4; i++) { const strip = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.08), glowM); strip.rotation.x = -Math.PI / 2; strip.position.set(cx, 0.015, face - 0.55 - i * 0.75); g.add(strip); }
+  const light = new THREE.PointLight(0xbfdcff, 0, 11, 1.4); light.position.set(cx, 2.3, face - 1.4); g.add(light); exitHatch.light = light;
+}
+function openExit() {
+  if (!EXIT) return;
+  grid[EXIT.cz * MW + EXIT.cx] = 0; exitHatch.lamp.emissive.setHex(0x30ff70); sfx.thud(); sfx.swap(); camShake = Math.max(camShake, 0.5); toast('THE FORWARD HATCH IS OPEN', 2800);
+}
+function resetExit() {
+  exitT = 0; $('fade').style.opacity = 0; if (!EXIT) return;
+  grid[EXIT.cz * MW + EXIT.cx] = 2; exitHatch.t = 0; exitHatch.lamp.emissive.setHex(0xff1408); exitHatch.light.intensity = 0; for (const l of exitHatch.leaves) l.leaf.position.x = l.x;
+}
+/* walking through: the deck lets go of you and you carry on forward into the next one */
+function leaveDeck() { if (exitT > 0) return; exitT = 0.001; exitZ = player.pos.z; sfx.thud(); toast(STAGE < FINAL_STAGE ? 'ADVANCING  //  DECK ' + (STAGE + 1) : 'OUT', 2400); }
+function updateExit(dt) {
+  if (EXIT && lastDoor && exitHatch.t < 1) { exitHatch.t = Math.min(1, exitHatch.t + dt / 1.1); const e = exitHatch.t * exitHatch.t * (3 - 2 * exitHatch.t); for (const l of exitHatch.leaves) l.leaf.position.x = l.x + l.s * e * (CS - 0.6) / 2; exitHatch.light.intensity = 9 * e; }
+  if (exitT <= 0 || state !== 'play') return;
+  exitT += dt; const ahead = EXIT && lastDoor ? (EXIT.cx + 0.5) * CS : player.pos.x, ease = 1 - Math.exp(-dt * 6);
+  exitZ = Math.max(exitZ - dt * 2.4, EXIT && lastDoor ? EXIT.cz * CS + 0.9 : exitZ - dt * 2.4);
+  player.pos.x += (ahead - player.pos.x) * ease; player.pos.z = exitZ; player.yaw = lerpAngle(player.yaw, 0, ease); player.pitch += (0 - player.pitch) * ease;
+  $('fade').style.opacity = clamp((exitT - 0.5) / 1.1, 0, 1);
+  if (exitT > 1.7) endGame(true);
+}
 function buildShip() {
+  placeExit();
   const mk = () => ({ p: [], n: [], u: [] });
   const W = mk(), F = mk(), C = mk();
   const quad = (o, a, b, c, d, n, uvs) => {
@@ -852,7 +900,7 @@ function buildShip() {
     if (v === 1) {
       const face = (nx, nz, a, b, c, d) => {
         const r = mr(); let k = zone > 0 ? (r < 0.4 ? 2 : r < 0.6 ? 0 : r < 0.8 ? 1 : 3) : (r < 0.5 ? 0 : r < 0.68 ? 1 : r < 0.82 ? 2 : 3), o = k / 4;
-        if (INF > 0) { if (zone === 0 && mr() < INFQ * 0.62) { k = 2; o = 0.5; } if (INFW.length < 520 && Math.random() < INFQ * 0.22) INFW.push({ x: (a[0] + c[0]) / 2 + nx * 0.04, z: (a[2] + c[2]) / 2 + nz * 0.04, nx, nz }); }
+        if (INF > 0) { if (zone === 0 && mr() < INFQ * 0.62) { k = 2; o = 0.5; } if ((zone !== 2 || SD.bossless) && INFW.length < 520 && Math.random() < INFQ * 0.22) INFW.push({ x: (a[0] + c[0]) / 2 + nx * 0.04, z: (a[2] + c[2]) / 2 + nz * 0.04, nx, nz }); }
         quad(W, a, b, c, d, [nx, 0, nz], [[o, 0], [o + 0.25, 0], [o + 0.25, 1], [o, 1]].map((p, i) => i === 0 || i === 1 || i === 2 || i === 3 ? p : p));
       };
       if (G(cx, cz + 1) !== 1) face(0, 1, [x0, 0, z1], [x1, 0, z1], [x1, WH, z1], [x0, WH, z1]);
@@ -873,6 +921,7 @@ function buildShip() {
     const m = new THREE.Mesh(g, mat); m.receiveShadow = false; scene.add(m); return m;
   };
   mkMesh(W, wallMatS); mkMesh(F, floorMatS); mkMesh(C, ceilMatS);
+  buildExit();
 }
 
 /* ----------------------------------------------------- lights, dressing */
@@ -929,7 +978,7 @@ function buildDressing() {
   /* alien growth on the walls (same bone-web flesh as the monsters) */
   const lumpGeo = blob(1, 0.55, 1, fleshMat, { amp: 0.28, freq: 2.2, ws: 20, hs: 14 }).geometry, lm = [];
   for (const [cx, cz] of openCells) {
-    const zone = zoneOf(cx, cz), count = zone === 2 ? 4 : 0;
+    const zone = zoneOf(cx, cz), count = zone === 2 && SD.bossless ? 4 : 0;   // a big-boss arena stays bare: nothing to mistake the boss for
     for (let k = 0; k < count; k++) {
       const sides = wallSides(cx, cz); if (!sides.length) continue; const s = sides[(rr() * sides.length) | 0];
       const y = rr() < 0.25 ? 0.15 : 0.3 + rr() * (WH - 0.8), sc = 0.25 + rr() * (zone > 0 ? 0.9 : 0.55);
@@ -943,7 +992,7 @@ function buildDressing() {
   /* hanging tendrils */
   const tgeos = [0, 1, 2].map(i => taperTube([V3(0, 0, 0), V3(0.08 * (i - 1), -0.5, 0.05), V3(-0.12 * (i - 1), -1.0 - i * 0.3, -0.06), V3(0.05, -1.5 - i * 0.5, 0.08)], 0.09, 0.012, tentMat, { seg: 18, rad: 8 }).geometry);
   const tm = [[], [], []];
-  for (const [cx, cz] of openCells) { const zone = zoneOf(cx, cz); if (rr() < (zone === 2 ? 0.25 : 0)) tm[(rr() * 3) | 0].push(new THREE.Matrix4().compose(V3((cx + 0.2 + rr() * 0.6) * CS, WH, (cz + 0.2 + rr() * 0.6) * CS), new THREE.Quaternion().setFromAxisAngle(UP, rr() * 6.28), V3(1, 0.8 + rr() * 0.6, 1).multiplyScalar(0.8 + rr() * 0.6))); }
+  for (const [cx, cz] of openCells) { const zone = zoneOf(cx, cz); if (rr() < (zone === 2 && SD.bossless ? 0.25 : 0)) tm[(rr() * 3) | 0].push(new THREE.Matrix4().compose(V3((cx + 0.2 + rr() * 0.6) * CS, WH, (cz + 0.2 + rr() * 0.6) * CS), new THREE.Quaternion().setFromAxisAngle(UP, rr() * 6.28), V3(1, 0.8 + rr() * 0.6, 1).multiplyScalar(0.8 + rr() * 0.6))); }
   tgeos.forEach((g, i) => instanced(g, tentMat, tm[i]));
 
   /* glowing veins crawling on walls */
@@ -957,7 +1006,7 @@ function buildDressing() {
 
   /* egg pods + crates + blood */
   const eggGeo = blob(0.32, 0.5, 0.32, fleshMat, { amp: 0.1, ws: 20, hs: 14 }).geometry, em = [];
-  for (const [cx, cz] of openCells) { const zone = zoneOf(cx, cz); if (zone !== 2 || rr() > 0.12) continue; const sides = wallSides(cx, cz); if (!sides.length) continue; const s = sides[(rr() * sides.length) | 0]; const p = V3(s.p.x + s.n.x * 0.35, 0.35, s.p.z + s.n.z * 0.35); if (s.ax === 'z') p.z = (cz + 0.2 + rr() * 0.6) * CS; else p.x = (cx + 0.2 + rr() * 0.6) * CS; em.push(new THREE.Matrix4().compose(p, new THREE.Quaternion().setFromAxisAngle(UP, rr() * 6), V3(1, 1, 1).multiplyScalar(0.7 + rr() * 0.7))); }
+  for (const [cx, cz] of openCells) { const zone = zoneOf(cx, cz); if (zone !== 2 || !SD.bossless || rr() > 0.12) continue; const sides = wallSides(cx, cz); if (!sides.length) continue; const s = sides[(rr() * sides.length) | 0]; const p = V3(s.p.x + s.n.x * 0.35, 0.35, s.p.z + s.n.z * 0.35); if (s.ax === 'z') p.z = (cz + 0.2 + rr() * 0.6) * CS; else p.x = (cx + 0.2 + rr() * 0.6) * CS; em.push(new THREE.Matrix4().compose(p, new THREE.Quaternion().setFromAxisAngle(UP, rr() * 6), V3(1, 1, 1).multiplyScalar(0.7 + rr() * 0.7))); }
   instanced(eggGeo, fleshMat, em);
   /* explosive barrels: shoot one and it blows up everything around it (and you, if you stand too close) */
   const barrelMat = new THREE.MeshStandardMaterial({ color: 0x8a2418, roughness: 0.5, metalness: 0.5 }), bandMat = new THREE.MeshStandardMaterial({ color: 0xd8b020, emissive: 0x6a4a00, emissiveIntensity: 0.8, roughness: 0.5 });
@@ -975,9 +1024,10 @@ function buildDressing() {
   for (let i = 0; i < 0; i++) { const [cx, cz] = openCells[(rr() * openCells.length) | 0]; const d = new THREE.Mesh(bg, bm); d.rotation.x = -Math.PI / 2; d.rotation.z = rr() * 6; const sc = 0.8 + rr() * 2.2; d.scale.set(sc, sc, 1); d.position.set((cx + rr()) * CS, 0.012, (cz + rr()) * CS); scene.add(d); }
 
   /* the reactor: a huge pulsing hive core */
-  const core = blob(2.6, 3.0, 1.6, fleshMat, { amp: 0.14, freq: 1.4, ws: 48, hs: 32 }); core.position.set((11.5) * CS, 1.7, 1.55 * CS); scene.add(core);
-  const coreLight = new THREE.PointLight(0xff2418, 14, 16, 1.5); coreLight.position.set(11.5 * CS, 1.8, 1.55 * CS + 2); scene.add(coreLight); dust.coreLight = coreLight;
-  for (let i = 0; i < 8; i++) { const a = (i / 8) * 6.28; const t = taperTube([V3(Math.cos(a) * 1.2, 3.2, Math.sin(a) * 0.8), V3(Math.cos(a) * 2.4, 2.2, Math.sin(a) * 1.4), V3(Math.cos(a) * 3.2, 0.6, Math.sin(a) * 1.8)], 0.13, 0.05, tentMat, { seg: 20, rad: 8 }); t.position.copy(core.position).setY(0); scene.add(t); }
+  const core = blob(2.6, 3.0, 1.6, fleshMat, { amp: 0.14, freq: 1.4, ws: 48, hs: 32 }); core.position.set((11.5) * CS, 1.7, 1.55 * CS);
+  const hive = SD.bossless || SD.boss === 0; if (hive) scene.add(core);   // the hive is CREATURE-01's nest; other big bosses get an empty floor
+  const coreLight = new THREE.PointLight(0xff2418, 14, 16, 1.5); coreLight.position.set(11.5 * CS, 1.8, 1.55 * CS + 2); scene.add(coreLight); dust.coreLight = coreLight; if (!hive) scene.remove(coreLight);
+  for (let i = 0; i < (hive ? 8 : 0); i++) { const a = (i / 8) * 6.28; const t = taperTube([V3(Math.cos(a) * 1.2, 3.2, Math.sin(a) * 0.8), V3(Math.cos(a) * 2.4, 2.2, Math.sin(a) * 1.4), V3(Math.cos(a) * 3.2, 0.6, Math.sin(a) * 1.8)], 0.13, 0.05, tentMat, { seg: 20, rad: 8 }); t.position.copy(core.position).setY(0); scene.add(t); }
 
   /* the sealed reactor door */
   { const g = new THREE.Group(); g.position.copy(cellCenter(DOOR.cx, DOOR.cz)); g.position.y = 0;
@@ -2416,7 +2466,7 @@ function hitDir(sx, sz) {   /* red wedge on the screen edge pointing at whatever
   el.style.transform = `rotate(${Math.atan2(dx * rx + dz * rz, dx * fx + dz * fz)}rad)`; el.style.transition = 'none'; el.style.opacity = 1; void el.offsetWidth; el.style.transition = 'opacity 1.1s ease-out'; el.style.opacity = 0;
 }
 function hurtPlayer(n, sx, sz) {
-  if (player.hp <= 0 || state !== 'play' || cineT > 0) return; hitDir(sx, sz);
+  if (player.hp <= 0 || state !== 'play' || cineT > 0 || exitT > 0) return; hitDir(sx, sz);
   let d = Math.max(1, Math.round(n * DIFFS[diffKey].dmg));
   if (player.armor > 0) { const soak = Math.min(player.armor, Math.round(d * 0.6)); player.armor -= soak; d -= soak; if (player.armor <= 0) toast('ARMOR BROKEN', 1200); }   // armor takes 60% of every blow until it is gone
   player.hp = Math.max(0, player.hp - d); dmgA = 1; sfx.hurt();
@@ -2437,7 +2487,7 @@ function hitmarker(head) {
 /* ---------------------------------------------------------- player shooting */
 const _o = V3(), _dd = V3(), _mpos = V3();
 function bossSpheres() {
-  if (isWorm) return wormSpheres(); if (isMany) return manySpheres(); if (isWidow) return widowSpheres(); if (isChoir) return choirSpheres(); if (isWarden) return wardenSpheres(); if (isHellcat) return hellcatSpheres(); if (isDragon) return dragonSpheres();
+  if (isWorm) return wormSpheres(); if (isMany) return manySpheres(); if (isWidow) return widowSpheres(); if (isChoir) return choirSpheres(); if (isWarden) return wardenSpheres(); if (isHellcat) return hellcatSpheres(); if (isDragon) return dragonSpheres(); if (isLevi) return lvSpheres();
   const out = [];
   const add = (obj, loc, r, dmg, hd = false) => { const c = V3(); if (loc) { c.copy(loc); obj.localToWorld(c); } else obj.getWorldPosition(c); out.push({ c, r, dmg, head: hd }); };
   add(head, V3(0, 0.05, 0.1), 0.5, 30, true); add(chest, null, 0.78, 12); add(pelvis, null, 0.58, 10);
@@ -3085,7 +3135,7 @@ function summonCeiling(n) {
   }
 }
 function updateBoss(dt) {
-  const b = boss; if (isDragon) { updateDragon(dt); return; } if (isWorm) { updateWorm(dt); return; } if (isMany) { updateMany(dt); return; } if (isWidow) { updateWidow(dt); return; } if (isChoir) { updateChoir(dt); return; } if (isWarden) { updateWarden(dt); return; } if (isHellcat) { updateHellcat(dt); return; }
+  const b = boss; if (isLevi) { updateLevi(dt); return; } if (isDragon) { updateDragon(dt); return; } if (isWorm) { updateWorm(dt); return; } if (isMany) { updateMany(dt); return; } if (isWidow) { updateWidow(dt); return; } if (isChoir) { updateChoir(dt); return; } if (isWarden) { updateWarden(dt); return; } if (isHellcat) { updateHellcat(dt); return; }
   if (b.dormant) return;
   if (b.dead) {
     b.deathT = Math.min(1, b.deathT + dt / 4.2); b.moving = false; b.roarOv = 0; novaRing.visible = false;
@@ -3150,7 +3200,7 @@ function resetGame() {
   for (const s of [...shellbacks]) killShellback(s, true);
   spawnT = 5; score = 0; combo = 0; comboT = 0; bossBonus = 0; kills = 0; shotsF = 0; shotsH = 0; playTime = 0; overT = 0; dmgA = 0;
   tentacles.forEach(t => { t.wave = t.wave0; });
-  resetBrute(); resetFog(); dragonClear(); dg.g.visible = false; resetWorld();
+  resetBrute(); resetFog(); dragonClear(); dg.g.visible = false; if (lv.g) { lv.g.visible = false; lv.ring.visible = false; } resetWorld();
   carryIn = 0; const cy = (STAGE > 1 && !CUSTOM) ? JSON.parse(localStorage.getItem('c3d.carry') || 'null') : null;
   if (cy) { score = carryIn = cy.score; Object.assign(wst.owned, cy.owned); Object.assign(wst.ammo, cy.ammo); wst.mag = cy.mag; player.armor = cy.armor || 0; applyModel(); hudKey = ''; }
 }
@@ -4058,11 +4108,188 @@ function poseFog(dt, t) {
   F.g.updateMatrixWorld(true);
 }
 
+/* =========================================================================
+   LEVIATHAN  --  stage 30. Something far too big for the ship puts its head and neck through the hull. The rest of it stays outside.
+   The mouth is a vertical slit that parts left and right. Weak points: the big eye, the inside of the open mouth, the membranes of the neck, the throat.
+   ========================================================================= */
+const LV_N = 14;
+const lv = { g: null, st: 'sway', t: 0, cd: 2.5, open: 0.15, out: 0, pos: V3(), yaw: 0, pitch: 0, from: V3(), to: V3(), anchor: V3(), head: null, jaws: [], segs: [], drips: [], lids: [], side: 1, emitT: 0, hitDone: false, p2: false, roarT: 0, last: '' };
+const lvRingM = new THREE.MeshBasicMaterial({ color: 0xc8d840, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, toneMapped: false });
+function lvBuild() {
+  const g = lv.g = new THREE.Group(); scene.add(g);
+  const hide = makeSkin({ flesh: 0x2b1a20, bone: 0x3c3a20, scale: 4.6, bias: 0.07, width: 0.008, glow: 0, rough: 0.3, bump: 0.9, raw: true }); hide.emissive = new THREE.Color(0x0c0809);
+  const dark = makeSkin({ flesh: 0x141012, bone: 0x2c2624, scale: 6, bias: 0.14, width: 0.008, glow: 0, rough: 0.34, bump: 0.8, raw: true }); dark.emissive = new THREE.Color(0x080607);
+  const moss = makeSkin({ flesh: 0x3a3818, bone: 0x5a5e2e, scale: 9, bias: 0.22, width: 0.02, glow: 0, rough: 0.24, bump: 0.5, raw: true }); moss.emissive = new THREE.Color(0x121204);
+  const lip = makeSkin({ flesh: 0x4a1c26, bone: 0x5a3038, scale: 8, bias: 0.08, width: 0.01, glow: 0, rough: 0.2, bump: 0.5, raw: true }); lip.emissive = new THREE.Color(0x1a060a);
+  const gum = new THREE.MeshStandardMaterial({ color: 0x1c0508, roughness: 0.25, emissive: 0x2c0610 });
+  const tooth = new THREE.MeshStandardMaterial({ color: 0xc8ba7c, roughness: 0.3, emissive: 0x201a08 });
+  const horn = new THREE.MeshStandardMaterial({ color: 0x4a4428, roughness: 0.35, emissive: 0x0e0c04 });
+  const eyeM = new THREE.MeshStandardMaterial({ color: 0xd8c880, roughness: 0.12, emissive: 0x6a5a10, emissiveIntensity: 0.9 }), pupilM = new THREE.MeshStandardMaterial({ color: 0x050302, roughness: 0.1 });
+  const rr = (a, b) => a + Math.random() * (b - a);
+  const spike = (parent, x, y, z, h, rx, rz, m = horn) => { const c = cone(h * 0.24, h, m, 6); c.position.set(x, y, z); c.rotation.set(rx, 0, rz); parent.add(c); return c; };
+  const wart = (parent, x, y, z, r, m) => { const w = blob(r, r * 0.8, r, m, { amp: 0.25, ws: 10, hs: 8 }); w.position.set(x, y, z); w.castShadow = false; parent.add(w); };
+  const drip = (parent, x, y, z, len) => { const d = new THREE.Group(); d.position.set(x, y, z); const s = taperTube([V3(0, 0, 0), V3(rr(-0.03, 0.03), -len * 0.55, 0), V3(0, -len, 0.02)], 0.022, 0.007, slimeMat, { seg: 6, rad: 5 }); const b = sphere(0.045, slimeMat, 8, 6); b.position.y = -len; d.add(s, b); parent.add(d); lv.drips.push({ d, ph: Math.random() * 7 }); };
+
+  /* head: +z is the tip of the muzzle */
+  const head = lv.head = new THREE.Group(); head.rotation.order = 'YXZ'; g.add(head);
+  const skull = blob(1.02, 0.86, 1.15, hide, { amp: 0.12, freq: 2.6, ws: 56, hs: 40 }); skull.position.set(0, 0.04, -0.3); head.add(skull);
+  const crown = blob(0.62, 0.36, 1.05, dark, { amp: 0.18, freq: 3.2 }); crown.position.set(0.03, 0.6, -0.2); head.add(crown);
+  const throat = blob(0.66, 0.46, 0.9, moss, { amp: 0.14 }); throat.position.set(0, -0.58, -0.15); head.add(throat); lv.throat = throat;
+  const gullet = blob(0.34, 0.66, 0.5, gum, { amp: 0.14, freq: 3.4 }); gullet.position.set(0, -0.08, 0.66); head.add(gullet); lv.gullet = gullet;
+  lv.jaws = [1, -1].map(s => {   // the two halves of the face; they swing apart
+    const j = new THREE.Group(); j.position.set(s * 0.12, -0.06, 0.3); head.add(j);
+    const cheek = blob(0.44, 0.66, 1.02, hide, { amp: 0.11, freq: 2.9 }); cheek.position.set(s * 0.33, 0.02, 0.5); j.add(cheek);
+    const nose = blob(0.26, 0.4, 0.56, dark, { amp: 0.16, freq: 3.4 }); nose.position.set(s * 0.22, -0.12, 1.2); j.add(nose);
+    const lipPts = [V3(s * 0.1, 0.62, 0.55), V3(s * 0.17, 0.34, 1.2), V3(s * 0.08, -0.04, 1.62), V3(s * 0.11, -0.5, 1.3), V3(s * 0.06, -0.7, 0.55)], curve = new THREE.CatmullRomCurve3(lipPts);
+    j.add(taperTube(lipPts, 0.11, 0.09, lip, { seg: 26, rad: 8 }));
+    for (let i = 0; i < 24; i++) { const u = (i + 0.5) / 24, p = curve.getPoint(u), L = rr(0.14, 0.3) * (i % 7 === 3 ? 1.7 : 1), t = cone(L * 0.13, L, tooth, 5); t.position.set(p.x - s * 0.07, p.y, p.z - 0.04); t.rotation.set(rr(-0.25, 0.25), 0, s * (Math.PI / 2) + rr(-0.35, 0.35)); j.add(t); if (i % 2) { const t2 = cone(L * 0.07, L * 0.6, tooth, 5); t2.position.set(p.x - s * 0.02, p.y, p.z - 0.3); t2.rotation.set(-0.5, 0, s * 1.5); j.add(t2); } }
+    for (let i = 0; i < 26; i++) { const a = rr(-1.2, 1.3), z = rr(-0.3, 1.0), r = rr(0.035, 0.1); wart(j, s * (0.33 + Math.cos(a) * 0.43), Math.sin(a) * 0.64, 0.5 + z * 0.8, r, i % 3 ? dark : moss); }
+    for (let i = 0; i < 4; i++) spike(j, s * (0.45 - i * 0.04), 0.58 - i * 0.05, 0.2 + i * 0.34, 0.2 + rr(0, 0.16), -0.5, -s * 0.5);
+    drip(j, s * 0.1, -0.64, 1.1, rr(0.35, 0.7)); drip(j, s * 0.16, -0.66, 0.7, rr(0.25, 0.5));
+    return { j, s };
+  });
+  /* eyes: one great one, one squinting, two small — nothing matches */
+  lv.lids = [[0.86, 0.34, 0.28, 0.25, 1], [-0.9, 0.26, 0.36, 0.17, 0.55], [0.72, 0.66, -0.2, 0.09, 1], [-0.66, 0.6, 0.2, 0.07, 0.6]].map(([x, y, z, r, o]) => {
+    const e = new THREE.Group(); e.position.set(x, y, z); e.lookAt(x * 3, y * 1.4, z + 2.2); head.add(e);
+    const socket = mesh(new THREE.TorusGeometry(r * 1.08, r * 0.42, 10, 20), dark); e.add(socket);
+    const ball = sphere(r, eyeM, 18, 14); e.add(ball); const pu = sphere(r * 0.42, pupilM, 12, 10); pu.scale.set(0.45, 1.5, 0.5); pu.position.z = r * 0.86; e.add(pu);
+    const lid = mesh(new THREE.SphereGeometry(r * 1.08, 18, 10, 0, 6.283, 0, Math.PI * 0.5), hide); e.add(lid); return { lid, o };
+  });
+  for (let i = 0; i < 90; i++) { const a = rr(0, 6.283), v = rr(-0.5, 1), z = rr(-1.2, 0.3), c = Math.sqrt(1 - v * v * 0.6); wart(head, Math.cos(a) * 1.0 * c, v * 0.85, z - 0.1, rr(0.035, 0.11), i % 4 === 0 ? moss : i % 4 === 1 ? dark : hide); }
+  for (let i = 0; i < 15; i++) { const z = 0.5 - i * 0.13, x = (i % 3 - 1) * 0.16 + rr(-0.07, 0.07); spike(head, x, 0.92 - Math.max(0, z) * 0.35, z, rr(0.2, 0.46), -0.55, -x * 1.2); if (i % 3 === 0) { spike(head, 0.66, 0.66, z - 0.1, rr(0.18, 0.3), -0.4, -0.8); spike(head, -0.7, 0.55, z, rr(0.14, 0.34), -0.4, 0.9); } }
+  for (const s of [1, -1]) {   // ragged gill fins
+    const sh = new THREE.Shape(); sh.moveTo(0, 0.3); sh.lineTo(0.62, 0.22); sh.lineTo(0.44, 0.02); sh.lineTo(0.8, -0.16); sh.lineTo(0.42, -0.24); sh.lineTo(0.6, -0.52); sh.lineTo(0, -0.34);
+    const fin = mesh(new THREE.ShapeGeometry(sh), new THREE.MeshStandardMaterial({ color: 0x4a3a2c, roughness: 0.3, emissive: 0x120c06, side: THREE.DoubleSide, transparent: true, opacity: 0.92 })); fin.scale.set(s * (s > 0 ? 1 : 0.8), 1, 1); fin.position.set(s * 0.9, -0.1, -0.5); fin.rotation.y = s * 0.7; head.add(fin);
+    for (const [ex, ey] of [[0.62, 0.22], [0.8, -0.16], [0.6, -0.52]]) fin.add(taperTube([V3(0, 0, 0), V3(ex * 0.5, ey * 0.4 + 0.05, 0.01), V3(ex, ey, 0)], 0.05, 0.008, horn, { seg: 8, rad: 6 }));
+  }
+  drip(head, 0.2, -0.95, 0.2, 0.3); drip(head, -0.3, -0.92, -0.1, 0.4);
+
+  /* neck: ringed segments with slack membrane between them */
+  lv.segs = [];
+  for (let i = 0; i < LV_N; i++) {
+    const u = i / (LV_N - 1), r = 0.92 - u * 0.14 + (i % 3 === 1 ? 0.06 : 0), s = new THREE.Group(); g.add(s);
+    s.add(blob(r, r * 0.96, 0.56, hide, { amp: 0.12, freq: 2.8, ws: 32, hs: 22 }));
+    const collar = mesh(new THREE.TorusGeometry(r * 0.93, 0.1, 10, 36), i % 2 ? dark : moss); collar.position.z = 0.22 + rr(-0.05, 0.05); collar.rotation.z = rr(-0.2, 0.2); s.add(collar);
+    const memb = mesh(new THREE.TorusGeometry(r * 0.78, 0.13, 8, 30), lip); memb.position.z = -0.3; s.add(memb);
+    spike(s, rr(-0.12, 0.12), r * 0.96, 0, rr(0.2, 0.52), -0.6, rr(-0.25, 0.25)); if (i % 2) spike(s, r * rr(0.4, 0.7), r * 0.72, rr(-0.2, 0.2), rr(0.14, 0.3), -0.5, -0.7); else spike(s, -r * rr(0.4, 0.7), r * 0.74, 0, rr(0.14, 0.28), -0.5, 0.7);
+    for (let k = 0; k < 14; k++) { const a = rr(0, 6.283); wart(s, Math.cos(a) * r, Math.sin(a) * r * 0.96, rr(-0.3, 0.3), rr(0.04, 0.12), k % 3 ? dark : moss); }
+    if (i % 3 === 2) drip(s, rr(-0.3, 0.3), -r * 0.95, 0, rr(0.25, 0.55));
+    lv.segs.push({ s, r });
+  }
+
+  /* the hole it came through: torn plating peeled into the room, black outside */
+  const br = lv.breach = new THREE.Group(); g.add(br);
+  const voidM = new THREE.Mesh(new THREE.CircleGeometry(1.75, 28), new THREE.MeshBasicMaterial({ color: 0x010102 })); voidM.position.z = 0.04; br.add(voidM);
+  for (let i = 0; i < 17; i++) { const a = i / 17 * 6.283 + rr(-0.15, 0.15), L = rr(0.5, 1.25), plate = cone(rr(0.2, 0.36), L, metal2, 3); plate.scale.z = 0.22; plate.position.set(Math.cos(a) * 1.55, Math.sin(a) * 1.55, 0.2 + rr(0, 0.2)); plate.lookAt(plate.position.x * 1.5, plate.position.y * 1.5, 1.6); plate.rotateX(Math.PI / 2); br.add(plate); }
+  const rim = mesh(new THREE.TorusGeometry(1.72, 0.16, 8, 30), metal); rim.position.z = 0.1; br.add(rim);
+  const sick = new THREE.PointLight(0x8a9a30, 1.6, 9, 1.4); sick.position.set(0, -0.6, 1.4); br.add(sick);
+  lv.fill = new THREE.PointLight(0xd8c8a0, 2.2, 9, 1.3); g.add(lv.fill);
+  lv.ring = new THREE.Mesh(new THREE.RingGeometry(0.88, 1, 48), lvRingM); lv.ring.rotation.x = -Math.PI / 2; lv.ring.visible = false; scene.add(lv.ring);
+}
+function lvRoom() { return { x0: REACT.x0 * CS + 1.4, x1: (REACT.x1 + 1) * CS - 1.4, z0: REACT.z0 * CS, z1: (REACT.z1 + 1) * CS - 1.2 }; }
+function lvInit() {
+  if (!lv.g) lvBuild();
+  dragonClear(); const R = lvRoom(), cx = (REACT.x0 + REACT.x1 + 1) / 2 * CS;
+  lv.g.visible = true; lv.anchor.set(cx, 1.5, R.z0 + 0.1); lv.pos.set(cx, 1.4, R.z0 + 0.4); Object.assign(lv, { st: 'sway', t: 0, cd: 2.4, open: 0.15, out: 0, yaw: 0, pitch: 0, side: 1, p2: false, last: '' });
+  lv.breach.position.copy(lv.anchor); boss.pos.set(cx, 0, R.z0 + 3); boss.yaw = 0; boss.p2 = false; boss.fin = false; boss.boomT = 0;
+}
+const lvW = (x, y, z) => lv.head.localToWorld(V3(x, y, z));
+function lvSpheres() {
+  const out = []; if (boss.dormant || boss.dead || !lv.g) return out; const op = lv.open > 0.45;
+  out.push({ c: lvW(0.92, 0.36, 0.36), r: 0.34, dmg: 40, head: true });                                   // the great eye
+  out.push({ c: lvW(0, -0.1, op ? 1.25 : 1.6), r: op ? 0.6 : 0.4, dmg: op ? 45 : 10, head: op });         // down the throat, only while it gapes
+  out.push({ c: lvW(0, -0.7, -0.1), r: 0.55, dmg: 22, head: false });
+  out.push({ c: lvW(0, 0.05, -0.3), r: 1.02, dmg: 8, head: false }); out.push({ c: lvW(0, 0, 0.75), r: 0.72, dmg: 8, head: false });
+  for (let i = 1; i < LV_N; i += 2) { const q = lv.segs[i]; if (q.s.visible) out.push({ c: q.s.position.clone(), r: q.r * 0.98, dmg: 14, head: false }); }
+  return out;
+}
+function lvSpit(n, spread) {
+  const from = lvW(0, -0.1, 1.5), tg = V3(player.pos.x, 1.1, player.pos.z).sub(from).normalize();
+  for (let i = 0; i < n; i++) { const m = new THREE.Mesh(dgGlobGeo, dgGlobM); m.position.copy(from); m.scale.setScalar(1 + Math.random()); scene.add(m); const v = tg.clone(); v.x += (Math.random() - 0.5) * spread; v.y += (Math.random() - 0.5) * spread * 0.4; v.z += (Math.random() - 0.5) * spread; projectiles.push({ m, v: v.normalize().multiplyScalar(13), life: 2.2, dmg: 6, col: 0xb8d830 }); }
+  sfx.spit && sfx.spit(0.8);
+}
+function updateLevi(dt) {
+  const b = boss; if (b.dormant || !lv.g) return; const L = lv, R = lvRoom(), A = L.anchor, P = player.pos;
+  b.hit = Math.max(0, b.hit - dt * 6); L.t += dt; L.roarT = Math.max(0, L.roarT - dt); dgPools(dt); L.ring.visible = false;
+  L.out = Math.min(1, L.out + dt / 2.6);
+  const reach = Math.min(R.z1 - R.z0 - 3.5, L.p2 ? 17 : 13);
+  const go = (x, y, z, k) => { const e = 1 - Math.exp(-dt * k); L.pos.x += (x - L.pos.x) * e; L.pos.y += (y - L.pos.y) * e; L.pos.z += (z - L.pos.z) * e; };
+  const face = (x, y, z, k) => { const dx = x - L.pos.x, dz = z - L.pos.z, e = 1 - Math.exp(-dt * k); L.yaw = lerpAngle(L.yaw, Math.atan2(dx, dz), e); L.pitch += (clamp(Math.atan2(L.pos.y - y, Math.hypot(dx, dz) || 1), -0.4, 0.5) - L.pitch) * e; };
+  const inRoom = v => { v.x = clamp(v.x, R.x0 + 0.4, R.x1 - 0.4); v.z = clamp(v.z, R.z0 + 1.5, R.z1 - 0.6); const d = v.clone().sub(A); d.y = 0; if (d.length() > reach) { d.setLength(reach); v.x = A.x + d.x; v.z = A.z + d.z; } return v; };
+  const set = st => { L.st = st; L.t = 0; L.hitDone = false; L.from.copy(L.pos); };
+  let open = 0.14 + Math.sin(L.t * 2.2) * 0.05;
+  if (b.dead) {
+    b.deathT = Math.min(1, b.deathT + dt / 5); b.moving = false;
+    const thrash = 1 - clamp(b.deathT / 0.6, 0, 1);
+    go(L.pos.x + Math.sin(b.deathT * 40) * 3 * thrash, 0.85 + thrash * (0.7 + Math.sin(b.deathT * 33) * 0.6), L.pos.z, 3); L.yaw += Math.sin(b.deathT * 27) * dt * 2.4 * thrash; L.pitch += (0.12 - L.pitch) * Math.min(1, dt * 2); open = 0.3 + thrash * 0.7;
+    if (b.deathT < 0.75) { b.boomT -= dt; if (b.boomT <= 0) { b.boomT = 0.2; spark(V3(L.pos.x + (Math.random() - 0.5) * 2.4, 0.4 + Math.random() * 1.8, L.pos.z + (Math.random() - 0.5) * 2.4), 0.8 + Math.random(), 0xb8d830); } }
+    if (!b.thud && b.deathT > 0.62) { b.thud = true; sfx.thud(); camShake = 1.2; }
+    if (b.deathT >= 1) { b.deadTime += dt; if (!b.fin) { b.fin = true; flashA = 0.6; flashRGB = '220,240,150'; sfx.boom(1.2); dragonClear(); } }
+  } else if (cineT > 0 || player.hp <= 0 || L.out < 1) {
+    const e = L.out * L.out * (3 - 2 * L.out); go(A.x, 1.5 + Math.sin(L.out * 9) * 0.2, A.z + 0.4 + e * 6, 3); face(P.x, 1.6, P.z, 3); open = L.out > 0.55 || L.roarT > 0 ? 1 : 0.1; if (L.out < 1) camShake = Math.max(camShake, 0.35);
+  } else {
+    if (!L.p2 && b.hp < b.max * 0.5) { L.p2 = true; toast('IT PULLS MORE OF ITSELF THROUGH THE HULL', 2400); sfx.roar(true, 0.5); camShake = 1.2; L.roarT = 1.4; }
+    const pd = Math.hypot(P.x - A.x, P.z - A.z);
+    if (L.st === 'sway') {
+      const d = clamp(pd - 4.5, 4, reach - 3); go(A.x + Math.sin(L.t * 0.8) * 3.2 + clamp(P.x - A.x, -5, 5) * 0.4, 1.55 + Math.sin(L.t * 1.7) * 0.3, A.z + d + Math.sin(L.t * 0.55), 1.8); face(P.x, 1.4, P.z, 3); L.cd -= dt;
+      if (L.roarT > 0) open = 1;
+      if (L.cd <= 0) { let pick = pd > reach + 1 ? 'spit' : L.last === 'bite' ? (Math.random() < 0.55 ? 'sweep' : 'spit') : L.last === 'sweep' && L.p2 ? 'lob' : 'bite'; L.last = pick; set(pick === 'bite' ? 'windup' : pick === 'sweep' ? 'sweepwind' : pick); if (pick === 'bite') sfx.roar(false, 0.55); else sfx.charge(); L.emitT = 0.5; L.shots = 0; }
+    } else if (L.st === 'windup') {   // rears back; the mark on the floor follows the player, then locks
+      const lead = L.p2 ? 0.75 : 1.0; if (L.t < lead * 0.65) inRoom(L.to.set(P.x, 1.15, P.z));
+      go(A.x + (L.to.x - A.x) * 0.3, 2.15, A.z + 3.4, 4); face(L.to.x, 1.0, L.to.z, 5); open = Math.min(1, L.t / 0.6);
+      L.ring.visible = true; L.ring.position.set(L.to.x, 0.06, L.to.z); L.ring.scale.setScalar(2.3 - L.t * 0.5); lvRingM.opacity = 0.35 + 0.4 * Math.abs(Math.sin(L.t * 14));
+      if (L.t > lead) { set('strike'); sfx.bark && sfx.roar(true, 0.6); }
+    } else if (L.st === 'strike') {
+      const k = Math.min(1, L.t / 0.3), h = V3(L.to.x - L.from.x, 0, L.to.z - L.from.z).normalize();
+      L.pos.lerpVectors(L.from, V3(L.to.x - h.x * 1.2, 0.95, L.to.z - h.z * 1.2), k * k); open = 1;
+      if (!L.hitDone && k > 0.6 && Math.hypot(P.x - L.to.x, P.z - L.to.z) < 2.0) { L.hitDone = true; hurtPlayer(30, L.pos.x, L.pos.z); P.x += h.x * 2.2; P.z += h.z * 2.2; resolve(P, 0.35); camShake = 1; }
+      if (k >= 1) { set('stuck'); camShake = Math.max(camShake, 0.8); sfx.thud(); spark(V3(L.to.x, 0.2, L.to.z), 1.6, 0x9a9a50); }
+    } else if (L.st === 'stuck') {   // jammed in the deck plating: this is the chance
+      open = 0.85 + Math.sin(L.t * 7) * 0.1; L.pos.y = 0.95 + Math.sin(L.t * 30) * 0.02 * Math.max(0, 1 - L.t);
+      if (L.t > (L.p2 ? 1.1 : 1.7)) { set('sway'); L.cd = L.p2 ? 1.1 : 2.0; }
+    } else if (L.st === 'spit') {
+      go(A.x + Math.sin(L.t * 2) * 1.5, 1.9, A.z + 5.5, 2.5); face(P.x, 1.1, P.z, 5); open = 0.75; L.emitT -= dt;
+      if (L.emitT <= 0 && L.shots < (L.p2 ? 5 : 3)) { L.emitT = 0.32; L.shots++; lvSpit(L.p2 ? 5 : 4, 0.16); }
+      if (L.t > (L.p2 ? 2.5 : 1.9)) { set('sway'); L.cd = L.p2 ? 1.0 : 1.8; }
+    } else if (L.st === 'lob') {
+      go(A.x, 2.1, A.z + 4.5, 3); face(P.x, 1.1, P.z, 4); open = 1;
+      if (L.t > 0.8) { const from = lvW(0, -0.1, 1.5); for (let i = 0; i < 6; i++) { const a = i / 6 * 6.28 + Math.random(), r = i ? 2.4 + Math.random() * 2.4 : 0, n = dg.pools.length; dgLob(clamp(P.x + Math.cos(a) * r, R.x0, R.x1), clamp(P.z + Math.sin(a) * r, R.z0 + 1, R.z1)); dg.pools[n].from.copy(from); dg.pools[n].m.position.copy(from); } sfx.spit && sfx.spit(1); set('sway'); L.cd = 1.6; }
+    } else if (L.st === 'sweepwind') {   // lays its head along the floor on one side
+      if (L.t < 0.1) { L.side = P.x > A.x ? 1 : -1; L.sweepD = clamp(pd, 4.5, reach); }
+      go(A.x + L.side * 6, 1.0, A.z + Math.max(3.5, L.sweepD - 2.5), 4); face(P.x, 0.9, P.z, 4); open = 0.45;
+      L.ring.visible = true; L.ring.position.set(clamp(P.x, R.x0, R.x1), 0.06, clamp(A.z + L.sweepD, R.z0, R.z1)); L.ring.scale.setScalar(1.6); lvRingM.opacity = 0.3 + 0.3 * Math.abs(Math.sin(L.t * 12));
+      if (L.t > (L.p2 ? 0.75 : 1.0)) { set('sweep'); sfx.roar(false, 0.5); }
+    } else if (L.st === 'sweep') {
+      const k = Math.min(1, L.t / 0.8), v = inRoom(V3(A.x + L.side * (6 - 12 * k), 0.95, A.z + L.sweepD - 0.8)); L.pos.set(v.x, 0.95, v.z); L.yaw = lerpAngle(L.yaw, -L.side * 0.9, 1 - Math.exp(-dt * 7)); L.pitch *= 0.9; open = 0.6; camShake = Math.max(camShake, 0.25);
+      if (!L.hitDone && Math.hypot(P.x - L.pos.x, P.z - L.pos.z) < 2.2) { L.hitDone = true; hurtPlayer(22, L.pos.x, L.pos.z); P.x -= L.side * 2.6; resolve(P, 0.35); camShake = 1; }
+      if (k >= 1) { set('sway'); L.cd = L.p2 ? 1.0 : 1.9; }
+    }
+    b.moving = true;
+    const near = [[L.pos.x + Math.sin(L.yaw) * 0.5, L.pos.z + Math.cos(L.yaw) * 0.5, 1.7], ...L.segs.filter((q, i) => i > 2 && i % 2 === 0).map(q => [q.s.position.x, q.s.position.z, q.r + 0.25])];
+    if (L.st !== 'strike' && L.st !== 'sweep') for (const [x, z, r] of near) { const dx = P.x - x, dz = P.z - z, d = Math.hypot(dx, dz); if (d < r && d > 0.01) { P.x = x + dx / d * r; P.z = z + dz / d * r; resolve(P, 0.35); } }
+  }
+  L.open += (open - L.open) * Math.min(1, dt * 9);
+  b.pos.set(clamp(L.pos.x, R.x0, R.x1), 0, clamp(L.pos.z, R.z0 + 2, R.z1)); b.yaw = L.yaw;
+}
+function poseLevi(dt, t) {
+  if (!lv.g) return; lv.g.visible = !boss.dormant; if (boss.dormant) return;
+  const L = lv, h = L.head; h.position.copy(L.pos); h.rotation.set(L.pitch, L.yaw, boss.dead ? Math.min(1, boss.deathT * 1.6) * 0.45 : Math.sin(t * 0.9) * 0.06);
+  const fwd = V3(Math.sin(L.yaw) * Math.cos(L.pitch), -Math.sin(L.pitch), Math.cos(L.yaw) * Math.cos(L.pitch));
+  const a = L.anchor.clone().add(V3(0, 0, -1.4)), end = L.pos.clone().addScaledVector(fwd, -1.25), len = a.distanceTo(end);
+  const curve = new THREE.CubicBezierCurve3(a, L.anchor.clone().add(V3(0, Math.sin(t * 1.3) * 0.3, len * 0.35)), end.clone().addScaledVector(fwd, -len * 0.3).add(V3(Math.sin(t * 1.1) * 0.35, 0.3, 0)), end);
+  L.segs.forEach((q, i) => { const u = (i + 0.3) / LV_N, p = curve.getPointAt(u), tg = curve.getTangentAt(u), peri = 1 + Math.sin(t * 3 - i * 0.8) * 0.045; p.y = Math.max(q.r * 0.8, p.y + Math.sin(t * 2 - i * 0.6) * 0.07); q.s.position.copy(p); q.s.lookAt(p.clone().add(tg)); q.s.scale.set(peri, peri, clamp(len / (LV_N * 0.72), 0.75, 1.5)); q.s.visible = p.z > L.anchor.z - 0.3; });
+  for (const j of L.jaws) { j.j.rotation.y = j.s * L.open * 0.5; j.j.position.x = j.s * (0.12 + L.open * 0.16); }
+  L.gullet.scale.set(0.6 + L.open, 1, 1); L.throat.scale.setScalar(1 + Math.sin(t * 2.6) * 0.045);
+  L.lids.forEach((l, i) => { const blink = Math.sin(t * 0.7 + i * 2.3) > 0.975 ? 1 : 0; l.lid.rotation.x = boss.dead ? 1.5 : -0.55 + (1 - l.o) * 1.1 + blink * 1.8 + (boss.hit > 0.3 ? 0.7 : 0); });
+  for (const d of L.drips) d.d.scale.y = 0.75 + Math.abs(Math.sin(t * 1.4 + d.ph)) * 0.55;
+  L.fill.position.copy(L.pos).addScaledVector(fwd, 2.6).add(V3(0.8, 1.1, 0));
+}
+
 function startMain() {
   gStage = 'main'; lastDoor = false;
   if (isWarden) toast('WARDEN IS HUNTING YOU // USE THE WHOLE DECK', 2600);   // a gunfight with another marine: the door stays open and the maze is the battlefield
   else { grid[DOOR.cz * MW + DOOR.cx] = 2; doorState.open = false; doorState.t = 0; doorState.mesh.visible = true; doorState.mesh.position.y = 0; toast('DOOR SEALED // NO ESCAPE', 2200); }   // seal the arena so nobody can snipe from the corridor
-  boss.dormant = false; root.visible = !(isWorm || isMany || isWidow || isChoir || isWarden || isHellcat || isDragon); if (isDragon) dragonInit(); if (isWorm) wormInit(); if (isMany) manyInit(); if (isWidow) widowInit(); if (isChoir) choirInit(); if (isWarden) wardenInit(); if (isHellcat) hellcatInit(); { const rc = cellCenter(CX, REACT.z1 > 5 ? 4 : 3); boss.pos.set(rc.x, 0, rc.z + 2); } boss.yaw = isDragon ? 0 : Math.PI; popT = 5; boss.attackT = 3.5; boss.hp = boss.max; cineT = 0.001; cin.r1 = cin.r2 = false; boss.p2 = false; boss.nova = 0; boss.stagger = 0; boss.roarOv = 0; boss.boomT = 0; boss.fin = false; mouseDown = false;
+  boss.dormant = false; root.visible = !(isWorm || isMany || isWidow || isChoir || isWarden || isHellcat || isDragon || isLevi); if (isDragon) dragonInit(); if (isWorm) wormInit(); if (isMany) manyInit(); if (isWidow) widowInit(); if (isChoir) choirInit(); if (isWarden) wardenInit(); if (isHellcat) hellcatInit(); { const rc = cellCenter(CX, REACT.z1 > 5 ? 4 : 3); boss.pos.set(rc.x, 0, rc.z + 2); } boss.yaw = isDragon ? 0 : Math.PI; if (isLevi) lvInit(); popT = 5; boss.attackT = 3.5; boss.hp = boss.max; cineT = 0.001; cin.r1 = cin.r2 = false; boss.p2 = false; boss.nova = 0; boss.stagger = 0; boss.roarOv = 0; boss.boomT = 0; boss.fin = false; mouseDown = false;
   walkBlend = 0; camShake = 1; sfx.boss(); $('bossName').textContent = BNAME; $('bcName').textContent = BINTRO.name; $('bcSub').textContent = BINTRO.sub;
 }
 
@@ -4070,11 +4297,11 @@ function startMain() {
 /* =========================================================================
    DUNE WORM  --  final boss of even-numbered stages.  Tunnels under the reactor floor, telegraphs, erupts, then spits acid while exposed.
    ========================================================================= */
-const BINTRO = { creature: { name: 'CREATURE-01', sub: '// REACTOR HIVE', f1: '255,255,255', f2: '255,90,40' }, worm: { name: 'DUNE WORM', sub: '// THE SAND BENEATH', f1: '255,200,110', f2: '255,150,60' }, many: { name: 'MANY-ARM', sub: '// TOO MANY HANDS', f1: '255,60,70', f2: '150,20,40' }, widow: { name: 'WIDOW', sub: '// SHE SINGS TO THE WEB', f1: '225,225,255', f2: '120,60,170' }, choir: { name: 'CHOIR', sub: '// MANY MOUTHS, ONE SONG', f1: '255,255,255', f2: '200,60,80' }, warden: { name: 'WARDEN', sub: '// IT KNOWS HOW TO USE A RIFLE', f1: '255,255,255', f2: '255,70,50' }, hellcat: { name: 'HELLCAT', sub: '// IT WAS ONLY A KITTEN', f1: '255,255,255', f2: '255,150,40' }, dragon: { name: 'SPACE DRAGON', sub: '// THE LAST THING ABOARD', f1: '230,255,160', f2: '150,190,40' } }[['creature', 'worm', 'many', 'widow', 'choir', 'warden', 'hellcat', 'dragon'][SD.boss]];
+const BINTRO = { levi: { name: 'LEVIATHAN', sub: '// ONLY ITS HEAD FITS INSIDE', f1: '190,200,110', f2: '90,100,30' }, creature: { name: 'CREATURE-01', sub: '// REACTOR HIVE', f1: '255,255,255', f2: '255,90,40' }, worm: { name: 'DUNE WORM', sub: '// THE SAND BENEATH', f1: '255,200,110', f2: '255,150,60' }, many: { name: 'MANY-ARM', sub: '// TOO MANY HANDS', f1: '255,60,70', f2: '150,20,40' }, widow: { name: 'WIDOW', sub: '// SHE SINGS TO THE WEB', f1: '225,225,255', f2: '120,60,170' }, choir: { name: 'CHOIR', sub: '// MANY MOUTHS, ONE SONG', f1: '255,255,255', f2: '200,60,80' }, warden: { name: 'WARDEN', sub: '// IT KNOWS HOW TO USE A RIFLE', f1: '255,255,255', f2: '255,70,50' }, hellcat: { name: 'HELLCAT', sub: '// IT WAS ONLY A KITTEN', f1: '255,255,255', f2: '255,150,40' }, dragon: { name: 'SPACE DRAGON', sub: '// THE LAST THING ABOARD', f1: '230,255,160', f2: '150,190,40' } }[['creature', 'worm', 'many', 'widow', 'choir', 'warden', 'hellcat', 'dragon', 'levi'][SD.boss]];
 const BIDX = SD.boss;
-const BNAME = { creature: 'CREATURE-01', worm: 'DUNE WORM', many: 'MANY-ARM', widow: 'WIDOW', choir: 'CHOIR', warden: 'WARDEN', hellcat: 'HELLCAT', dragon: 'SPACE DRAGON' }[['creature', 'worm', 'many', 'widow', 'choir', 'warden', 'hellcat', 'dragon'][SD.boss]];
-const BK = ['creature', 'worm', 'many', 'widow', 'choir', 'warden', 'hellcat', 'dragon'][SD.boss], isDragon = BK === 'dragon', isWarden = BK === 'warden', isWorm = BK === 'worm', isMany = BK === 'many', isWidow = BK === 'widow', isChoir = BK === 'choir', isHellcat = BK === 'hellcat';
-boss.max = boss.hp = Math.round(800 * SM * (isWorm ? 1.7 : isMany ? 2.0 : isWidow ? 2.2 : isChoir ? 2.0 : isWarden ? 1.2 : isHellcat ? 1.8 : isDragon ? 1.5 : 1));   // the stage 2/3 bosses are huge and were dying too fast
+const BNAME = { creature: 'CREATURE-01', worm: 'DUNE WORM', many: 'MANY-ARM', widow: 'WIDOW', choir: 'CHOIR', warden: 'WARDEN', hellcat: 'HELLCAT', dragon: 'SPACE DRAGON', levi: 'LEVIATHAN' }[['creature', 'worm', 'many', 'widow', 'choir', 'warden', 'hellcat', 'dragon', 'levi'][SD.boss]];
+const BK = ['creature', 'worm', 'many', 'widow', 'choir', 'warden', 'hellcat', 'dragon', 'levi'][SD.boss], isLevi = BK === 'levi', isDragon = BK === 'dragon', isWarden = BK === 'warden', isWorm = BK === 'worm', isMany = BK === 'many', isWidow = BK === 'widow', isChoir = BK === 'choir', isHellcat = BK === 'hellcat';
+boss.max = boss.hp = Math.round(800 * SM * (isWorm ? 1.7 : isMany ? 2.0 : isWidow ? 2.2 : isChoir ? 2.0 : isWarden ? 1.2 : isHellcat ? 1.8 : isDragon ? 1.5 : isLevi ? 1.6 : 1));   // the stage 2/3 bosses are huge and were dying too fast
 const WN = 18, WSC = 0.55;   // WSC: the worm was too big and reached too far for the closed arena, so its whole body is scaled down
 const worm = { g: new THREE.Group(), segs: [], st: 'burrow', t: 0, emerge: 0, lean: 0, hx: 0, hz: 0, tx: 0, tz: 0, spitT: 0, biteCd: 0, cycle: 0, mx: 0, mz: 0, phase: 0 };
 scene.add(worm.g); worm.g.visible = false;
@@ -4821,7 +5048,7 @@ function botTargets() {
   for (const s of shellbacks) if (s.hp > 0 && !s.dead) add(s.pos, 1.3, 0.5, s);
   if (gStage === 'mid' && !brute.dead && !brute.asleep) add(brute.pos, 1.7, 1, brute, true);
   if (gStage === 'mid' && fog.active && !fog.dead) add(fog.pos, 0.9, 1, fog, true);
-  if (gStage === 'main' && !boss.dead && !boss.dormant && cineT <= 0) { const p = isWorm ? V3(worm.hx, 0, worm.hz) : boss.pos; add(p, isWorm || isMany ? 1.0 : isDragon ? 1.3 : 2.4, 2, boss, true); }
+  if (gStage === 'main' && !boss.dead && !boss.dormant && cineT <= 0) { const p = isWorm ? V3(worm.hx, 0, worm.hz) : boss.pos; add(p, isWorm || isMany ? 1.0 : isDragon || isLevi ? 1.3 : 2.4, 2, boss, true); }
   out.sort((a, b) => a.d - b.d); return out;
 }
 function botGoal() {
@@ -4837,7 +5064,7 @@ function botGoal() {
     if (!doorState.open) return null;
     return cellCenter(CX, REACT.z0 + 1);                      // walk through the opened door into the reactor / bossless exit
   }
-  if (boss.dead) return cellCenter(CX, REACT.z1 + 3);           // leave through the last door
+  if (boss.dead) return EXIT ? cellCenter(EXIT.cx, EXIT.cz) : cellCenter(CX, REACT.z1 + 3);   // on through the forward hatch
   return { x: boss.pos.x, z: boss.pos.z };
 }
 function botThink(dt) {
@@ -4904,7 +5131,7 @@ function updatePlayer(dt) {
 
 function poseBoss(dt, t) {
   poseFog(dt, t); poseBrute(dt, t);   // the mid-boss exists on every stage; posing it here (before the worm/many early return) fixed an invisible BRUTE on stages 2+
-  if (isDragon) { root.visible = false; poseDragon(dt, t); return; } if (isWorm) { root.visible = false; poseWorm(dt, t); return; } if (isMany) { root.visible = false; poseMany(dt, t); return; } if (isWidow) { root.visible = false; poseWidow(dt, t); return; } if (isChoir) { root.visible = false; poseChoir(dt, t); return; } if (isWarden) { root.visible = false; poseWarden(dt, t); return; } if (isHellcat) { root.visible = false; poseHellcat(dt, t); return; }
+  if (isLevi) { root.visible = false; poseLevi(dt, t); return; } if (isDragon) { root.visible = false; poseDragon(dt, t); return; } if (isWorm) { root.visible = false; poseWorm(dt, t); return; } if (isMany) { root.visible = false; poseMany(dt, t); return; } if (isWidow) { root.visible = false; poseWidow(dt, t); return; } if (isChoir) { root.visible = false; poseChoir(dt, t); return; } if (isWarden) { root.visible = false; poseWarden(dt, t); return; } if (isHellcat) { root.visible = false; poseHellcat(dt, t); return; }
   const enr = boss.hp < boss.max * 0.5 && !boss.dead;
   walkBlend = lerp(walkBlend, boss.moving ? 1 : 0, 1 - Math.exp(-dt * 4));
   const W = enr ? 6.2 : 5.0, A = 0.42;
@@ -5004,11 +5231,14 @@ function step() {
   if (sim) { if (player.boost > 0 && cineT <= 0) { player.boost -= dt; if (player.boost <= 0) { player.boost = 0; toast('DOUBLE DAMAGE ENDED', 1400); } } updateDrops(dt); updateStains(dt); roarTick(dt); updateBoss(dt); updateBrute(dt); updateFog(dt); updateInfected(dt, t); updateSkitters(dt, t); updateHuggers(dt, t); updateSloughs(dt, t); updateOddities(dt, t); updateShellbacks(dt, t); updateProjectilesGame(dt); }
   if (state === 'play' && player.hp <= 0) { overT -= raw; if (overT <= 0) endGame(false); }
   if (state === 'play' && boss.dead && boss.deadTime > 1.0) {
-    if (!lastDoor) { lastDoor = true; grid[DOOR.cz * MW + DOOR.cx] = 0; doorState.open = true; doorState.t = 0; doorState.mesh.visible = true; sfx.thud(); camShake = 0.6; toast('THE LAST DOOR IS OPEN', 2600); }
-    else if (isWarden ? Math.floor(player.pos.x / CS) === DOOR.cx && Math.floor(player.pos.z / CS) === DOOR.cz : player.pos.z > (DOOR.cz + 1) * CS) endGame(true);   // the WARDEN can fall anywhere, so there you have to walk to the door
+    if (!lastDoor && EXIT) { lastDoor = true; openExit(); }
+    else if (!lastDoor) { lastDoor = true; grid[DOOR.cz * MW + DOOR.cx] = 0; doorState.open = true; doorState.t = 0; doorState.mesh.visible = true; sfx.thud(); camShake = 0.6; toast('THE LAST DOOR IS OPEN', 2600); }
+    else if (EXIT) { if (Math.floor(player.pos.x / CS) === EXIT.cx && player.pos.z < (EXIT.cz + 1) * CS - 0.2) leaveDeck(); }
+    else if (player.pos.z > (DOOR.cz + 1) * CS) endGame(true);   // a deck with no room for a hatch (custom maps): go back the way you came
   }
   if (state === 'play' && gStage === 'mid' && brute.dead && brute.deadTime > 1.2 && fogDone() && !doorState.open) { doorState.open = true; doorState.t = 0; grid[DOOR.cz * MW + DOOR.cx] = 0; addScore(2000); sfx.thud(); camShake = 0.5; toast(SD.bossless ? 'THE LAST DOOR IS OPEN' : 'REACTOR DOOR UNLOCKED'); }
-  if (state === 'play' && gStage === 'mid' && doorState.open && inRectW(player.pos, REACT)) { if (SD.bossless) endGame(true); else startMain(); }
+  if (state === 'play' && gStage === 'mid' && doorState.open && inRectW(player.pos, REACT)) { if (SD.bossless) leaveDeck(); else startMain(); }
+  updateExit(dt);
 
   /* ---- camera */
   const moving = (keys.has('KeyW') || keys.has('KeyA') || keys.has('KeyS') || keys.has('KeyD')) && playing;
@@ -5063,7 +5293,7 @@ animate();
 let popT = 14;
 function toast(msg, ms = 2600) { const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('on'), ms); }
 /* every monster with a throat bellows: when it first sees you, and again and again while the fight lasts. The pitch is its size. */
-const BOSS_VOICE = { creature: 1, worm: 0.65, many: 0.9, widow: 1.7, choir: 1.3, warden: 1.2, hellcat: 1.4, dragon: 0.78 }, MID_VOICE = [0.95, 0.7, 1.45, 1.15, 1.9];
+const BOSS_VOICE = { creature: 1, worm: 0.65, many: 0.9, widow: 1.7, choir: 1.3, warden: 1.2, hellcat: 1.4, dragon: 0.78, levi: 0.5 }, MID_VOICE = [0.95, 0.7, 1.45, 1.15, 1.9];
 let roarT = 6;
 function bellow(p, big) { sfx.roar(big, p); camShake = Math.max(camShake, big ? 0.9 : 0.6); roarT = 9 + Math.random() * 6; }
 function roarTick(dt) {
@@ -5072,7 +5302,7 @@ function roarTick(dt) {
   const bossUp = gStage === 'main' && !boss.dormant && !boss.dead, midUp = gStage === 'mid' && !brute.dead && !brute.asleep, fogUp = gStage === 'mid' && fog.active && !fog.dead && fog.st !== 'sleep';
   if (!bossUp && !midUp && !fogUp) return;
   roarT -= dt; if (roarT > 0) return;
-  if (bossUp) { bellow(BOSS_VOICE[BK] || 1, true); if (isDragon) dg.roarT = 1.8; } else if (midUp) bellow(MID_VOICE[MK] || 1, false); else bellow(0.55, false);
+  if (bossUp) { bellow(BOSS_VOICE[BK] || 1, true); if (isDragon) dg.roarT = 1.8; if (isLevi) lv.roarT = 1.6; } else if (midUp) bellow(MID_VOICE[MK] || 1, false); else bellow(0.55, false);
 }
 function wakeBrute() { const B = brute; if (!B.asleep) return; B.asleep = false; setBruteState('roar', 1.0); bellow(MID_VOICE[MK] || 1, true); toast('SOMETHING WOKE UP'); }
 function popManager() {
@@ -5082,7 +5312,7 @@ function popManager() {
   if (skitters.length < skCap && Math.random() < 0.6) { const c = pickFarCell(12, 45); if (c) spawnSkitter(c); }
 }
 function resetWorld() {
-  grid[DOOR.cz * MW + DOOR.cx] = 2; doorState.open = false; lastDoor = false; doorState.t = 0; doorState.mesh.visible = true; doorState.mesh.position.y = 0;
+  resetExit(); grid[DOOR.cz * MW + DOOR.cx] = 2; doorState.open = false; lastDoor = false; doorState.t = 0; doorState.mesh.visible = true; doorState.mesh.position.y = 0;
   for (const b of barrels) if (!b.alive) { b.alive = true; b.hp = 30; b.g.visible = true; addProp(b.x, b.z, 0.4); }
   bossDrops.length = 0; for (const q of goreMarks.splice(0)) { scene.remove(q.m); q.m.material.dispose(); }
   placeLoot(); for (let i = pickups.length - 1; i >= 0; i--) { pickups[i].fly = null; if (pickups[i].drop) { scene.remove(pickups[i].g); pickups.splice(i, 1); } else { pickups[i].alive = true; pickups[i].g.visible = true; } }
@@ -5107,7 +5337,7 @@ function resetWorld() {
 }
 function updateObjective() {
   let t;
-  if (gStage === 'main') t = boss.dead ? 'THE LAST DOOR IS OPEN // GO BACK SOUTH' : 'DESTROY ' + BNAME + ' // IT BLOCKS THE LAST DOOR';
+  if (gStage === 'main') t = boss.dead ? (EXIT ? 'THE FORWARD HATCH IS OPEN // MOVE ON' : 'THE LAST DOOR IS OPEN // GO BACK SOUTH') : 'DESTROY ' + BNAME + ' // IT BLOCKS THE LAST DOOR';
   else if (doorState.open) t = SD.bossless ? 'THE LAST DOOR IS OPEN // GO NORTH' : 'REACTOR DOOR UNLOCKED // GO NORTH';
   else if (brute.dead && !fogDone()) t = 'KILL THE FOG // IT STILL GUARDS THE DOOR';
   else if (brute.dead) t = 'THE PATH IS CLEAR';
@@ -5121,7 +5351,7 @@ function glueInit() {}
 window.addEventListener('error', e => { try { toast('ERROR: ' + String(e.message).slice(0, 90), 8000); } catch (_) {} });
 renderer.debug.onShaderError = (gl, prog, vs, fs) => { try { toast('SHADER ERROR (see console)', 10000); } catch (_) {} };
 
-window.__fps = { oddities, spawnOdd, wd, ch, mid, brute, dg, fog, damageFog,  secrets, openSecret, bRoot, get gStage() { return gStage; }, hatches, ma, worm, updateWorm, get cineT() { return cineT; }, set cineT(v) { cineT = v; }, get barrels() { return barrels; }, explodeBarrel, renderer, losClear, solidAt, summonCeiling, fireNova, get score() { return score; }, addScore, DIFFS, setDiff, endGame, wst, WEAPONS, switchTo, tryFire, giveAll() { wst.owned.shotgun = wst.owned.plasma = true; wst.ammo.shells = 20; wst.ammo.cells = 60; hudKey = ''; }, bolts, makeLoot, pickups, damageBrute, brute, infected, spawnInfected, killInfected, grid, flow, doorState, pickups, wakeBrute, startMain, resetWorld, get gStage() { return gStage; }, boss, player, skitters, huggers, spawnHugger, INF, sloughs, spawnSlough, shellbacks, spawnShellback, hc, get hugOn() { return hugOn; }, shootPlayer, spawnSkitter, begin, damageBoss, hurtPlayer, get state() { return state; }, camera, scene, CS, MW, MH, cellCenter, HALL, REACT };
+window.__fps = { lv, exit: () => ({ EXIT, exitT }), oddities, spawnOdd, wd, ch, mid, brute, dg, fog, damageFog,  secrets, openSecret, bRoot, get gStage() { return gStage; }, hatches, ma, worm, updateWorm, get cineT() { return cineT; }, set cineT(v) { cineT = v; }, get barrels() { return barrels; }, explodeBarrel, renderer, losClear, solidAt, summonCeiling, fireNova, get score() { return score; }, addScore, DIFFS, setDiff, endGame, wst, WEAPONS, switchTo, tryFire, giveAll() { wst.owned.shotgun = wst.owned.plasma = true; wst.ammo.shells = 20; wst.ammo.cells = 60; hudKey = ''; }, bolts, makeLoot, pickups, damageBrute, brute, infected, spawnInfected, killInfected, grid, flow, doorState, pickups, wakeBrute, startMain, resetWorld, get gStage() { return gStage; }, boss, player, skitters, huggers, spawnHugger, INF, sloughs, spawnSlough, shellbacks, spawnShellback, hc, get hugOn() { return hugOn; }, shootPlayer, spawnSkitter, begin, damageBoss, hurtPlayer, get state() { return state; }, camera, scene, CS, MW, MH, cellCenter, HALL, REACT };
 
 /* =========================================================================
    SPRITE BAKE  (open fps.html?bake)  -- renders the 3D creatures into 8-direction sprite atlases for the 2D version
