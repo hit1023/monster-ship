@@ -1,6 +1,6 @@
 /* END ROLL.  Shown after the last door of the final stage (FINAL_STAGE in stages.js) opens; "#credits" in the URL plays it for a look.
    The text is data: add a line to CREDITS (or a name to MONSTERS) and it appears. Skip with a click / Esc / Enter, speed and pause have buttons. */
-export const MONSTERS = ['CREATURE-01', 'DUNE WORM', 'MANY-ARM', 'WIDOW', 'CHOIR', 'WARDEN', 'HELLCAT', 'SPACE DRAGON', 'LEVIATHAN', 'GRAVE BARON', 'THE FOG', 'HELL FAIRY', 'BRUTE', 'GORGER', 'PALE THING', 'SKIN-WALKER', 'BUTTERFLY', 'HOUND', 'BROOD', 'SPORE', 'SKITTER', 'FACEHUGGER', 'SHELLBACK', 'SLOUGH', 'ORBIT EYE', 'CRYSTAL CRAB', 'GELATIN CUBE'];
+export const MONSTERS = ['CREATURE-01', 'DUNE WORM', 'MANY-ARM', 'WIDOW', 'CHOIR', 'WARDEN', 'HELLCAT', 'SPACE DRAGON', 'LEVIATHAN', 'GRAVE BARON', 'THE FOG', 'HELL FAIRY', 'BRUTE', 'GORGER', 'PALE THING', 'SKIN-WALKER', 'BUTTERFLY', 'HOUND', 'BROOD', 'SPORE', 'SKITTER', 'FACEHUGGER', 'SHELLBACK', 'SLOUGH', 'ORBIT EYE', 'CRYSTAL CRAB', 'GELATIN CUBE', 'MAW', 'NURSE', 'CARRION BIRD', 'BONE STALKER', 'BLISTER', 'FLESH TURRET'];
 export const CREDITS = [
   { role: 'CREATOR', name: 'Hit' },
   { role: '3D GRAPHICS', name: 'Claude' },
@@ -38,6 +38,12 @@ const NOTES = {
   'ORBIT EYE': 'It saw you three corridors ago.',
   'CRYSTAL CRAB': 'The front is armour. Walk around it.',
   'GELATIN CUBE': 'Cut it in two, and there are two.',
+  'MAW': 'A mouth that grew through the hull. It has all the time in the world.',
+  'NURSE': 'It still does its rounds. Do not accept the injection.',
+  'CARRION BIRD': 'No skin, no feathers, no patience.',
+  'BONE STALKER': 'You hear the bones before you see them.',
+  'BLISTER': 'Shoot it from far away. Much farther.',
+  'FLESH TURRET': 'Meat grew around a gun and learned to aim.',
 };
 const ARSENAL = ['PULSE RIFLE', 'SCATTER GUN', 'TWIN SCATTER', 'ARC CASTER', 'ROCKET LAUNCHER', 'NAIL GUN', 'RAILGUN', 'GRENADE LAUNCHER', 'AXE'];
 const DECKS = ['DERELICT', 'SAND DECK', 'THE HIVE', 'CRYO DECK', 'BIO LAB', 'OUTER HULL', 'CARGO BAY', 'ENGINE ROOM', 'THE NEST', 'WASTE TUNNELS', 'CONTROL DECK', 'REACTOR CORE', "THE DRAGON'S HOLD"];
