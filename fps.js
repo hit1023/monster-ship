@@ -1017,17 +1017,98 @@ function makeCrew(seed) {
   return g;
 }
 function buildCrew() {
-  const want = Math.min(7, 1 + Math.floor((STAGE - 1) / 7)), placed = []; let s = STAGE * 7919 + 11; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const want = Math.min(16, 1 + Math.floor((STAGE - 1) / 7) + Math.round(HELL * 9)), placed = []; let s = STAGE * 7919 + 11; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
   const inR = (x, z, q, m) => x >= q.x0 - m && x <= q.x1 + m && z >= q.z0 - m && z <= q.z1 + m;
   const cells = openCells.filter(([x, z]) => !inR(x, z, SPAWN, 1) && !inR(x, z, REACT, 1) && !inR(x, z, HALL, 1) && wallSides(x, z).length);
   for (let tries = 0; tries < 200 && placed.length < want && cells.length; tries++) {
     const [cx, cz] = cells[(r() * cells.length) | 0], sides = wallSides(cx, cz), w = sides[(r() * sides.length) | 0];
     const x = w.ax === 'z' ? w.p.x : (cx + 0.5) * CS, z = w.ax === 'z' ? (cz + 0.5) * CS : w.p.z;
-    if (placed.some(q => Math.hypot(q.x - x, q.z - z) < 14) || barrels.some(o => Math.hypot(o.x - x, o.z - z) < 2.2) || hatches.some(h => Math.hypot(h.g.position.x - x, h.g.position.z - z) < 4)) continue;
+    if (placed.some(q => Math.hypot(q.x - x, q.z - z) < 14 - HELL * 8) || barrels.some(o => Math.hypot(o.x - x, o.z - z) < 2.2) || hatches.some(h => Math.hypot(h.g.position.x - x, h.g.position.z - z) < 4)) continue;
     const g = makeCrew(STAGE * 31 + placed.length); g.position.set(x, 0, z); g.rotation.y = Math.atan2(w.n.x, w.n.z); scene.add(g);
     addProp(x + w.n.x * 0.3, z + w.n.z * 0.3, 0.3); placed.push({ x, z, nx: w.n.x, nz: w.n.z });
   }
   dust.crew = placed;
+}
+/* HELL: past stage 18 the infested ship turns into a charnel pit, one layer at a time, full at stage 45:
+   blood and drag trails -> bone heaps and things hanging from the ceiling -> burning wreckage and embers -> the deck splitting open over something red. Scenery only. */
+const HELL = Math.max(0, Math.min(1, (STAGE - 18) / 27));
+const hellfx = { fires: [], heaps: [], lights: [], embers: null, crackM: null, cells: 0 };
+function mergePN(list) {
+  const pos = [], nor = [];
+  for (const g0 of list) { const g = g0.index ? g0.toNonIndexed() : g0; pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array); }
+  const m = new THREE.BufferGeometry(); m.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); m.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); return m;
+}
+function buildHell() {
+  if (HELL <= 0) return;
+  let s = STAGE * 6151 + 3; const r = () => (s = (s * 16807) % 2147483647) / 2147483647, rr = (a, b) => a + r() * (b - a);
+  const inR = (x, z, q, m) => x >= q.x0 - m && x <= q.x1 + m && z >= q.z0 - m && z <= q.z1 + m;
+  const cells = openCells.filter(([x, z]) => !inR(x, z, SPAWN, 0) && !(!SD.bossless && inR(x, z, REACT, 0))); if (!cells.length) return;
+  const cell = () => cells[(r() * cells.length) | 0]; hellfx.cells = cells.length;
+  const wallSpot = () => { for (let i = 0; i < 20; i++) { const [cx, cz] = cell(), sides = wallSides(cx, cz); if (!sides.length) continue; const w = sides[(r() * sides.length) | 0]; return { x: w.ax === 'z' ? w.p.x : (cx + rr(0.1, 0.9)) * CS, z: w.ax === 'z' ? (cz + rr(0.1, 0.9)) * CS : w.p.z, n: w.n }; } return null; };
+  const floorSpot = () => { const [cx, cz] = cell(); return { x: (cx + rr(0.1, 0.9)) * CS, z: (cz + rr(0.1, 0.9)) * CS }; };
+  const o = new THREE.Object3D(), per = k => Math.round(cells.length * HELL * k);   // bigger decks get proportionally more
+  const many = (geo, mat, n, place) => { const m = new THREE.InstancedMesh(geo, mat, Math.max(1, n)); let k = 0; for (let i = 0; i < n; i++) { o.position.set(0, 0, 0); o.rotation.set(0, 0, 0); o.scale.set(1, 1, 1); if (place(o, i) === false) continue; o.updateMatrix(); m.setMatrixAt(k++, o.matrix); } m.count = k; m.frustumCulled = false; scene.add(m); return m; };
+  const flat = () => new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+  const decalM = (map, extra = {}) => new THREE.MeshStandardMaterial({ map, transparent: true, depthWrite: false, roughness: 0.12, polygonOffset: true, polygonOffsetFactor: -2, emissive: 0x160102, ...extra });
+  const blot = (x, px, py, rx, ry, a) => { x.fillStyle = `rgba(${60 + r() * 30 | 0},3,6,${a})`; x.beginPath(); for (let k = 0; k <= 18; k++) { const t = k / 18 * 6.283, q = 0.65 + r() * 0.55; x.lineTo(px + Math.cos(t) * rx * q, py + Math.sin(t) * ry * q); } x.fill(); };
+  /* blood */
+  const poolT = canvasTex(256, 256, (x) => { blot(x, 128, 128, 72, 66, 0.92); for (let i = 0; i < 9; i++) blot(x, 128 + rr(-70, 70), 128 + rr(-70, 70), rr(10, 32), rr(10, 30), 0.85); for (let i = 0; i < 60; i++) blot(x, rr(14, 242), rr(14, 242), rr(2, 6), rr(2, 6), 0.8); });
+  const dragT = canvasTex(128, 512, (x) => { for (let i = 0; i < 46; i++) blot(x, 64 + Math.sin(i * 0.33) * 14 + rr(-6, 6), 20 + i * 10.2, rr(8, 26) * (1 - i / 80), rr(12, 24), 0.55); for (const u of [-1, 1]) { x.strokeStyle = 'rgba(70,3,6,.8)'; x.lineWidth = 5; x.beginPath(); x.moveTo(64 + u * 20, 40); for (let k = 1; k < 9; k++) x.lineTo(64 + u * (20 + rr(-5, 5)) + Math.sin(k) * 9, 40 + k * 52); x.stroke(); } });
+  const splashT = canvasTex(256, 256, (x) => { for (let i = 0; i < 120; i++) { const a = r() * 6.283, d = r() * r() * 115; blot(x, 128 + Math.cos(a) * d, 90 + Math.sin(a) * d * 0.65, 1 + r() * (d < 34 ? 18 : 5), 1 + r() * (d < 34 ? 16 : 5), 0.9); } for (let i = 0; i < 12; i++) { x.fillStyle = 'rgba(70,3,6,.85)'; x.fillRect(rr(66, 190), rr(70, 110), rr(2, 6), rr(40, 140)); } });
+  many(flat(), decalM(poolT), 10 + per(0.6), (m) => { const p = floorSpot(); m.position.set(p.x, 0.014, p.z); m.rotation.y = r() * 6.3; const k = rr(0.6, 1.4 + HELL * 1.4); m.scale.set(k, 1, k); });
+  many(flat(), decalM(dragT), 4 + per(0.2), (m) => { const p = floorSpot(); m.position.set(p.x, 0.018, p.z); m.rotation.y = r() * 6.3; m.scale.set(rr(0.6, 1), 1, rr(1.8, 3.2)); });
+  many(new THREE.PlaneGeometry(1, 1), decalM(splashT), 8 + per(0.55), (m) => { const w = wallSpot(); if (!w) return false; m.position.set(w.x + w.n.x * 0.02, rr(0.7, 2.2), w.z + w.n.z * 0.02); m.rotation.y = Math.atan2(w.n.x, w.n.z); const k = rr(0.9, 1.6 + HELL); m.scale.set(k, k, 1); });
+  /* bone heaps, and what hangs from the ceiling */
+  if (HELL > 0.2) {
+    const boneM2 = new THREE.MeshStandardMaterial({ color: 0x8c7e60, roughness: 0.75 }), holeM = new THREE.MeshStandardMaterial({ color: 0x0a0504, roughness: 0.9 });
+    const knob = x => new THREE.SphereGeometry(0.036, 6, 5).translate(x, 0, 0);
+    const femur = mergePN([new THREE.CylinderGeometry(0.019, 0.019, 0.42, 6).rotateZ(Math.PI / 2), knob(-0.21), knob(0.21).translate(0, 0.022, 0), knob(0.21).translate(0, -0.022, 0)]);
+    const skull = mergePN([new THREE.SphereGeometry(0.11, 12, 10).scale(1, 0.92, 1.08), new THREE.BoxGeometry(0.1, 0.07, 0.08).translate(0, -0.085, 0.055)]);
+    const holes = mergePN([new THREE.SphereGeometry(0.03, 8, 6).translate(-0.04, -0.008, 0.1), new THREE.SphereGeometry(0.03, 8, 6).translate(0.04, -0.008, 0.1)]);
+    const ribs = mergePN([0, 1, 2, 3, 4].map(i => new THREE.TorusGeometry(0.19 - Math.abs(i - 2) * 0.018, 0.013, 5, 14, Math.PI * 1.35).rotateZ(-0.55).translate(0, 0, i * 0.085)));
+    const heaps = []; for (let i = 0; i < 6 + per(0.2); i++) { const w = wallSpot(); if (w) heaps.push({ x: w.x + w.n.x * 0.4, z: w.z + w.n.z * 0.4, nx: w.n.x, nz: w.n.z }); } hellfx.heaps = heaps;
+    const near = (m, sp, up) => { const h = heaps[(r() * heaps.length) | 0]; if (!h) return false; const a = r() * 6.3, d = r() * r() * sp; m.position.set(h.x + Math.cos(a) * d, 0.04 + Math.max(0, 1 - d / sp) * r() * up, h.z + Math.sin(a) * d); };
+    many(femur, boneM2, heaps.length * 18, m => { if (near(m, 0.8, 0.2) === false) return false; m.rotation.set(rr(-0.3, 0.3), r() * 6.3, rr(-0.35, 0.35)); m.scale.setScalar(rr(0.7, 1.2)); });
+    const sk = []; many(skull, boneM2, heaps.length * 3, m => { if (near(m, 0.55, 0.22) === false) return false; m.position.y += 0.07; m.rotation.set(rr(-0.4, 0.3), r() * 6.3, rr(-0.5, 0.5)); m.updateMatrix(); sk.push(m.matrix.clone()); });
+    const hm = many(holes, holeM, sk.length, m => { m.visible = true; }); sk.forEach((mx, i) => hm.setMatrixAt(i, mx)); hm.count = sk.length;
+    many(ribs, boneM2, heaps.length, m => { if (near(m, 0.5, 0.06) === false) return false; m.position.y = 0.1; m.rotation.set(rr(-0.2, 0.2), r() * 6.3, rr(-0.25, 0.25)); });
+    const gutM = new THREE.MeshStandardMaterial({ color: 0x561018, roughness: 0.16, emissive: 0x120103 }), meatM = new THREE.MeshStandardMaterial({ color: 0x3a070c, roughness: 0.2, emissive: 0x0c0002 });
+    const hang = [0, 1, 2].map(v => { const parts = []; for (let j = 0; j < 3 + v; j++) { const ox = (r() - 0.5) * 0.5, oz = (r() - 0.5) * 0.5, L = rr(0.35, 1.15), pts = [V3(ox, 0, oz), V3(ox + rr(-0.1, 0.1), -L * 0.6, oz + rr(-0.1, 0.1)), V3(ox + rr(0.05, 0.2), -L, oz), V3(ox + rr(0.2, 0.36), -L * rr(0.3, 0.75), oz + rr(-0.1, 0.1))]; parts.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 18, rr(0.018, 0.04), 6)); parts.push(new THREE.SphereGeometry(rr(0.04, 0.09), 8, 6).scale(1, 1.5, 1).translate(ox, -L * 0.5, oz)); } return mergePN(parts); });
+    for (let v = 0; v < 3; v++) many(hang[v], v === 1 ? meatM : gutM, per(0.08), m => { const w = wallSpot(); if (!w) return false; m.position.set(w.x + w.n.x * rr(0.3, 1.1), WH - 0.02, w.z + w.n.z * rr(0.3, 1.1)); m.rotation.y = r() * 6.3; });
+  }
+  /* fire */
+  if (HELL > 0.4) {
+    const char = new THREE.MeshStandardMaterial({ color: 0x0e0b0a, roughness: 0.7, metalness: 0.4, emissive: 0x2a0800, emissiveIntensity: 0.5 });
+    const flameT = canvasTex(128, 256, (x) => { const g = x.createRadialGradient(64, 200, 4, 64, 170, 110); g.addColorStop(0, 'rgba(255,240,180,1)'); g.addColorStop(0.3, 'rgba(255,140,20,.85)'); g.addColorStop(0.7, 'rgba(180,24,0,.4)'); g.addColorStop(1, 'rgba(90,0,0,0)'); x.fillStyle = g; x.beginPath(); x.moveTo(64, 6); x.bezierCurveTo(88, 90, 128, 150, 108, 214); x.bezierCurveTo(94, 250, 34, 250, 20, 214); x.bezierCurveTo(0, 150, 44, 100, 64, 6); x.fill(); });
+    const flameM = new THREE.SpriteMaterial({ map: flameT, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
+    for (let i = 0; i < 200 && hellfx.fires.length < 3 + per(0.06); i++) {
+      const w = wallSpot(); if (!w) continue; const x = w.x + w.n.x * 0.45, z = w.z + w.n.z * 0.45; if (hellfx.fires.some(f => Math.hypot(f.x - x, f.z - z) < 6)) continue;
+      for (let k = 0; k < 7; k++) { const d = box(rr(0.15, 0.6), rr(0.06, 0.2), rr(0.1, 0.4), char); d.position.set(x + rr(-0.4, 0.4), rr(0.04, 0.24), z + rr(-0.4, 0.4)); d.rotation.set(rr(-0.5, 0.5), r() * 6.3, rr(-0.6, 0.6)); scene.add(d); }
+      const tongues = []; for (let k = 0; k < 6; k++) { const sp = new THREE.Sprite(flameM), h = rr(0.6, 1.5) * (k < 2 ? 1.4 : 1); sp.center.set(0.5, 0.08); sp.position.set(x + rr(-0.3, 0.3), 0.08, z + rr(-0.3, 0.3)); scene.add(sp); tongues.push({ sp, h, w: h * rr(0.35, 0.55), ph: r() * 6.3 }); }
+      addProp(x, z, 0.4); hellfx.fires.push({ x, z, nx: w.n.x, nz: w.n.z, tongues });
+    }
+    for (let i = 0; i < 2; i++) { const l = new THREE.PointLight(0xff6a18, 0, 9, 1.6); scene.add(l); hellfx.lights.push(l); }
+    const N = hellfx.fires.length * 40, pos = new Float32Array(N * 3), g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    hellfx.embers = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xff8a28, size: 0.035, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); hellfx.embers.frustumCulled = false; scene.add(hellfx.embers);
+  }
+  /* the deck splits */
+  if (HELL > 0.55) {
+    const crackT = canvasTex(256, 256, (x) => { const walk = (px, py, a, w, n) => { for (let i = 0; i < n; i++) { const nx = px + Math.cos(a) * 14, ny = py + Math.sin(a) * 14; for (const [col, k] of [['rgba(160,20,0,.35)', 4.5], ['rgba(255,90,10,.9)', 1.6], ['rgba(255,220,140,1)', 0.6]]) { x.strokeStyle = col; x.lineWidth = w * k; x.beginPath(); x.moveTo(px, py); x.lineTo(nx, ny); x.stroke(); } if (r() < 0.22 && w > 1.2) walk(nx, ny, a + (r() < 0.5 ? 1 : -1) * rr(0.6, 1.2), w * 0.6, n >> 1); px = nx; py = ny; a += rr(-0.55, 0.55); w *= 0.93; } }; for (let i = 0; i < 3; i++) walk(128, 128, i * 2.1 + r(), 4, 8); });
+    hellfx.crackM = new THREE.MeshBasicMaterial({ map: crackT, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4 });
+    many(flat(), hellfx.crackM, Math.round((HELL - 0.45) * cells.length * 0.55), m => { const p = floorSpot(); m.position.set(p.x, 0.022, p.z); m.rotation.y = r() * 6.3; const k = rr(1.6, 3.4); m.scale.set(k, 1, k); });
+  }
+  /* the air itself turns the colour of an open furnace */
+  const sky = new THREE.Color(0x2a0602); scene.fog.color.lerp(sky, HELL * 0.55); scene.background.copy(scene.fog.color); hemi.groundColor.lerp(new THREE.Color(0x6a1400), HELL * 0.6); hemi.intensity *= 1 + HELL * 0.6;
+}
+function updateHell(dt, t) {
+  if (hellfx.crackM) hellfx.crackM.opacity = 0.7 + 0.3 * Math.sin(t * 1.3);
+  if (!hellfx.fires.length) return;
+  for (const f of hellfx.fires) for (const q of f.tongues) { const k = 0.75 + 0.25 * Math.sin(t * 11 + q.ph) + 0.18 * Math.sin(t * 23 + q.ph * 3); q.sp.scale.set(q.w * (1.1 - k * 0.2), q.h * k, 1); }
+  const near = hellfx.fires.map(f => [(f.x - player.pos.x) ** 2 + (f.z - player.pos.z) ** 2, f]).sort((a, b) => a[0] - b[0]);
+  hellfx.lights.forEach((l, i) => { const f = near[i] && near[i][0] < 400 ? near[i][1] : null; if (!f) { l.intensity = 0; return; } l.position.set(f.x, 0.9, f.z); l.intensity = 9 + 3 * Math.sin(t * 13 + i * 2) + 2 * Math.sin(t * 29 + i); });
+  const a = hellfx.embers.geometry.attributes.position.array;
+  for (let i = 0; i < a.length; i += 3) { const n = i / 3, f = hellfx.fires[(n / 40) | 0], u = (t * (0.25 + (n % 7) * 0.05) + n * 0.137) % 1; a[i] = f.x + Math.sin(n * 7.1 + u * 5) * (0.1 + u * 0.5); a[i + 1] = 0.2 + u * (WH - 0.3); a[i + 2] = f.z + Math.cos(n * 3.3 + u * 4) * (0.1 + u * 0.5); }
+  hellfx.embers.geometry.attributes.position.needsUpdate = true;
 }
 function buildDressing() {
   const rr = () => mr();
@@ -1183,6 +1264,7 @@ function updateWorld(dt, t) {
   }
   // pickups
   for (const p of pickups) if (p.alive && !p.fly) { p.g.rotation.y += dt * 1.6; p.g.position.y = 0.7 + Math.sin(t * 2 + p.x) * 0.08; }
+  updateHell(dt, t);
   // dust
   const a = dust.pos; for (let i = 0; i < a.length; i += 3) { a[i] += Math.sin(t * 0.4 + i) * dt * 0.05; a[i + 1] += dt * 0.03; if (a[i + 1] > WH) a[i + 1] = 0; }
   dust.pts.position.set(Math.round(cam.x / 22) * 22, 0, Math.round(cam.z / 22) * 22);
@@ -1257,7 +1339,7 @@ function initWorld() {
   scene.remove(ground); scene.remove(shadowCatcher);
   key.castShadow = false; key.intensity = 0; rimR.intensity = 0; rimB.intensity = 0; underGlow.intensity = 0; underGlow.visible = false;
   { const T = SD.theme, bg = new THREE.Color(T.bg).lerp(new THREE.Color(IP.fog), INFQ * 0.8); scene.fog = new THREE.FogExp2(bg, T.dens * (1 + INFQ * 0.25)); scene.background = bg; scene.environmentIntensity = 0.05; hemi.color.set(T.hemi[0]).lerp(new THREE.Color(IP.hemi), INFQ * 0.75); hemi.groundColor.set(T.hemi[1]).lerp(new THREE.Color(IP.ground), INFQ * 0.75); hemi.intensity = T.hemi[2] * (1 + INFQ * 0.9); }
-  buildMaze(); placeSecrets(); buildShip(); buildInfestation(); buildSecretSlabs(); buildDressing(); buildCrew();
+  buildMaze(); placeSecrets(); buildShip(); buildInfestation(); buildSecretSlabs(); buildDressing(); buildCrew(); buildHell();
   const fl = new THREE.SpotLight(new THREE.Color(0xdfe8ff).lerp(new THREE.Color(INFBLOOD ? 0xffc8b8 : 0xe8f4b8), INFQ * 0.7), 48, 36, 0.5, 0.85, 1.3); fl.position.set(0.12, -0.02, 1.3); fl.target.position.set(0, 0, -6); camera.add(fl); camera.add(fl.target);
   const bf = new THREE.PointLight(0xaab8ff, 7, 11, 1.6); bf.position.set(0, 2.6, 1.4); root.add(bf);
   const bf2 = new THREE.PointLight(0xc8b4ff, 6, 10, 1.6); bf2.position.set(0, 2.4, 0.8); bRoot.add(bf2);
@@ -5737,7 +5819,7 @@ function glueInit() {}
 window.addEventListener('error', e => { try { toast('ERROR: ' + String(e.message).slice(0, 90), 8000); } catch (_) {} });
 renderer.debug.onShaderError = (gl, prog, vs, fs) => { try { toast('SHADER ERROR (see console)', 10000); } catch (_) {} };
 
-window.__fps = { dust, lv, exit: () => ({ EXIT, exitT }), oddities, spawnOdd, wd, ch, mid, brute, dg, fog, damageFog,  secrets, openSecret, bRoot, get gStage() { return gStage; }, hatches, ma, worm, updateWorm, get cineT() { return cineT; }, set cineT(v) { cineT = v; }, get barrels() { return barrels; }, explodeBarrel, renderer, losClear, solidAt, summonCeiling, fireNova, get score() { return score; }, addScore, DIFFS, setDiff, endGame, wst, WEAPONS, switchTo, tryFire, giveAll() { wst.owned.shotgun = wst.owned.plasma = true; wst.ammo.shells = 20; wst.ammo.cells = 60; hudKey = ''; }, bolts, makeLoot, pickups, damageBrute, brute, infected, spawnInfected, killInfected, grid, flow, doorState, pickups, wakeBrute, startMain, resetWorld, get gStage() { return gStage; }, boss, player, skitters, huggers, spawnHugger, INF, sloughs, spawnSlough, shellbacks, spawnShellback, hc, get hugOn() { return hugOn; }, shootPlayer, spawnSkitter, begin, damageBoss, hurtPlayer, get state() { return state; }, camera, scene, CS, MW, MH, cellCenter, HALL, REACT };
+window.__fps = { hellfx, dust, lv, exit: () => ({ EXIT, exitT }), oddities, spawnOdd, wd, ch, mid, brute, dg, fog, damageFog,  secrets, openSecret, bRoot, get gStage() { return gStage; }, hatches, ma, worm, updateWorm, get cineT() { return cineT; }, set cineT(v) { cineT = v; }, get barrels() { return barrels; }, explodeBarrel, renderer, losClear, solidAt, summonCeiling, fireNova, get score() { return score; }, addScore, DIFFS, setDiff, endGame, wst, WEAPONS, switchTo, tryFire, giveAll() { wst.owned.shotgun = wst.owned.plasma = true; wst.ammo.shells = 20; wst.ammo.cells = 60; hudKey = ''; }, bolts, makeLoot, pickups, damageBrute, brute, infected, spawnInfected, killInfected, grid, flow, doorState, pickups, wakeBrute, startMain, resetWorld, get gStage() { return gStage; }, boss, player, skitters, huggers, spawnHugger, INF, sloughs, spawnSlough, shellbacks, spawnShellback, hc, get hugOn() { return hugOn; }, shootPlayer, spawnSkitter, begin, damageBoss, hurtPlayer, get state() { return state; }, camera, scene, CS, MW, MH, cellCenter, HALL, REACT };
 
 /* =========================================================================
    SPRITE BAKE  (open fps.html?bake)  -- renders the 3D creatures into 8-direction sprite atlases for the 2D version
