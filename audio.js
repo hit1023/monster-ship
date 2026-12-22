@@ -64,7 +64,14 @@ export const sfx = {
   boss() { try { nz(0.5, 1800, 120, 0.7, { rev: 0.8 }); osc(120, 32, 0.6, 0.7, 'sawtooth', { dist: 3, lp: 900 }); } catch (e) {} },
   charge() { try { osc(120, 900, 0.5, 0.2, 'sawtooth', { dist: 2, lp: 1800, rev: 0.4 }); nz(0.5, 300, 3000, 0.15, { type: 'bandpass', q: 3 }); } catch (e) {} },
   hurt() { try { nz(0.2, 900, 120, 0.7, { rev: 0.2 }); osc(110, 40, 0.28, 0.6, 'sine'); vocal(180, 110, 0.3, 0.2, O, { type: 'sawtooth' }); } catch (e) {} },
-  squeak(v = 1) { try { osc(2400, 700, 0.14, 0.12 * v, 'sawtooth', { vib: 40, vibd: 200, lp: 5000, rev: 0.3 }); } catch (e) {} },
+  // a dog that is after you: two sharp barks, or a growl into one hard bark just before it pounces
+  bark(v = 1, warn = false) { try {
+    const F = [[750, 560, 5, 1], [1350, 1100, 6, 0.8], [2600, 2300, 8, 0.3]], j = 0.9 + Math.random() * 0.2, k = Math.max(0.15, v);
+    const one = (at, f, g) => { vocal(f * j, f * 0.55 * j, 0.14, g * k, F, { rough: 38, dist: 5, atk: 0.006, hold: 0.45, breath: 2200, at, rev: 0.45 }); nz(0.07, 2600, 900, 0.3 * g * k, { type: 'bandpass', q: 1.4, at }); };
+    if (warn) { vocal(110 * j, 90 * j, 0.36, 0.5 * k, O, { rough: 30, dist: 5, breath: 700 }); one(0.36, 520, 0.95); } else { one(0, 430, 0.75); one(0.21, 400, 0.7); }
+  } catch (e) {} },
+  squeak(v = 1) { try { vocal(430, 260, 0.34, 0.3 * v, I, { rough: 58, dist: 5, atk: 0.01, breath: 2600, rev: 0.4 }); } catch (e) {} },   // a harsh short shriek: the warning before an attack
+  splat(v = 1) { try { nz(0.06, 2600, 500, 0.5 * v, { type: 'bandpass', q: 1.5 }); nz(0.5, 900, 90, 0.55 * v, { rev: 0.35 }); osc(140, 36, 0.3, 0.5 * v, 'sine'); for (let i = 0; i < 3; i++) nz(0.07, 1500 - i * 300, 250, 0.22 * v, { type: 'bandpass', q: 6, at: 0.07 + i * 0.07 + Math.random() * 0.03 }); vocal(150, 62, 0.4, 0.22 * v, O, { rough: 24, dist: 4, breath: 500 }); } catch (e) {} },   // something soft bursts
   bite(v = 1) { try { nz(0.1, 3500, 600, 0.35 * v, { type: 'bandpass', q: 2 }); osc(180, 70, 0.1, 0.3 * v, 'square', { lp: 800 }); } catch (e) {} },
   die() { try { osc(280, 30, 1.6, 0.5, 'sawtooth', { dist: 2.5, lp: 1200, rev: 0.7 }); nz(1.4, 1500, 100, 0.5, { rev: 0.7 }); } catch (e) {} },
   thud(v = 1) { try { osc(75, 22, 0.6, 0.9 * v, 'sine'); nz(0.4, 600, 60, 0.6 * v, { rev: 0.4 }); } catch (e) {} },
@@ -93,7 +100,7 @@ export const sfx = {
         vocal(340 * j, 190, 0.2, 0.7 * v, A, { rough: 60, dist: 5, atk: 0.008 }); vocal(300 * j, 150, 0.26, 0.7 * v, A, { rough: 60, dist: 5, atk: 0.008, at: 0.3 }); vocal(110, 70, 0.8, 0.4 * v, O, { rough: 30, dist: 4, at: 0.55, breath: 1200 }); return;
       }
       if (kind === 'runner') {
-        if (mode === 'die') { vocal(900 * j, 200, 0.6, 0.4 * v, I, { rough: 50, dist: 4 }); return; }
+        if (mode === 'die') { vocal(260 * j, 70, 0.8, 0.55 * v, A, { rough: 36, dist: 5, breath: 800 }); sfx.splat(v * 0.6); return; }
         vocal(520 * j, 1100 * j, mode === 'attack' ? 0.3 : 0.5, 0.4 * v, I, { vib: 14, vibd: 0.06, rough: 35, dist: 4, breath: 4000 }); return;
       }
       if (kind === 'walker') {
@@ -101,11 +108,11 @@ export const sfx = {
         vocal(mode === 'attack' ? 160 * j : 100 * j, mode === 'attack' ? 70 : 60, mode === 'idle' ? 1.1 : 0.8, 0.5 * v, O, { rough: 24, dist: 4, breath: 700 }); return;
       }
       if (kind === 'spitter' || kind === 'spore') {
-        if (mode === 'die') { osc(900, 120, 1.0, 0.25 * v, 'sine', { vib: 9, vibd: 80, rev: 0.8 }); nz(0.8, 2200, 300, 0.2 * v, { rev: 0.6 }); return; }
+        if (mode === 'die') { sfx.splat(v); vocal(190, 55, 1.0, 0.4 * v, O, { rough: 20, dist: 4, breath: 600, rev: 0.6 }); return; }
         osc(520 * j, 480 * j, 0.9, 0.18 * v, 'sine', { vib: 5, vibd: 25, rev: 0.8 }); osc(780 * j, 700 * j, 0.9, 0.12 * v, 'triangle', { vib: 7, vibd: 40, rev: 0.8, at: 0.05 }); if (mode !== 'idle') nz(0.5, 4000, 900, 0.12 * v, { type: 'bandpass', q: 3, rev: 0.5 }); return;
       }
       if (kind === 'brood' || kind === 'skitter') {
-        if (mode === 'die') { nz(0.5, 6000, 500, 0.4 * v, { type: 'bandpass', q: 1.5, rev: 0.3 }); osc(2200, 300, 0.4, 0.15 * v, 'sawtooth', { vib: 60, vibd: 300 }); return; }
+        if (mode === 'die') { sfx.splat(v); return; }
         for (let i = 0; i < (mode === 'idle' ? 3 : 6); i++) nz(0.04, 6000, 2500, 0.3 * v, { type: 'bandpass', q: 6, at: i * 0.05 + Math.random() * 0.02 }); if (mode === 'attack') osc(1800, 900, 0.15, 0.2 * v, 'sawtooth', { vib: 50, vibd: 200 }); return;
       }
       sfx.groan(mode === 'die', v);
@@ -135,16 +142,17 @@ export const sfx = {
     else { osc(196, 70, 1.8, 0.3, 'sawtooth', { dist: 2, lp: 700, rev: 0.9 }); osc(185, 66, 1.8, 0.2, 'sawtooth', { dist: 2, lp: 700, rev: 0.9, at: 0.03 }); nz(1.6, 900, 80, 0.2, { rev: 0.9 }); }
   } catch (e) {} },
   groan(dying, v = 1) { try { vocal(dying ? 170 : 120, dying ? 55 : 80, dying ? 1.0 : 0.6, 0.4 * v, O, { rough: 26, dist: 3, breath: 700 }); } catch (e) {} },
-  roar(big) { try {
+  roar(big, p = 1) { try {
+    const voc = (a, b, d, g, f, o) => vocal(a * p, b * p, d, g, f, o);
     const L = big ? 3.2 : 2.0, k = big ? 1 : 0.75, W = [[420, 800, 6, 1], [900, 1100, 7, 0.7], [2400, 1900, 9, 0.25]], OO = [[800, 380, 6, 1], [1100, 700, 7, 0.6], [2400, 2200, 9, 0.2]];
     nz(0.03, 6000, 1500, 0.7, { type: 'highpass' });
-    vocal(70, 120, L * 0.28, 1.0 * k, W, { rough: 22, dist: 6, vib: 5, hold: 0.9, atk: 0.06, breath: 900, rev: 0.9 });                   // "WA" : rises with the mouth opening
-    vocal(120, 56, L * 0.75, 1.0 * k, OO, { rough: 16, dist: 7, vib: 4.5, hold: 0.5, atk: 0.05, at: L * 0.26, breath: 700, rev: 1.0 });   // "OOO" : long fall
-    vocal(60, 40, L, 0.8 * k, [[200, 160, 4, 1]], { rough: 10, dist: 4, vib: 3, hold: 0.6, rev: 0.8 });                                   // chest
+    voc(70, 120, L * 0.28, 1.0 * k, W, { rough: 22, dist: 6, vib: 5, hold: 0.9, atk: 0.06, breath: 900, rev: 0.9 });                   // "WA" : rises with the mouth opening
+    voc(120, 56, L * 0.75, 1.0 * k, OO, { rough: 16, dist: 7, vib: 4.5, hold: 0.5, atk: 0.05, at: L * 0.26, breath: 700, rev: 1.0 });   // "OOO" : long fall
+    voc(60, 40, L, 0.8 * k, [[200, 160, 4, 1]], { rough: 10, dist: 4, vib: 3, hold: 0.6, rev: 0.8 });                                   // chest
     osc(44, 26, L, 0.9 * k, 'sine', { atk: 0.15, rev: 0.5 });                                                                            // earth-shaking sub
     osc(88, 40, L * 0.9, 0.35 * k, 'sawtooth', { dist: 3, lp: 260, atk: 0.1 });
     nz(L, 1800, 120, 0.7 * k, { rev: 1.0, atk: 0.1 });
-    if (big) { for (let i = 0; i < 6; i++) nz(0.35, 900, 80, 0.5, { at: 0.4 + i * 0.4, atk: 0.02, rev: 0.7 }); vocal(520, 130, 1.4, 0.22, [[900, 1500, 8, 1], [2300, 2000, 9, 0.4]], { rough: 50, dist: 4, at: 0.5, rev: 0.7 }); }
+    if (big) { for (let i = 0; i < 6; i++) nz(0.35, 900, 80, 0.5, { at: 0.4 + i * 0.4, atk: 0.02, rev: 0.7 }); voc(520, 130, 1.4, 0.22, [[900, 1500, 8, 1], [2300, 2000, 9, 0.4]], { rough: 50, dist: 4, at: 0.5, rev: 0.7 }); }
   } catch (e) {} },
 };
 

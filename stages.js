@@ -54,13 +54,15 @@ const MAP_D = { w: 39, h: 23, hall: { x0: 16, z0: 9, x1: 22, z1: 13 }, react: { 
 const MAP_E = { w: 25, h: 33, hall: { x0: 9, z0: 14, x1: 15, z1: 18 }, react: { x0: 8, z0: 1, x1: 16, z1: 5 }, spawn: { x0: 10, z0: 27, x1: 14, z1: 29 } };
 const MAP_F = { w: 41, h: 25, hall: { x0: 17, z0: 10, x1: 23, z1: 14 }, react: { x0: 15, z0: 1, x1: 25, z1: 6 }, spawn: { x0: 18, z0: 19, x1: 22, z1: 21 } };
 
-/* boss ids: 0 CREATURE-01, 1 DUNE WORM, 2 MANY-ARM, 3 WIDOW, 4 CHOIR, 5 WARDEN, 6 HELLCAT.
+/* boss ids: 0 CREATURE-01, 1 DUNE WORM, 2 MANY-ARM, 3 WIDOW, 4 CHOIR, 5 WARDEN, 6 HELLCAT, 7 SPACE DRAGON (the last stage only).
    mid ids: 0 BRUTE, 1 GORGER, 2 PALE THING, 3 SKIN-WALKER, 4 BUTTERFLY.
    The 12 entries below are the maps and themes of one lap; they repeat forever with a new seed (stage 13 is lap 2 of entry 1, and so on up to stage 50 and beyond).
    Bosses are not stored here: a real boss waits at every stage that is a multiple of 3 (3, 6, 9, ...), picked from BOSS_ORDER, and every other stage ends when its mid-boss dies (bossless)
    and is about a bigger crowd of small enemies instead.  The mid-boss of a map shifts by one each lap so a repeated map does not repeat its monster. */
 const BOSS_ORDER = [2, 1, 3, 0, 5, 4, 6];   // MANY-ARM, DUNE WORM, WIDOW, CREATURE-01, WARDEN, CHOIR, HELLCAT, then around again (a lap of the order is 21 stages)
-export const bossFor = n => (n > 1 && n % 3 === 0) ? BOSS_ORDER[(n / 3 - 1) % BOSS_ORDER.length] : -1;
+/* The last stage of the game: clearing it plays the end roll (credits.js). Raise this number when you add stages. */
+export const FINAL_STAGE = 50;
+export const bossFor = n => n === FINAL_STAGE ? 7 : (n > 1 && n % 3 === 0) ? BOSS_ORDER[(n / 3 - 1) % BOSS_ORDER.length] : -1;
 export const STAGES = [
   { id: 'derelict', title: 'DERELICT', sub: 'The ship is overrun.',
     layout: { type: 'maze', seed: 1337, braid: 0.9 }, react: 'small', size: WIDE_MAP,
@@ -100,7 +102,21 @@ export const STAGES = [
     theme: { bg: 0x060205, dens: 0.05, hemi: [0x5a2a48, 0x180810, 0.6], wall: 0xf0c8d8, floor: 0xd8a8bc, ceil: 0xa87890, exposure: 0.82 }, skin: { h: 0.93, s: 1.1, glow: 0xff3a60 } },
 ];
 
+/* THE LAST STAGE: a maze-free run of three rooms. The hall where two mid-bosses wait, then one huge bare hold for the last boss. */
+const NEST_MAP = { w: 29, h: 33, hall: { x0: 8, z0: 18, x1: 20, z1: 24 }, react: { x0: 3, z0: 1, x1: 25, z1: 13 }, spawn: { x0: 12, z0: 28, x1: 16, z1: 30 } };
+function dragonHold() {
+  const m = Array.from({ length: NEST_MAP.h }, () => Array(NEST_MAP.w).fill('#')), r = (o) => carve(m, o.x0, o.z0, o.x1, o.z1);
+  r(NEST_MAP.react); r(NEST_MAP.hall); r(NEST_MAP.spawn);
+  carve(m, 14, 15, 14, 17); carve(m, 14, 25, 14, 27);
+  carve(m, 3, 21, 7, 21); carve(m, 21, 21, 25, 21); carve(m, 3, 21, 3, 29); carve(m, 25, 21, 25, 29); carve(m, 3, 29, 11, 29); carve(m, 17, 29, 25, 29);
+  m[14][14] = 'D';
+  return m.map(v => v.join(''));
+}
+const LAST_STAGE = { id: 'hold', mid: 0, title: "THE DRAGON'S HOLD", sub: 'Nothing else is left alive down here.',
+  theme: { bg: 0x080403, dens: 0.028, hemi: [0x807068, 0x160a08, 0.6], wall: 0xc0a898, floor: 0xb09888, ceil: 0x887468, exposure: 0.78 }, skin: { h: 0.04, s: 0.8, glow: 0xff5030 } };
+
 function baseStageDef(n) {
+  if (n === FINAL_STAGE) return { ...LAST_STAGE, n, boss: 7, bossless: false, twin: true, layout: { type: 'ascii', rows: dragonHold(), braid: 0.9 }, size: { w: NEST_MAP.w, h: NEST_MAP.h }, rects: { hall: { ...NEST_MAP.hall }, react: { ...NEST_MAP.react }, spawn: { ...NEST_MAP.spawn } } };
   const boss = bossFor(n);
   let idx = (n - 1) % STAGES.length;
   if (boss === 1) idx = STAGES.findIndex(s => s.id === 'hull');   // the worm needs the open yard whatever lap it comes on
@@ -108,15 +124,13 @@ function baseStageDef(n) {
   const react = base.react === 'wide' ? WIDE_REACT : SMALL_REACT;
   const layout = base.layout.type === 'maze' ? { ...base.layout, seed: base.layout.seed + lap * 7919, braid: Math.max(0.5, base.layout.braid - lap * 0.05) } : base.layout;
   const m = base.size, mid = ((base.mid || 0) + lap) % 5;
-  return { ...base, n, mid, boss: boss < 0 ? 0 : boss, bossless: boss < 0, layout, size: m ? { w: m.w, h: m.h } : { w: N, h: N }, rects: m ? { hall: { ...m.hall }, react: { ...m.react }, spawn: { ...m.spawn } } : { hall: { ...HALL }, react: { ...react }, spawn: { ...SPAWN } } };
+  return { ...base, n, mid, boss: boss < 0 ? 0 : boss, bossless: boss < 0, twin: boss < 0 && n % 10 === 0, layout, size: m ? { w: m.w, h: m.h } : { w: N, h: N }, rects: m ? { hall: { ...m.hall }, react: { ...m.react }, spawn: { ...m.spawn } } : { hall: { ...HALL }, react: { ...react }, spawn: { ...SPAWN } } };
 }
 
 /* MAPS MADE IN THE EDITOR (/admin/editor.html).
    A map is data like any other stage: ascii rows, the three key rooms, and a look / mid-boss / boss that may be "auto" (theme -1, mid -1, boss -2: whatever the stage number would have had).
    Two ways in: "PUBLISH" in the editor stores it on the server for one stage number (fetched below, so it replaces that stage for everyone),
    and "TEST PLAY" puts it in localStorage "c3d.custom" and opens the game with #custom (played alone, never counted). */
-/* The last stage of the game: clearing it plays the end roll (credits.js). Raise this number when you add stages. */
-export const FINAL_STAGE = 50;
 const okMap = c => {
   try { return c && Array.isArray(c.rows) && c.rows.length === c.h && c.rows.every(r => typeof r === 'string' && r.length === c.w) && c.hall && c.react && c.spawn; } catch (e) { return false; }
 };
@@ -129,8 +143,8 @@ export function customMap() {
 }
 export function customDef(c, n = Math.max(1, c.level | 0 || 1)) {
   const auto = baseStageDef(n), base = c.theme >= 0 ? STAGES[Math.min(STAGES.length - 1, c.theme | 0)] : auto;
-  const boss = c.boss === -2 || c.boss === undefined ? (auto.bossless ? -1 : auto.boss) : (c.boss >= 0 && c.boss <= 6 ? c.boss : -1);
-  return { ...base, n, id: 'custom', title: String(c.name || 'CUSTOM MAP').toUpperCase().slice(0, 24), sub: 'A custom map.', mid: c.mid >= 0 ? Math.min(4, c.mid | 0) : auto.mid, boss: boss < 0 ? 0 : boss, bossless: boss < 0,
+  const boss = c.boss === -2 || c.boss === undefined ? (auto.bossless ? -1 : auto.boss) : (c.boss >= 0 && c.boss <= 7 ? c.boss : -1);
+  return { ...base, n, id: 'custom', twin: false, title: String(c.name || 'CUSTOM MAP').toUpperCase().slice(0, 24), sub: 'A custom map.', mid: c.mid >= 0 ? Math.min(4, c.mid | 0) : auto.mid, boss: boss < 0 ? 0 : boss, bossless: boss < 0,
     layout: { type: 'ascii', rows: c.rows, braid: 0.9 }, size: { w: c.w, h: c.h }, rects: { hall: { ...c.hall }, react: { ...c.react }, spawn: { ...c.spawn } }, custom: true };
 }
 const OFFICIAL = new Map();   // stage number -> published map
