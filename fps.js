@@ -1295,9 +1295,10 @@ function drawMap(t) {
 }
 
 /* ---------------------------------------------------------------- ambience */
-let ambOn = false;
+let ambOn = false, bgmOn = false;
 function startAmbience() {
-  if (ambOn) return; ambOn = true; music.start(bgmTheme());
+  if (!bgmOn) { bgmOn = true; music.start(bgmTheme()); }   // the end screen stops the music: a retry has to start it again
+  if (ambOn) return; ambOn = true;
   const ev = () => { try { const r = Math.random(); if (r < 0.14) sfx.thud(0.25); else if (r < 0.26) sfx.door(); else if (r < 0.36) sfx.squeak(0.4); else if (r < 0.48) sfx.vent(0.8); else if (r < 0.58) sfx.creak(0.8); else if (r < 0.68) sfx.spark(0.7); else if (r < 0.78) sfx.whisper(0.9); else if (INF > 0.25 && r < 0.92) { sfx.drip(1); setTimeout(() => sfx.drip(0.7), 380); } else if (INF > 0.25) sfx.squelch(0.7); else sfx.drip(0.7); } catch (e) {} setTimeout(ev, 6000 + Math.random() * 10000); };
   setTimeout(ev, 5000);
 }
@@ -1590,7 +1591,7 @@ function spawnInfected(kind, c) {
 let _mt = 0;
 const BGM_POOL = ['derelict', 'machine', 'cryo', 'wasteland', 'midfight'];
 function bgmTheme() { if (INF > 0.55) return STAGE % 2 ? 'infested' : 'swamp'; return BGM_POOL[(STAGE - 1) % BGM_POOL.length]; }
-function musicTick() { const n = performance.now(); if (n - _mt < 400) return; _mt = n; let near = 0; for (const e of infected) if (!e.dead && e.state === 'chase' && Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z) < 18) near++; music.setTheme(gStage === 'main' ? ([null, 'boss', 'boss2', 'boss3'][SD.boss % 3 + 1] || 'boss') : bgmTheme()); music.setIntensity(Math.min(1, 0.2 + near * 0.18 + (gStage === 'main' ? 0.4 : 0))); }
+function musicTick() { const n = performance.now(); if (n - _mt < 400) return; _mt = n; let near = 0; for (const e of infected) if (!e.dead && e.state === 'chase' && Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z) < 18) near++; for (const list of [oddities, shellbacks, sloughs, huggers, skitters]) for (const e of list) if (e.awake !== false && Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z) < 14) near++; music.setTheme(gStage === 'main' ? ([null, 'boss', 'boss2', 'boss3'][SD.boss % 3 + 1] || 'boss') : bgmTheme()); music.setIntensity(Math.min(1, 0.2 + near * 0.18 + (gStage === 'main' ? 0.4 : 0))); }
 function aliveInfected() { let n = 0; for (const e of infected) if (!e.dead) n++; return n; }
 function alertInfected(e) { if (e.state !== 'chase') { e.state = 'chase'; e.lose = 0; sfx.voice(VK[e.kind] || 'walker', 'alert', Math.max(0.35, vdist3(e.pos))); } for (const o of infected) if (!o.dead && o.state !== 'chase' && Math.hypot(o.pos.x - e.pos.x, o.pos.z - e.pos.z) < 9) { o.state = 'chase'; o.lose = 0; } }
 function killInfected(e) {
@@ -3798,7 +3799,7 @@ function begin() {
   try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => { softLock = true; }); } catch (e) { softLock = true; }
 }
 function endGame(win) {
-  state = 'over'; mouseDown = false; music.stop(); try { document.exitPointerLock(); } catch (e) {}
+  state = 'over'; mouseDown = false; music.stop(); bgmOn = false; try { document.exitPointerLock(); } catch (e) {}
   const acc = shotsF ? Math.min(100, Math.round(shotsH / shotsF * 100)) : 0;
   track('end', { mode: '3d', stage: STAGE, diff: diffKey, win: !!win, t: Math.round(playTime * 10) / 10, kills, acc, score: Math.round(score), x: Math.round(player.pos.x * 10) / 10, z: Math.round(player.pos.z * 10) / 10 });
   $('endTitle').textContent = win ? 'STAGE ' + STAGE + ' CLEAR' : 'YOU DIED';
