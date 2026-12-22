@@ -1,17 +1,18 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ja">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
-<title>MONSTER SHIP / Map editor</title>
+<title>MONSTER SHIP / マップエディタ</title>
 <style>
   :root{ --bg:#0f0d0a; --card:#191611; --card2:#14120e; --line:#2c271e; --ink:#ece4d4; --dim:#8f8570; --hl:#e4e98a; --red:#ff6a4a; --ok:#8fd49a; --warn:#f0c060; }
   *{box-sizing:border-box;scrollbar-color:#3a3427 #0f0d0a;scrollbar-width:thin}
-  html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:13px/1.5 ui-monospace,"SF Mono",Menlo,Consolas,monospace;-webkit-font-smoothing:antialiased}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:13px/1.5 ui-monospace,"SF Mono",Menlo,Consolas,"Hiragino Sans","Yu Gothic UI",Meiryo,monospace;-webkit-font-smoothing:antialiased}
   body{display:grid;grid-template-columns:262px 1fr 312px;grid-template-rows:52px 1fr;height:100vh;overflow:hidden}
   header{grid-column:1/4;display:flex;align-items:center;gap:18px;padding:0 20px;border-bottom:1px solid var(--line);background:var(--card2)}
   header h1{margin:0;font-size:13px;letter-spacing:.2em} header h1 b{color:var(--hl)}
+  header h1,header a,header button{white-space:nowrap;flex:none} #name{min-width:0} @media (max-width:700px){ #pos{display:none} header{gap:10px;padding:0 10px} }
   header a{color:var(--dim);text-decoration:none;font-size:11px;letter-spacing:.14em} header a:hover{color:var(--ink)}
   header .sp{flex:1} #pos{color:var(--dim);font-size:11px;letter-spacing:.1em;min-width:170px;text-align:right}
   aside{overflow:auto;padding:16px;border-right:1px solid var(--line);background:var(--card2)} aside.r{border-right:0;border-left:1px solid var(--line)}
@@ -33,64 +34,78 @@
   .kv{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;font-size:11px;color:var(--dim)} .kv b{color:var(--ink);font-weight:500;text-align:right}
   textarea{width:100%;height:160px;background:#14110c;border:1px solid var(--line);border-radius:8px;color:var(--ink);font:11px/1.4 ui-monospace,Menlo,monospace;padding:8px;resize:vertical}
   .slot{display:flex;gap:6px;margin-bottom:6px} .slot button:first-child{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .slot button:last-child{flex:0 0 36px;text-align:center}
+  #help{max-width:520px;width:calc(100% - 32px);background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:22px 24px;line-height:1.8} #help::backdrop{background:#000a}
+  #help ol{padding-left:20px;margin:0 0 14px} #help li{margin-bottom:8px} #help b{color:var(--hl)}
   .hint{font-size:10px;color:var(--dim);line-height:1.7;margin-top:10px}
   @media (max-width:1000px){ body{grid-template-columns:1fr;grid-template-rows:52px auto 60vh auto;overflow:auto;height:auto} header{grid-column:1} aside{border:0} }
 </style>
 </head>
 <body>
 <header>
-  <h1><b>//</b> MAP EDITOR</h1>
-  <input id="name" style="max-width:220px" value="MY MAP" maxlength="24" spellcheck="false">
+  <h1><b>//</b> マップエディタ</h1>
+  <input id="name" style="max-width:220px" value="MY MAP" title="マップの名前" maxlength="24" spellcheck="false">
   <span class="sp"></span><span id="pos">&nbsp;</span>
-  <a href="/admin/">DASHBOARD</a>
+  <button id="bHelp">使い方</button><a href="/admin/">管理トップ</a>
 </header>
 
+<dialog id="help">
+  <h2>使い方</h2>
+  <ol>
+    <li><b>土台を作る</b>: 左の「自動で作る」を押すと迷路ができます。押すたびに形が変わります。</li>
+    <li><b>直す</b>: 「床(道)」で左ドラッグすると道が増え、右ドラッグで壁に戻ります。間違えたら「元に戻す」。</li>
+    <li><b>部屋を動かす</b>(必要なら): 「スタート」「中央広間」「ボス部屋」を選び、置きたい場所をドラッグします。</li>
+    <li><b>試す</b>: 右の「問題チェック」を見てから「3Dで遊ぶ」。</li>
+    <li><b>保存・公開</b>: 「保存」で残せます。「公開する」を押すと、本編の指定ステージがこのマップになります。</li>
+  </ol>
+  <button id="bHelpClose" class="pri">閉じる</button>
+</dialog>
+
 <aside>
-  <h2>TOOLS</h2>
+  <h2>道具</h2>
   <div class="grid2" id="tools">
-    <button data-t="floor" class="on">FLOOR <kbd>F</kbd></button>
-    <button data-t="wall">WALL <kbd>W</kbd></button>
-    <button data-t="spawn"><span class="sw" style="background:#5fbf7a"></span>START <kbd>S</kbd></button>
-    <button data-t="hall"><span class="sw" style="background:#5f8fd0"></span>HALL <kbd>H</kbd></button>
-    <button data-t="react"><span class="sw" style="background:#d0553c"></span>REACTOR <kbd>R</kbd></button>
-    <button data-t="line">LINE <kbd>L</kbd></button>
+    <button data-t="floor" class="on">床(道) <kbd>F</kbd></button>
+    <button data-t="wall">壁 <kbd>W</kbd></button>
+    <button data-t="spawn"><span class="sw" style="background:#5fbf7a"></span>スタート <kbd>S</kbd></button>
+    <button data-t="hall"><span class="sw" style="background:#5f8fd0"></span>中央広間 <kbd>H</kbd></button>
+    <button data-t="react"><span class="sw" style="background:#d0553c"></span>ボス部屋 <kbd>R</kbd></button>
+    <button data-t="line">直線 <kbd>L</kbd></button>
   </div>
-  <div class="hint">Left drag paints, right drag erases. START / HALL / REACTOR are dragged as rectangles. The door is placed for you under the reactor, in the start column.</div>
-  <h2>BRUSH</h2>
-  <div class="grid2" id="brush"><button data-b="1" class="on">1 CELL</button><button data-b="2">2 CELLS</button><button data-b="3">3 CELLS</button><button id="mirror">MIRROR LEFT/RIGHT</button></div>
-  <h2>MAP</h2>
-  <label>SIZE (odd numbers)<div class="row"><input id="w" type="number" min="21" max="61" step="2" value="31"><input id="h" type="number" min="21" max="49" step="2" value="23"></div></label>
-  <div class="row" style="margin-bottom:8px"><label style="margin:0">SEED<input id="seed" type="number" value="1337"></label><label style="margin:0">LOOPS<input id="braid" type="number" min="0" max="1" step="0.05" value="0.85"></label></div>
-  <div class="grid2"><button id="bGen" class="pri">NEW MAZE</button><button id="bClear" class="dng">CLEAR</button></div>
-  <div class="grid2" style="margin-top:8px"><button id="bUndo">UNDO <kbd>Z</kbd></button><button id="bRedo">REDO <kbd>Y</kbd></button></div>
-  <h2>VIEW</h2>
-  <label>ZOOM<input id="zoom" type="range" min="8" max="34" value="18"></label>
-  <div class="grid2"><button id="bPath" class="on">ROUTE</button><button id="bDead" class="on">DEAD ENDS</button></div>
+  <div class="hint">左ドラッグで描く、右ドラッグで消す。スタート・中央広間・ボス部屋は、ドラッグして四角で置き直します。最後の扉(D)はボス部屋の下に自動で付きます。</div>
+  <h2>筆の太さ</h2>
+  <div class="grid2" id="brush"><button data-b="1" class="on">1マス</button><button data-b="2">2マス</button><button data-b="3">3マス</button><button id="mirror">左右対称</button></div>
+  <h2>迷路の自動作成</h2>
+  <label>大きさ 横 x 縦 (奇数)<div class="row"><input id="w" type="number" min="21" max="61" step="2" value="31"><input id="h" type="number" min="21" max="49" step="2" value="23"></div></label>
+  <div class="row" style="margin-bottom:8px"><label style="margin:0">形の番号<input id="seed" type="number" value="1337"></label><label style="margin:0">抜け道の多さ 0-1<input id="braid" type="number" min="0" max="1" step="0.05" value="0.85"></label></div>
+  <div class="grid2"><button id="bGen" class="pri">自動で作る</button><button id="bClear" class="dng">全部消す</button></div>
+  <div class="grid2" style="margin-top:8px"><button id="bUndo">元に戻す <kbd>Z</kbd></button><button id="bRedo">やり直す <kbd>Y</kbd></button></div>
+  <h2>表示</h2>
+  <label>拡大<input id="zoom" type="range" min="8" max="34" value="18"></label>
+  <div class="grid2"><button id="bPath" class="on">扉までの道順</button><button id="bDead" class="on">行き止まり</button></div>
 </aside>
 
 <main id="mn"><canvas id="cv"></canvas></main>
 
 <aside class="r">
-  <h2>TEST PLAY</h2>
-  <div class="grid2"><button id="bTest3" class="pri">PLAY FPS</button><button id="bTest2">PLAY 2D</button></div>
-  <div class="hint">Opens the game in a new tab with this map. Stats, best score and progress are not touched.</div>
-  <h2>CHECK</h2><div id="check"></div>
+  <h2>試しに遊ぶ</h2>
+  <div class="grid2"><button id="bTest3" class="pri">3Dで遊ぶ</button><button id="bTest2">2Dで遊ぶ</button></div>
+  <div class="hint">このマップでゲームを別タブで開きます。記録や進み具合には影響しません。</div>
+  <h2>問題チェック</h2><div id="check"></div>
   <div class="kv" id="kv"></div>
-  <h2>STAGE SETTINGS</h2>
-  <label>LOOK (colours of a stage)<select id="theme"><option value="-1">AUTO (the stage number decides)</option></select></label>
-  <label>MID-BOSS (the guard)<select id="mid"><option value="-1">AUTO</option><option value="0">BRUTE</option><option value="1">GORGER</option><option value="2">PALE THING</option><option value="3">SKIN-WALKER</option><option value="4">BUTTERFLY</option></select></label>
-  <label>BIG BOSS<select id="boss"><option value="-2">AUTO (every 3rd stage has a big boss)</option><option value="-1">None (the guard is the gate)</option><option value="0">CREATURE-01</option><option value="1">DUNE WORM</option><option value="2">MANY-ARM</option><option value="3">WIDOW</option><option value="4">CHOIR</option><option value="5">WARDEN</option><option value="6">HELLCAT</option></select></label>
-  <label>TEST DIFFICULTY (as stage number)<input id="level" type="number" min="1" max="60" value="1"></label>
-  <h2>CAMPAIGN</h2>
-  <label>REPLACE STAGE NUMBER<input id="pubStage" type="number" min="1" max="999" value="4"></label>
-  <div class="grid2"><button id="bPub" class="pri">PUBLISH</button><button id="bPubRefresh">REFRESH</button></div>
+  <h2>ステージの設定</h2>
+  <label>見た目(色合い)<select id="theme"><option value="-1">おまかせ(ステージ番号で決まる)</option></select></label>
+  <label>中ボス(門番)<select id="mid"><option value="-1">おまかせ</option><option value="0">BRUTE</option><option value="1">GORGER</option><option value="2">PALE THING</option><option value="3">SKIN-WALKER</option><option value="4">BUTTERFLY</option></select></label>
+  <label>大ボス<select id="boss"><option value="-2">おまかせ(3ステージごとに登場)</option><option value="-1">なし(中ボスが出口を守る)</option><option value="0">CREATURE-01</option><option value="1">DUNE WORM</option><option value="2">MANY-ARM</option><option value="3">WIDOW</option><option value="4">CHOIR</option><option value="5">WARDEN</option><option value="6">HELLCAT</option></select></label>
+  <label>試遊の強さ(何ステージ相当か)<input id="level" type="number" min="1" max="60" value="1"></label>
+  <h2>本編に公開する</h2>
+  <label>差し替えるステージ番号<input id="pubStage" type="number" min="1" max="999" value="4"></label>
+  <div class="grid2"><button id="bPub" class="pri">公開する</button><button id="bPubRefresh">一覧を更新</button></div>
   <div id="pubs" style="margin-top:8px"></div>
-  <div class="hint" id="pubMsg">Publishing puts this map into the real game as that stage number, for everyone, in 3D and 2D, right away. Difficulty follows the stage number. It must pass the CHECK first.</div>
-  <h2>SAVED MAPS</h2>
-  <div class="grid2" style="margin-bottom:8px"><button id="bSave" class="pri">SAVE</button><button id="bShare">JSON</button></div>
+  <div class="hint" id="pubMsg">公開すると、指定した番号のステージがすぐにこのマップに変わります(全員、3Dと2Dの両方)。敵の強さはステージ番号で決まります。問題チェックに通る必要があります。</div>
+  <h2>保存したマップ</h2>
+  <div class="grid2" style="margin-bottom:8px"><button id="bSave" class="pri">保存</button><button id="bShare">書き出し/読み込み</button></div>
   <div id="slots"></div>
-  <div id="jbox" hidden><textarea id="json" spellcheck="false"></textarea><div class="grid2" style="margin-top:8px"><button id="bCopy">COPY</button><button id="bLoadJson" class="pri">LOAD THIS JSON</button></div></div>
-  <div class="hint">Saved maps live in this browser only. Use JSON to move one to another browser or to hand it over to be added to the game.</div>
+  <div id="jbox" hidden><textarea id="json" spellcheck="false"></textarea><div class="grid2" style="margin-top:8px"><button id="bCopy">コピー</button><button id="bLoadJson" class="pri">この内容を読み込む</button></div></div>
+  <div class="hint">保存はこのブラウザの中だけです。別のパソコンに移すときは「書き出し/読み込み」の文字列をコピーしてください。</div>
 </aside>
 
 <script type="module">
@@ -169,30 +184,30 @@ let info = { path: [], dead: [], msgs: [] };
 function analyse() {
   const m = bake(), d = door(), msgs = [], E = t => msgs.push(['e', t]), Wn = t => msgs.push(['w', t]);
   const sc = [cx(), (spawn.z0 + spawn.z1) >> 1], dist = flood(m, sc[0], sc[1]);
-  for (const [n, r] of [['START', spawn], ['HALL', hall], ['REACTOR', react]]) if (r.x0 < 1 || r.z0 < 1 || r.x1 > W - 2 || r.z1 > H - 2) E(n + ' touches the map edge.');
+  for (const [n, r] of [['スタート', spawn], ['中央広間', hall], ['ボス部屋', react]]) if (r.x0 < 1 || r.z0 < 1 || r.x1 > W - 2 || r.z1 > H - 2) E(n + 'がマップの端に触れています。');
   const ov = (a, b) => a.x0 <= b.x1 && a.x1 >= b.x0 && a.z0 <= b.z1 && a.z1 >= b.z0;
-  if (ov(spawn, react) || ov(spawn, hall) || ov(hall, react)) E('START, HALL and REACTOR overlap.');
-  if (spawn.x1 - spawn.x0 < 2 || spawn.z1 - spawn.z0 < 1) Wn('START is very small.');
-  if (react.x1 - react.x0 < 6 || react.z1 - react.z0 < 3) Wn('REACTOR is small for a boss fight (best 9 x 4 or more).');
-  if (!inb(d.x, d.z) || d.x < react.x0 || d.x > react.x1) E('The door column is outside the reactor. Move START so its centre column is under the reactor.');
+  if (ov(spawn, react) || ov(spawn, hall) || ov(hall, react)) E('スタート・中央広間・ボス部屋が重なっています。');
+  if (spawn.x1 - spawn.x0 < 2 || spawn.z1 - spawn.z0 < 1) Wn('スタートがとても狭いです。');
+  if (react.x1 - react.x0 < 6 || react.z1 - react.z0 < 3) Wn('ボス部屋が戦うには狭いです(9 x 4以上がおすすめ)。');
+  if (!inb(d.x, d.z) || d.x < react.x0 || d.x > react.x1) E('扉の位置がボス部屋からはみ出ています。スタートの中心がボス部屋の真下に来るように動かしてください。');
   const front = inb(d.x, d.z + 1) ? dist[idx(d.x, d.z + 1)] : -1;
-  if (front < 0) E('The door cannot be reached from START.');
+  if (front < 0) E('スタートから扉までたどり着けません。');
   const hc = [(hall.x0 + hall.x1) >> 1, (hall.z0 + hall.z1) >> 1];
-  if (dist[idx(hc[0], hc[1])] < 0) E('The HALL cannot be reached from START.');
+  if (dist[idx(hc[0], hc[1])] < 0) E('スタートから中央広間へ行けません。');
   let open = 0, un = 0; for (let i = 0; i < W * H; i++) if (m[i] === 1) { open++; if (dist[i] < 0) un++; }
-  if (un > 0 && front >= 0) Wn(un + ' open cells are cut off from START (wasted space or hidden pockets).');
+  if (un > 0 && front >= 0) Wn('スタートから行けない床が' + un + 'マスあります。');
   const dead = [];
   for (let z = 1; z < H - 1; z++) for (let x = 1; x < W - 1; x++) if (m[idx(x, z)] === 1 && dist[idx(x, z)] >= 0) {
     const o = N4.filter(([dx, dz]) => m[idx(x + dx, z + dz)] !== 0).length; if (o === 1 && !(x === d.x && z === d.z + 1)) dead.push([x, z]);
   }
-  if (dead.length) Wn(dead.length + ' dead ends. Players find them frustrating: open them up (the maze generator does this for you).');
-  const ratio = open / ((W - 2) * (H - 2)); if (ratio < 0.28) Wn('Very tight: only ' + Math.round(ratio * 100) + '% is open.'); if (ratio > 0.8) Wn('Very open: ' + Math.round(ratio * 100) + '% is open, little cover.');
-  if (front >= 0 && front < 16) Wn('The door is only ' + front + ' steps from START. That is a short run.');
+  if (dead.length) Wn('行き止まりが' + dead.length + '個あります。遊ぶ人が困るので道をつなげるのがおすすめです。');
+  const ratio = open / ((W - 2) * (H - 2)); if (ratio < 0.28) Wn('かなり狭いです(床は' + Math.round(ratio * 100) + '%)。'); if (ratio > 0.8) Wn('かなり開けています(床は' + Math.round(ratio * 100) + '%)。隠れる場所が少なめです。');
+  if (front >= 0 && front < 16) Wn('スタートから扉まで' + front + '歩しかなく、すぐ終わります。');
   const path = []; if (front >= 0) { let x = d.x, z = d.z + 1; path.push([x, z]); while (dist[idx(x, z)] > 0) { for (const [dx, dz] of N4) { const a = x + dx, b = z + dz; if (inb(a, b) && dist[idx(a, b)] === dist[idx(x, z)] - 1 && m[idx(a, b)] !== 0) { x = a; z = b; path.push([x, z]); break; } } } }
-  if (!msgs.some(x => x[0] === 'e') && !msgs.length) msgs.push(['o', 'No problems found.']); else if (!msgs.some(x => x[0] === 'e')) msgs.unshift(['o', 'Playable. Some things to consider:']);
+  if (!msgs.some(x => x[0] === 'e') && !msgs.length) msgs.push(['o', '問題ありません。']); else if (!msgs.some(x => x[0] === 'e')) msgs.unshift(['o', '遊べます。気になる点:']);
   info = { path, dead, msgs, stats: { open, ratio, front, dead: dead.length } };
   $('check').innerHTML = msgs.map(([k, t]) => `<div class="msg ${k}">${t}</div>`).join('');
-  $('kv').innerHTML = `<span>SIZE</span><b>${W} x ${H}</b><span>OPEN CELLS</span><b>${open} (${Math.round(ratio * 100)}%)</b><span>ROUTE TO DOOR</span><b>${front >= 0 ? front + ' steps' : '-'}</b><span>DEAD ENDS</span><b>${dead.length}</b>`;
+  $('kv').innerHTML = `<span>大きさ</span><b>${W} x ${H}</b><span>床のマス</span><b>${open} (${Math.round(ratio * 100)}%)</b><span>扉まで</span><b>${front >= 0 ? front + '歩' : '-'}</b><span>行き止まり</span><b>${dead.length}</b>`;
   return !msgs.some(x => x[0] === 'e');
 }
 
@@ -208,7 +223,7 @@ function draw() {
   if (showDead) { g.fillStyle = '#ff6a4a'; for (const [x, z] of info.dead) { g.beginPath(); g.arc((x + .5) * cs, (z + .5) * cs, Math.max(2, cs * .22), 0, 6.283); g.fill(); } }
   if (cs >= 12) { g.strokeStyle = 'rgba(255,255,255,.045)'; g.lineWidth = 1; g.beginPath(); for (let x = 0; x <= W; x++) { g.moveTo(x * cs + .5, 0); g.lineTo(x * cs + .5, H * cs); } for (let z = 0; z <= H; z++) { g.moveTo(0, z * cs + .5); g.lineTo(W * cs, z * cs + .5); } g.stroke(); }
   g.font = `bold ${Math.max(8, cs * .5)}px ui-monospace,monospace`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = 'rgba(255,255,255,.75)';
-  for (const [r, t] of [[spawn, 'START'], [hall, 'HALL'], [react, 'REACTOR']]) g.fillText(t, (r.x0 + r.x1 + 1) / 2 * cs, (r.z0 + r.z1 + 1) / 2 * cs);
+  for (const [r, t] of [[spawn, 'スタート'], [hall, '広間'], [react, 'ボス部屋']]) g.fillText(t, (r.x0 + r.x1 + 1) / 2 * cs, (r.z0 + r.z1 + 1) / 2 * cs);
   const d = door(); g.fillStyle = '#191807'; g.fillText('D', (d.x + .5) * cs, (d.z + .5) * cs);
   if (drag && ['spawn', 'hall', 'react'].includes(tool)) { const r = rectOf(drag.a, drag.b); g.strokeStyle = '#fff'; g.setLineDash([5, 4]); g.lineWidth = 2; g.strokeRect(r.x0 * cs + 1, r.z0 * cs + 1, (r.x1 - r.x0 + 1) * cs - 2, (r.z1 - r.z0 + 1) * cs - 2); g.setLineDash([]); }
   if (drag && tool === 'line') { const a = drag.a, b = drag.b; g.strokeStyle = '#fff'; g.lineWidth = 2; g.setLineDash([5, 4]); g.beginPath(); g.moveTo((a.x + .5) * cs, (a.z + .5) * cs); g.lineTo((b.x + .5) * cs, (b.z + .5) * cs); g.stroke(); g.setLineDash([]); }
@@ -279,16 +294,16 @@ function loadData(o) {
 const store = () => { try { return JSON.parse(localStorage.getItem(LS)) || {}; } catch (e) { return {}; } };
 function slots() {
   const s = store(), names = Object.keys(s);
-  $('slots').innerHTML = names.length ? names.map(n => `<div class="slot"><button data-l="${encodeURIComponent(n)}">${n.replace(/</g, '&lt;')}</button><button class="dng" data-d="${encodeURIComponent(n)}">X</button></div>`).join('') : '<div class="hint">Nothing saved yet.</div>';
+  $('slots').innerHTML = names.length ? names.map(n => `<div class="slot"><button data-l="${encodeURIComponent(n)}">${n.replace(/</g, '&lt;')}</button><button class="dng" data-d="${encodeURIComponent(n)}">X</button></div>`).join('') : '<div class="hint">まだありません。</div>';
   $('slots').querySelectorAll('[data-l]').forEach(b => b.onclick = () => loadData(store()[decodeURIComponent(b.dataset.l)]));
-  $('slots').querySelectorAll('[data-d]').forEach(b => b.onclick = () => { const n = decodeURIComponent(b.dataset.d); if (!confirm('Delete "' + n + '"?')) return; const t = store(); delete t[n]; localStorage.setItem(LS, JSON.stringify(t)); slots(); });
+  $('slots').querySelectorAll('[data-d]').forEach(b => b.onclick = () => { const n = decodeURIComponent(b.dataset.d); if (!confirm('「' + n + '」を削除しますか?')) return; const t = store(); delete t[n]; localStorage.setItem(LS, JSON.stringify(t)); slots(); });
 }
 $('bSave').onclick = () => { const d = mapData(), t = store(); t[d.name] = d; localStorage.setItem(LS, JSON.stringify(t)); slots(); };
 $('bShare').onclick = () => { const b = $('jbox'); b.hidden = !b.hidden; if (!b.hidden) $('json').value = JSON.stringify(mapData()); };
 $('bCopy').onclick = () => { $('json').select(); navigator.clipboard && navigator.clipboard.writeText($('json').value); };
-$('bLoadJson').onclick = () => { try { loadData(JSON.parse($('json').value)); } catch (e) { alert('That is not a map: ' + e.message); } };
+$('bLoadJson').onclick = () => { try { loadData(JSON.parse($('json').value)); } catch (e) { alert('マップとして読み込めません: ' + e.message); } };
 function test(page) {
-  if (!analyse()) { if (!confirm('This map has problems (see CHECK). Play anyway?')) return; }
+  if (!analyse()) { if (!confirm('問題チェックに指摘があります。それでも遊びますか?')) return; }
   localStorage.setItem('c3d.custom', JSON.stringify(mapData())); window.open(page + '#custom', '_blank');
 }
 $('bTest3').onclick = () => test('/fps.html'); $('bTest2').onclick = () => test('/fps2d.html');
@@ -301,21 +316,25 @@ async function pubs() {
   try {
     const r = await fetch('/api/admin/maps'); if (!r.ok) throw new Error(r.status);
     const l = await r.json();
-    $('pubs').innerHTML = l.length ? l.map(m => `<div class="slot"><button data-pl="${m.stage}" title="Load into the editor">STAGE ${m.stage}  ${m.name.replace(/</g, '&lt;')}${m.enabled ? '' : '  (hidden)'}</button><button data-pt="${m.stage}" data-on="${m.enabled ? 0 : 1}" title="Show / hide in the game">${m.enabled ? 'OFF' : 'ON'}</button><button class="dng" data-pd="${m.stage}">X</button></div>`).join('') : '<div class="hint">Nothing published yet. The game uses its own stages.</div>';
+    $('pubs').innerHTML = l.length ? l.map(m => `<div class="slot"><button data-pl="${m.stage}" title="エディタに読み込む">STAGE ${m.stage}  ${m.name.replace(/</g, '&lt;')}${m.enabled ? '' : '  (非表示)'}</button><button data-pt="${m.stage}" data-on="${m.enabled ? 0 : 1}" title="ゲームでの表示を切り替え">${m.enabled ? 'OFF' : 'ON'}</button><button class="dng" data-pd="${m.stage}">X</button></div>`).join('') : '<div class="hint">公開中のマップはありません。</div>';
     $('pubs').querySelectorAll('[data-pl]').forEach(b => b.onclick = () => { const m = l.find(x => x.stage == b.dataset.pl); loadData(m.map); $('pubStage').value = m.stage; });
     $('pubs').querySelectorAll('[data-pt]').forEach(b => b.onclick = async () => { await fetch(`/api/admin/maps/${b.dataset.pt}/enabled?on=${b.dataset.on === '1'}`, { method: 'POST' }); pubs(); });
-    $('pubs').querySelectorAll('[data-pd]').forEach(b => b.onclick = async () => { if (!confirm('Remove the map from stage ' + b.dataset.pd + '? The game goes back to its own stage.')) return; await fetch('/api/admin/maps/' + b.dataset.pd, { method: 'DELETE' }); pubs(); });
-  } catch (e) { $('pubs').innerHTML = '<div class="hint">Publishing works only on the real site (not on a local preview).</div>'; }
+    $('pubs').querySelectorAll('[data-pd]').forEach(b => b.onclick = async () => { if (!confirm('ステージ' + b.dataset.pd + 'の公開をやめますか? 元のステージに戻ります。')) return; await fetch('/api/admin/maps/' + b.dataset.pd, { method: 'DELETE' }); pubs(); });
+  } catch (e) { $('pubs').innerHTML = '<div class="hint">公開は本番サイトでだけ使えます。</div>'; }
 }
 $('bPubRefresh').onclick = pubs;
 $('bPub').onclick = async () => {
-  const st = +$('pubStage').value | 0; if (st < 1) return say('Give a stage number.', true);
-  if (!analyse()) return say('Fix the problems in CHECK first.', true);
-  if (!confirm('Replace stage ' + st + ' of the game with "' + $('name').value + '" now?')) return;
+  const st = +$('pubStage').value | 0; if (st < 1) return say('ステージ番号を入れてください。', true);
+  if (!analyse()) return say('先に問題チェックの指摘を直してください。', true);
+  if (!confirm('ステージ' + st + 'を「' + $('name').value + '」に差し替えますか?')) return;
   const r = await fetch('/api/admin/maps', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ stage: st, enabled: true, map: mapData() }) });
-  if (r.ok) { say('Published as stage ' + st + '. Open the game at that stage to see it.'); pubs(); } else { let m = ''; try { m = (await r.json()).detail; } catch (e) {} say('Not published: ' + (m || r.status), true); }
+  if (r.ok) { say('ステージ' + st + 'として公開しました。'); pubs(); } else { let m = ''; try { m = (await r.json()).detail; } catch (e) {} say('公開できませんでした: ' + (m || r.status), true); }
 };
 
+
+const help = $('help'); $('bHelp').onclick = () => help.showModal(); $('bHelpClose').onclick = () => help.close();
+help.addEventListener('close', () => localStorage.setItem('c3d.editor.help', '1'));
+if (!localStorage.getItem('c3d.editor.help')) help.showModal();
 
 /* ---------- start: continue the last test map, else a fresh maze ---------- */
 newSize();
