@@ -2,13 +2,45 @@
    The text is data: add a line to CREDITS (or a name to MONSTERS) and it appears. Skip with a click / Esc / Enter, speed and pause have buttons. */
 export const MONSTERS = ['CREATURE-01', 'DUNE WORM', 'MANY-ARM', 'WIDOW', 'CHOIR', 'WARDEN', 'HELLCAT', 'SPACE DRAGON', 'LEVIATHAN', 'GRAVE BARON', 'THE FOG', 'HELL FAIRY', 'BRUTE', 'GORGER', 'PALE THING', 'SKIN-WALKER', 'BUTTERFLY', 'HOUND', 'BROOD', 'SPORE', 'SKITTER', 'FACEHUGGER', 'SHELLBACK', 'SLOUGH', 'ORBIT EYE', 'CRYSTAL CRAB', 'GELATIN CUBE'];
 export const CREDITS = [
-  { role: 'GAME DESIGN', name: 'hit1023' },
-  { role: 'PROGRAMMING', name: 'hit1023' },
-  { role: 'CREATURE DESIGN', name: 'hit1023', small: 'with generated reference sheets' },
+  { role: 'CREATOR', name: 'Hit' },
+  { role: '3D GRAPHICS', name: 'Claude' },
+  { role: 'MONSTER DESIGN', name: 'muse' },
   { role: 'SOUND', name: 'synthesised live in the browser' },
   { role: 'MADE WITH', name: 'Three.js' },
   { role: 'SPECIAL THANKS', name: 'everyone who got to the last door' },
 ];
+/* field notes: one line per specimen, rolled with its name */
+const NOTES = {
+  'CREATURE-01': 'The first of them. It never stopped growing in the reactor.',
+  'DUNE WORM': 'Swims under the deck plating. The floor moves before it does.',
+  'MANY-ARM': 'Too many hands, and every one of them wants to hold you.',
+  'WIDOW': 'Webs the corridors and waits for you to stop running.',
+  'CHOIR': 'A column of mouths. When they sing together, take cover.',
+  'WARDEN': 'It learned your weapons. It learned when to run.',
+  'HELLCAT': 'Armed to the teeth, and faster than it looks.',
+  'SPACE DRAGON': 'Lord of the last hold. Nothing else is left alive down there.',
+  'LEVIATHAN': 'Only its head fits inside the ship.',
+  'GRAVE BARON': 'A second mouth opens across its chest.',
+  'THE FOG': 'A wet core wrapped in smoke. It has no eyes.',
+  'HELL FAIRY': 'Small wings, long teeth. It comes for the face.',
+  'BRUTE': 'The first gatekeeper. It charges, and the walls hold. Mostly.',
+  'GORGER': 'You can see what it has eaten.',
+  'PALE THING': 'Blind. Every shot tells it where you are.',
+  'SKIN-WALKER': 'It wears whatever it caught last.',
+  'BUTTERFLY': 'Beautiful from far away. Do not go closer.',
+  'HOUND': 'Skinned and starving. You will hear it before you see it.',
+  'BROOD': 'Kill the mother and the children scatter.',
+  'SPORE': 'It drifts, it whistles, it spits.',
+  'SKITTER': 'Look up.',
+  'FACEHUGGER': 'Out of the egg and onto you.',
+  'SHELLBACK': 'Shoot the belly, not the shell.',
+  'SLOUGH': 'It keeps its distance while the venom refills.',
+  'ORBIT EYE': 'It saw you three corridors ago.',
+  'CRYSTAL CRAB': 'The front is armour. Walk around it.',
+  'GELATIN CUBE': 'Cut it in two, and there are two.',
+};
+const ARSENAL = ['PULSE RIFLE', 'SCATTER GUN', 'TWIN SCATTER', 'ARC CASTER', 'ROCKET LAUNCHER', 'NAIL GUN', 'RAILGUN', 'GRENADE LAUNCHER', 'AXE'];
+const DECKS = ['DERELICT', 'SAND DECK', 'THE HIVE', 'CRYO DECK', 'BIO LAB', 'OUTER HULL', 'CARGO BAY', 'ENGINE ROOM', 'THE NEST', 'WASTE TUNNELS', 'CONTROL DECK', 'REACTOR CORE', "THE DRAGON'S HOLD"];
 const CSS = `
 #cr{position:fixed;inset:0;z-index:99999;background:#000;color:#e8e4da;overflow:hidden;font-family:"Hiragino Mincho ProN","Yu Mincho",Georgia,serif;user-select:none;animation:crIn 1.2s ease}
 @keyframes crIn{from{opacity:0}to{opacity:1}}
@@ -27,6 +59,9 @@ const CSS = `
 #cr .role{font:11px ui-monospace,Menlo,monospace;letter-spacing:.34em;color:#8b938e;margin:36px 0 8px}
 #cr .nm{font-size:clamp(19px,3.6vw,27px);font-weight:700;letter-spacing:.12em;margin:0;line-height:1.5}
 #cr .nm.s{font-size:clamp(15px,2.8vw,20px);font-weight:500;margin-top:6px}
+#cr .shot{display:block;width:min(80%,340px,54vh);aspect-ratio:1;object-fit:cover;margin:58px auto 0;border:1px solid #5a5042;border-radius:6px;box-shadow:0 8px 28px rgba(0,0,0,.7);background:#111}
+#cr .nm.mon{margin-top:16px;font-weight:700;letter-spacing:.18em}
+#cr .note{color:#b9b4a6;font:italic 14.5px/1.7 Georgia,serif;letter-spacing:.03em;margin:6px auto 0;max-width:34em}
 #cr .nt{color:#9aa39e;font-size:13.5px;line-height:2;letter-spacing:.08em;margin:40px 0 0}
 #cr .end{font:600 clamp(28px,6.5vw,48px) Georgia,serif;letter-spacing:.3em;margin:70px 0 0}
 #cr .ctl{position:absolute;right:14px;bottom:14px;display:flex;gap:8px;z-index:3}
@@ -41,10 +76,15 @@ export function runCredits(run = {}) {
   if (!document.getElementById('crCss')) { const s = document.createElement('style'); s.id = 'crCss'; s.textContent = CSS; document.head.appendChild(s); }
   const root = document.createElement('div'); root.id = 'cr';
   const E = (c, t, tag = 'p') => `<${tag} class="${c}">${String(t).replace(/</g, '&lt;').replace(/\n/g, '<br>')}</${tag}>`;
+  const pic = m => `<img class="shot" alt="" src="/sprites/zukan/${m.toLowerCase().replace(/[^a-z0-9]+/g, '_')}.webp">`;
   const rows = [E('ttl', 'MONSTER SHIP'), E('tsub', 'モンスター・シップ'), '<div class="rule"></div>'];
   if (run.stage) rows.push(E('role', 'FINAL SECTOR CLEARED'), E('nm s', `STAGE ${run.stage}` + (run.rank ? `   RANK ${run.rank}` : '')), run.score ? E('nm s', `SCORE ${run.score}   TIME ${run.time}s`) : '');
-  rows.push(E('role', 'SPECIMENS RECORDED'), ...MONSTERS.map(m => E('nm s', m)));
-  for (const c of CREDITS) rows.push(E('role', c.role), E('nm', c.name), c.small ? E('nm s', c.small) : '');
+  for (const c of CREDITS) rows.push(E('role', c.role), E('nm', c.name));
+  rows.push('<div class="rule"></div>', E('nt', 'The ship was found drifting, lights still on.\nNo answer from the crew.\nWhat follows is everything that was aboard.'));
+  rows.push('<div class="rule"></div>', E('role', 'SPECIMENS RECORDED'), ...MONSTERS.map(m => pic(m) + E('nm s mon', m) + E('note', NOTES[m] || '')));
+  rows.push('<div class="rule"></div>', E('role', 'ARSENAL'), ...ARSENAL.map(w => E('nm s', w)));
+  rows.push('<div class="rule"></div>', E('role', 'DECKS CROSSED'), ...DECKS.map(d => E('nm s', d)));
+  rows.push('<div class="rule"></div>', E('role', 'IN MEMORY OF'), pic('the crew'), E('nm s mon', 'THE CREW'), E('note', 'who sat down against the walls and did not get up'));
   rows.push('<div class="rule"></div>', E('nt', '艦内の調査は、これで終わりではない。\n新たな区画は、まだ開かれていない。'), E('end', 'THE END'), E('nt', 'THANK YOU FOR PLAYING'), '<div style="height:60px"></div>');
   root.innerHTML = `<div class="bg"></div><div class="pic"></div><div class="shade"></div><div class="trk">${rows.join('')}</div><div class="vg"></div><div class="sc"></div>
     <div class="ctl"><button data-a="p">PAUSE</button><button data-a="s">SPEED x1</button><button data-a="k">SKIP</button></div>
@@ -57,7 +97,7 @@ export function runCredits(run = {}) {
   const finish = () => { done = true; y = endY(); trk.style.transform = `translateY(${y}px)`; ctl.style.display = 'none'; fin.classList.add('on'); };
   const step = ts => {
     if (done) return; if (last === null) last = ts; const dt = Math.min(0.05, (ts - last) / 1000); last = ts;
-    if (!paused) y -= 52 * speed * dt; trk.style.transform = `translateY(${y}px)`;
+    if (!paused) y -= 64 * speed * dt; trk.style.transform = `translateY(${y}px)`;
     if (y <= endY()) return finish(); raf = requestAnimationFrame(step);
   };
   const again = () => { done = false; fin.classList.remove('on'); ctl.style.display = 'flex'; y = innerHeight * 0.92; last = null; cancelAnimationFrame(raf); raf = requestAnimationFrame(step); };
