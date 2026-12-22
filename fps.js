@@ -3491,7 +3491,7 @@ function endGame(win) {
   show('end', true); if (win) { clearFx(rank); flashA = 1; flashRGB = '255,225,150'; camShake = 0.6; }
 }
 let shareInfo = null;
-const SHARE_CARDS = ['dragon', 'fog', 'eye', 'crab', 'cube', 'leviathan', 'fairy', 'baron'];   // sprites/share/<name>.html + .jpg
+const SHARE_CARDS = ['creature_01', 'dune_worm', 'many_arm', 'widow', 'choir', 'warden', 'hellcat', 'space_dragon', 'leviathan', 'grave_baron', 'the_fog', 'hell_fairy', 'brute', 'gorger', 'pale_thing', 'skin_walker', 'butterfly', 'hound', 'brood', 'spore', 'skitter', 'facehugger', 'shellback', 'slough', 'orbit_eye', 'crystal_crab', 'gelatin_cube'];   // one card per specimen: sprites/share/m/<name>.html + .jpg
 $('bShare').onclick = () => {
   if (!shareInfo) return; const s = shareInfo; const hn = $('handle').value.trim().slice(0, 16); localStorage.setItem('c3d.handle', hn);
   const wlen = t => [...t].reduce((a, c) => a + (c.charCodeAt(0) > 0x2fff ? 2 : 1), 0);   // X counts wide characters double; the link counts 23
@@ -3512,7 +3512,7 @@ $('bShare').onclick = () => {
     const keep = lines.slice(0, lines.length - drop), t = head + keep.join('\n') + '\n' + (drop < 2 ? tags : '#MONSTERSHIP');
     if (wlen(t) + 24 <= 278 || keep.length <= 2) { text = t; break; }
   }
-  const card = SHARE_CARDS[Math.random() * SHARE_CARDS.length | 0], url = `https://creature.s-quad.com/sprites/share/${card}.html`;   // a different monster on the link card each time
+  const card = SHARE_CARDS[Math.random() * SHARE_CARDS.length | 0], url = `https://creature.s-quad.com/sprites/share/m/${card}.html`;   // a different monster on the link card each time
   const full = text + '\n' + url;
   try { navigator.clipboard.writeText(full).catch(() => {}); } catch (e) {}   // the composer sometimes opens empty (app window / login redirect), so the text is also on the clipboard
   toast('POST TEXT COPIED  //  PASTE IT IF THE X WINDOW OPENS EMPTY', 4200); { const b = $('bShare'), t0 = b.textContent; b.textContent = 'COPIED - PASTE IF EMPTY'; setTimeout(() => { b.textContent = t0; }, 4200); }
