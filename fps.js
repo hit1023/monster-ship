@@ -4000,7 +4000,9 @@ function poseFog(dt, t) {
 }
 
 function startMain() {
-  gStage = 'main'; grid[DOOR.cz * MW + DOOR.cx] = 2; doorState.open = false; lastDoor = false; doorState.t = 0; doorState.mesh.visible = true; doorState.mesh.position.y = 0; toast('DOOR SEALED // NO ESCAPE', 2200);   // seal the arena so nobody can snipe from the corridor
+  gStage = 'main'; lastDoor = false;
+  if (isWarden) toast('WARDEN IS HUNTING YOU // USE THE WHOLE DECK', 2600);   // a gunfight with another marine: the door stays open and the maze is the battlefield
+  else { grid[DOOR.cz * MW + DOOR.cx] = 2; doorState.open = false; doorState.t = 0; doorState.mesh.visible = true; doorState.mesh.position.y = 0; toast('DOOR SEALED // NO ESCAPE', 2200); }   // seal the arena so nobody can snipe from the corridor
   boss.dormant = false; root.visible = !(isWorm || isMany || isWidow || isChoir || isWarden || isHellcat || isDragon); if (isDragon) dragonInit(); if (isWorm) wormInit(); if (isMany) manyInit(); if (isWidow) widowInit(); if (isChoir) choirInit(); if (isWarden) wardenInit(); if (isHellcat) hellcatInit(); { const rc = cellCenter(CX, REACT.z1 > 5 ? 4 : 3); boss.pos.set(rc.x, 0, rc.z + 2); } boss.yaw = isDragon ? 0 : Math.PI; popT = 5; boss.attackT = 3.5; boss.hp = boss.max; cineT = 0.001; cin.r1 = cin.r2 = false; boss.p2 = false; boss.nova = 0; boss.stagger = 0; boss.roarOv = 0; boss.boomT = 0; boss.fin = false; mouseDown = false;
   walkBlend = 0; camShake = 1; sfx.boss(); $('bossName').textContent = BNAME; $('bcName').textContent = BINTRO.name; $('bcSub').textContent = BINTRO.sub;
 }
@@ -4944,7 +4946,7 @@ function step() {
   if (state === 'play' && player.hp <= 0) { overT -= raw; if (overT <= 0) endGame(false); }
   if (state === 'play' && boss.dead && boss.deadTime > 1.0) {
     if (!lastDoor) { lastDoor = true; grid[DOOR.cz * MW + DOOR.cx] = 0; doorState.open = true; doorState.t = 0; doorState.mesh.visible = true; sfx.thud(); camShake = 0.6; toast('THE LAST DOOR IS OPEN', 2600); }
-    else if (player.pos.z > (DOOR.cz + 1) * CS) endGame(true);
+    else if (isWarden ? Math.floor(player.pos.x / CS) === DOOR.cx && Math.floor(player.pos.z / CS) === DOOR.cz : player.pos.z > (DOOR.cz + 1) * CS) endGame(true);   // the WARDEN can fall anywhere, so there you have to walk to the door
   }
   if (state === 'play' && gStage === 'mid' && brute.dead && brute.deadTime > 1.2 && fogDone() && !doorState.open) { doorState.open = true; doorState.t = 0; grid[DOOR.cz * MW + DOOR.cx] = 0; addScore(2000); sfx.thud(); camShake = 0.5; toast(SD.bossless ? 'THE LAST DOOR IS OPEN' : 'REACTOR DOOR UNLOCKED'); }
   if (state === 'play' && gStage === 'mid' && doorState.open && inRectW(player.pos, REACT)) { if (SD.bossless) endGame(true); else startMain(); }
