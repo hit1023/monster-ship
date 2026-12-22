@@ -2123,7 +2123,7 @@ function updateHuggers(dt, t) {
 const SLOUGH_FROM = 5;                  // first stage that has them
 const sloughs = [];
 /* ---------- ORBIT EYE, CRYSTAL CRAB, GELATIN CUBE : the three odd ones ---------- */
-const oddities = [], ODD_FROM = { cube: 4, fairy: 6, eye: 8, maw: 9, stalker: 11, nurse: 12, crab: 13, turret: 14, blister: 16, crawler: 14, splitter: 17, bird: 18, rotten: 20, stitch: 24, lasher: 15, dripper: 16, swarm: 18, tick: 19, herd: 21, rockmaw: 22, sandleech: 23, wire: 25 };
+const oddities = [], ODD_FROM = { cube: 4, fairy: 6, eye: 8, maw: 9, stalker: 11, nurse: 12, crab: 13, turret: 14, blister: 16, crawler: 14, splitter: 17, bird: 18, rotten: 20, stitch: 24, tumor: 17, hatch: 26, eggmother: 27, gutsnake: 28, mirror: 31, queen: 34, lasher: 15, dripper: 16, swarm: 18, tick: 19, herd: 21, rockmaw: 22, sandleech: 23, wire: 25 };
 const oddM = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.4, metalness: 0.05, ...o });
 const scleraTex = canvasTex(512, 256, (x, w, h) => {
   x.fillStyle = '#d8d2c4'; x.fillRect(0, 0, w, h);
@@ -2621,7 +2621,7 @@ const MUSE = makeBeasts({ THREE, V3, mesh, sphere, lump, taper, thorn, warts, ha
   mats: { fangM: fairyFangM, clawM: fairyClawM, slimeM: oddSlimeM, throatM, pitM: fairyPitM, eyeM: milkEyeM, gumM: mawGumM },
   hurt: (n, x, z) => hurtPlayer(n, x, z), spark: (p, l, c) => spark(p, l, c), shake: v => { camShake = Math.max(camShake, v); }, slow: t => { webT = Math.max(webT, t); },
   shoot: (from, speed, dmg, col, mat, r) => { const m = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), mat); m.position.copy(from); scene.add(m); projectiles.push({ m, v: V3(player.pos.x - from.x, 1.15 - from.y, player.pos.z - from.z).normalize().multiplyScalar(speed), life: 3, dmg, col }); },
-  losClear: (a, b, c, d) => losClear(a, b, c, d), solidAt: (x, z) => solidAt(x, z), hurtKind: (o, n) => hurtOdd(o, n),
+  losClear: (a, b, c, d) => losClear(a, b, c, d), seed: g => seedGeo(g), solidAt: (x, z) => solidAt(x, z), hurtKind: (o, n) => hurtOdd(o, n),
   blast: (o, r, n) => { for (const q of [...oddities]) if (q !== o && Math.hypot(q.pos.x - o.pos.x, q.pos.z - o.pos.z) < r) hurtOdd(q, n); },
   spawn: (kind, x, z) => spawnOdd(kind, { x, z }), get list() { return oddities; } });
 const ODD = { ...MUSE, ...BATCH1, fairy: { build: buildFairy, hp: 30, score: 160 }, eye: { build: buildEye, hp: 40, score: 180 }, crab: { build: buildCrab, hp: 95, score: 220 }, cube: { build: buildCube, hp: 70, score: 150 } };
@@ -6136,7 +6136,7 @@ function popManager() {
 /* kind: [last stage with all of them, first stage with none] */
 const RETIRE = { infected: [7, 13], skitter: [9, 15], cube: [12, 20], slough: [14, 24], hugger: [18, 28], fairy: [20, 30], eye: [26, 36] };
 const stillAround = kind => { const r = RETIRE[kind]; return r ? Math.max(0, Math.min(1, (r[1] - STAGE) / (r[1] - r[0]))) : 1; };
-const SUCCESSORS = [['wire', 4], ['sandleech', 4], ['rockmaw', 4], ['herd', 9], ['tick', 4], ['swarm', 4], ['dripper', 4], ['lasher', 5], ['stitch', 3], ['rotten', 5], ['splitter', 4], ['crawler', 5], ['bird', 4], ['blister', 4], ['nurse', 6], ['stalker', 6], ['turret', 4], ['crab', 5], ['shellback', 7], ['maw', 5], ['eye', 4], ['fairy', 5], ['hugger', 8], ['slough', 6]];   // newest first
+const SUCCESSORS = [['mirror', 3], ['gutsnake', 3], ['eggmother', 3], ['hatch', 9], ['tumor', 4], ['wire', 4], ['sandleech', 4], ['rockmaw', 4], ['herd', 9], ['tick', 4], ['swarm', 4], ['dripper', 4], ['lasher', 5], ['stitch', 3], ['rotten', 5], ['splitter', 4], ['crawler', 5], ['bird', 4], ['blister', 4], ['nurse', 6], ['stalker', 6], ['turret', 4], ['crab', 5], ['shellback', 7], ['maw', 5], ['eye', 4], ['fairy', 5], ['hugger', 8], ['slough', 6]];   // newest first
 function resetWorld() {
   resetExit(); grid[DOOR.cz * MW + DOOR.cx] = 2; doorState.open = false; lastDoor = false; doorState.t = 0; doorState.mesh.visible = true; doorState.mesh.position.y = 0;
   for (const b of barrels) if (!b.alive) { b.alive = true; b.hp = 30; b.g.visible = true; addProp(b.x, b.z, 0.4); }
@@ -6154,7 +6154,7 @@ function resetWorld() {
   cnt.hugger = STAGE >= HUG_FROM ? Math.min(8, 2 + Math.floor((STAGE - HUG_FROM) / 2)) : 0;
   cnt.slough = STAGE >= SLOUGH_FROM ? Math.min(6, 1 + Math.floor((STAGE - SLOUGH_FROM) / 2)) : 0;
   cnt.shellback = STAGE >= SHELLBACK_FROM ? Math.min(4, 1 + Math.floor((STAGE - SHELLBACK_FROM) / 3)) : 0;
-  for (const kind in ODD_FROM) { const from = ODD_FROM[kind], per = ODD[kind].think ? 10 : 6, top = kind === 'fairy' ? 5 : kind === 'maw' || !ODD[kind].think ? 3 : 2; cnt[kind] = STAGE >= from ? Math.min(top, (kind === 'fairy' ? 2 : 1) + Math.floor((STAGE - from) / per)) : 0; if (kind === 'herd') cnt[kind] *= 3; }   // they come as a pack
+  for (const kind in ODD_FROM) { const from = ODD_FROM[kind], per = ODD[kind].think ? 10 : 6, top = kind === 'fairy' ? 5 : kind === 'maw' || !ODD[kind].think ? 3 : 2; cnt[kind] = STAGE >= from ? Math.min(top, (kind === 'fairy' ? 2 : 1) + Math.floor((STAGE - from) / per)) : 0; const D = ODD[kind]; if (D.top) cnt[kind] = Math.min(D.top, cnt[kind]); if (D.pack) cnt[kind] *= D.pack; }   // pack animals come in threes, the giants alone
   // the early ones thin out and disappear; newer ones take their places
   let gone = 0;
   for (const kind in RETIRE) { const n = Math.round(cnt[kind] * stillAround(kind)); gone += cnt[kind] - n; cnt[kind] = n; }

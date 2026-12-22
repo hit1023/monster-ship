@@ -138,6 +138,10 @@ export const sfx = {
         howl: () => { vocal(300 * j, 520, 0.45, 0.4 * v, O, { rough: 14, dist: 3, rev: 0.6 }); vocal(540 * j, 260, 0.6, 0.35 * v, O, { rough: 14, dist: 3, at: 0.4, rev: 0.6 }); },
         slither: () => { for (let i = 0; i < 4; i++) nz(0.16, 700, 180, 0.3 * v, { at: i * 0.13, type: 'bandpass', q: 1.5 }); },
         buzz: () => { osc(190 * j, 215 * j, 0.6, 0.12 * v, 'sawtooth', { vib: 34, vibd: 45, lp: 2400 }); osc(228 * j, 205 * j, 0.6, 0.1 * v, 'sawtooth', { vib: 27, vibd: 40, lp: 2400 }); },
+        moan: () => { vocal(190 * j, 95, 1.1, 0.4 * v, O, { rough: 20, dist: 2, rev: 0.6 }); nz(0.5, 500, 150, 0.2 * v, { at: 0.5 }); },
+        baby: () => { vocal(620 * j, 820, 0.22, 0.22 * v, A, { vib: 9, vibd: 0.08, rev: 0.5 }); vocal(800 * j, 430, 0.5, 0.22 * v, A, { vib: 11, vibd: 0.1, at: 0.24, rev: 0.5 }); },
+        pulse: () => { osc(62, 42, 0.18, 0.4 * v); osc(55, 36, 0.22, 0.32 * v, 'sine', { at: 0.24 }); nz(0.12, 300, 90, 0.12 * v, { at: 0.24 }); },
+        scrape: () => { nz(0.55, 1600, 300, 0.32 * v, { type: 'bandpass', q: 2.5 }); osc(120, 60, 0.5, 0.14 * v, 'sawtooth', { vib: 17, vibd: 30, lp: 800 }); },
       };
       if (R[kind]) R[kind]();
     } catch (e) {}

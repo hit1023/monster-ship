@@ -141,6 +141,89 @@ export function makeBeasts(E) {
   }
   function buildSwarm() { const { g, body } = frame(), flies = []; for (let i = 0; i < 11; i++) { const q = oneFly(body, i); q.f.scale.setScalar(0.85 + hash(i * 9) * 0.6); flies.push(q); } return { g, body, flies }; }
 
+
+  /* ---------------- hive ---------------- */
+  const hiveM = hideM(0x26240c, 0x555020, { scale: 10, width: 0.055 }), eggM = oddM(0xa88a1c, { roughness: 0.04, transparent: true, opacity: 0.74, emissive: 0x3e2e02 }), yolkM = hideM(0x3a2408, 0x6a4a12, { scale: 20, rough: 0.2 });
+  function oneEgg(p, x, y, z, r) { const e = grp(p, x, y, z); ball(e, r, eggM, 0, r * 0.7, 0, 1, 1.25, 1); ball(e, r * 0.55, yolkM, 0, r * 0.65, 0, 1, 1.2, 1); drip(e, 0, r * 0.3, r * 0.8, r * 0.5, 0.006); return e; }
+  function buildEggMother() {
+    const { g, body } = frame(), sac = grp(body, 0, 0.55, -0.2);
+    lump(sac, 0.6, 0.5, 0.72, hiveM, 0, 0, 0, 0.18); lump(body, 0.34, 0.3, 0.3, hiveM, 0, 0.55, 0.52, 0.25);
+    const head = grp(body, 0, 0.44, 0.76); lump(head, 0.17, 0.14, 0.15, hiveM, 0, 0, 0, 0.3); ball(head, 0.085, throatM, 0, -0.03, 0.12, 1.1, 0.8, 0.5);
+    for (let i = 0; i < 9; i++) { const a = i / 9 * 6.283; thorn(head, V3(Math.cos(a) * 0.09, -0.03 + Math.sin(a) * 0.07, 0.15), V3(-Math.cos(a), -Math.sin(a), 0.8), 0.05, 0.01, fangM); }
+    for (const [x, y] of [[-0.11, 0.07], [0.1, 0.09], [0.14, 0.02]]) ball(head, 0.02, pitM, x, y, 0.1);
+    warts(sac, 110, 0, 0, 0, 0.6, 0.5, 0.72, 0.016, 0.065, hiveM, 151, d => d.y > -0.35);
+    for (let i = 0; i < 26; i++) thorn(sac, V3((hash(i) - 0.5) * 0.3, 0.47 - Math.abs(i - 12) * 0.008, 0.55 - i * 0.048), V3(hash(i * 5) - 0.5, 1, -0.5), 0.06 + hash(i * 3) * 0.1, 0.028, hiveM);
+    const sacs = [ball(sac, 0.24, lashSacM, 0.46, -0.08, 0.06, 0.75, 1, 1.15), ball(sac, 0.19, lashSacM, -0.48, -0.12, -0.14, 0.75, 1, 1.1)];
+    for (let i = 0; i < 3; i++) for (const s of [-1, 1]) body.add(taper([V3(s * 0.4, 0.34, 0.34 - i * 0.36), V3(s * 0.68, 0.3, 0.4 - i * 0.4), V3(s * 0.74, 0.02, 0.46 - i * 0.44)], 0.12, 0.035, hiveM, 14, 7, 0.4));
+    for (let i = 0; i < 6; i++) ball(body, 0.05 + hash(i) * 0.035, eggM, -0.12 + hash(i * 3) * 0.24, 0.07, -0.92 - i * 0.07, 1, 1.2, 1);
+    return { g, body, sac, head, sacs };
+  }
+
+  const hatchM = hideM(0x2c2a10, 0x5e5824, { scale: 22 });
+  function buildHatch() {
+    const { g, body } = frame();
+    lump(body, 0.13, 0.11, 0.2, hatchM, 0, 0.17, -0.03, 0.22); const head = grp(body, 0, 0.16, 0.18); lump(head, 0.085, 0.075, 0.08, hatchM, 0, 0, 0, 0.2); ball(head, 0.038, throatM, 0, -0.015, 0.062, 1.1, 0.9, 0.5);
+    for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283; thorn(head, V3(Math.cos(a) * 0.042, -0.015 + Math.sin(a) * 0.035, 0.078), V3(-Math.cos(a), -Math.sin(a), 0.9), 0.025, 0.005, fangM); }
+    for (const s of [-1, 1]) ball(head, 0.011, pitM, s * 0.05, 0.035, 0.06);
+    for (let i = 0; i < 14; i++) thorn(body, V3((hash(i) - 0.5) * 0.1, 0.27 - Math.abs(i - 6) * 0.004, 0.13 - i * 0.025), V3(hash(i * 5) - 0.5, 1, -0.6), 0.03 + hash(i * 3) * 0.04, 0.011, hatchM);
+    const sacs = [ball(body, 0.05, lashSacM, 0.11, 0.17, 0), ball(body, 0.035, lashSacM, -0.11, 0.19, -0.08)];
+    const legs = [];
+    for (let i = 0; i < 3; i++) for (const s of [-1, 1]) { const l = grp(body, s * 0.09, 0.14, 0.1 - i * 0.11); legs.push({ l, s, i }); l.add(taper([V3(0, 0, 0), V3(s * 0.11, 0.05, 0.02), V3(s * 0.16, -0.13, 0.06 - i * 0.03)], 0.025, 0.003, hatchM, 10, 5, 0.4)); }
+    body.add(taper([V3(0, 0.17, -0.2), V3(0.03, 0.13, -0.3), V3(-0.02, 0.09, -0.37)], 0.04, 0.004, hatchM, 10, 5, 0.3));
+    return { g, body, head, legs, sacs };
+  }
+
+  const tumorM = hideM(0x3e1418, 0x7a3a3a, { scale: 11, width: 0.05 }), pusM = oddM(0xa89a3a, { roughness: 0.04, transparent: true, opacity: 0.78, emissive: 0x3a3004 });
+  function buildTumor() {
+    const { g, body } = frame(), mass = grp(body, 0, 0, 0.14);
+    lump(mass, 0.5, 0.56, 0.3, tumorM, 0, 0, 0, 0.36); lump(mass, 0.3, 0.3, 0.24, tumorM, -0.26, 0.28, 0.08, 0.4); lump(mass, 0.26, 0.28, 0.22, tumorM, 0.24, -0.26, 0.1, 0.4);
+    warts(mass, 70, 0, 0, 0.02, 0.48, 0.54, 0.28, 0.022, 0.1, tumorM, 171, d => d.z > 0);
+    const sacs = [ball(mass, 0.12, pusM, -0.18, -0.12, 0.29), ball(mass, 0.09, pusM, 0.28, 0.2, 0.24), ball(mass, 0.065, pusM, 0.02, 0.37, 0.25)];
+    ball(mass, 0.14, throatM, 0.05, -0.02, 0.27, 0.9, 1.3, 0.45); for (let i = 0; i < 11; i++) { const a = i / 11 * 6.283; lump(mass, 0.045, 0.045, 0.04, gumM, 0.05 + Math.cos(a) * 0.13, -0.02 + Math.sin(a) * 0.18, 0.29, 0.35); }
+    for (let i = 0; i < 22; i++) { const a = i * 2.4, q = 0.5 + hash(i) * 0.3; body.add(taper([V3(Math.cos(a) * 0.36, Math.sin(a) * 0.4, 0.14), V3(Math.cos(a) * q * 0.85, Math.sin(a) * q * 0.9, 0.05), V3(Math.cos(a + 0.25) * q * 1.15, Math.sin(a + 0.25) * q * 1.15, 0.005)], 0.035, 0.004, tumorM, 9, 5, 0.4)); }
+    const arms = [];   // folded inside the split until something comes close
+    for (let i = 0; i < 6; i++) { const a = i / 6 * 6.283 + 0.4, arm = grp(body, 0.05 + Math.cos(a) * 0.06, -0.02 + Math.sin(a) * 0.1, 0.4); arms.push({ arm, a, i }); arm.add(taper([V3(0, 0, 0), V3(Math.cos(a) * 0.14, Math.sin(a) * 0.14, 0.3), V3(Math.cos(a + 0.7) * 0.2, Math.sin(a + 0.7) * 0.2, 0.62), V3(Math.cos(a + 1.3) * 0.12, Math.sin(a + 1.3) * 0.12, 0.92)], 0.055, 0.005, gumM, 20, 6, 0.4)); }
+    for (let i = 0; i < 5; i++) drip(mass, (hash(i) - 0.5) * 0.6, -0.44 - hash(i * 3) * 0.1, 0.12, 0.1 + hash(i * 7) * 0.3, 0.009, pusM);
+    return { g, body, mass, sacs, arms };
+  }
+
+  const gutM = hideM(0x5a2a26, 0x9a645a, { scale: 9, rough: 0.14, width: 0.05 });
+  function buildGut() {
+    const { g, body } = frame(), segs = [];
+    for (let i = 0; i < 17; i++) { const s = grp(body), r = 0.15 - i * 0.0062; segs.push(s); lump(s, r, r * 0.9, 0.12, gutM, 0, 0, 0, 0.12); ball(s, r * 0.92, gutM, 0, 0, 0.055, 1.08, 1.05, 0.4);
+      if (i % 3 === 1) ball(s, r * 0.55, pusM, (i % 2 ? 1 : -1) * r * 0.65, r * 0.3, 0); warts(s, 4, 0, 0, 0, r, r * 0.9, 0.1, 0.008, 0.022, gutM, i * 7 + 5, d => d.y > 0); if (i % 4 === 2) drip(s, r * 0.6, -r * 0.4, 0, 0.09); }
+    const head = grp(body); lump(head, 0.17, 0.16, 0.14, gutM, 0, 0, 0, 0.2); ball(head, 0.095, throatM, 0, 0, 0.11, 1, 1, 0.45);
+    for (let i = 0; i < 13; i++) { const a = i / 13 * 6.283; lump(head, 0.04, 0.04, 0.045, gumM, Math.cos(a) * 0.11, Math.sin(a) * 0.1, 0.12, 0.35); thorn(head, V3(Math.cos(a) * 0.08, Math.sin(a) * 0.072, 0.15), V3(-Math.cos(a), -Math.sin(a), 0.9), 0.045, 0.008, fangM); }
+    const hole = grp(body); mound(hole, 0.42, gutM, 9, 24);
+    return { g, body, segs, head, hole };
+  }
+
+  const queenM = hideM(0x2a0a0a, 0x5a1e1a, { scale: 9, rough: 0.14, width: 0.055 }), bloodM = oddM(0x6a0608, { roughness: 0.03, transparent: true, opacity: 0.82, emissive: 0x3a0204 });
+  function buildQueen() {
+    const { g, body } = frame(), segs = [];
+    for (let i = 0; i < 13; i++) { const k = i / 12, r = 0.54 * Math.sin(0.55 + k * 2.3) + 0.09, s = grp(body, 0, 0.1, 0.9 - i * 0.2); segs.push({ s, r, k }); lump(s, r, r * 0.85, 0.19, queenM, 0, r * 0.66, 0, 0.14);
+      ball(s, r * 0.97, queenM, 0, r * 0.66, 0.09, 1.07, 0.9, 0.24); warts(s, 16, 0, r * 0.66, 0, r, r * 0.85, 0.17, 0.014, 0.055, queenM, i * 13 + 7, d => d.y > 0);
+      for (let t = 0; t < 3; t++) thorn(s, V3((t - 1) * r * 0.42, r * (1.48 - Math.abs(t - 1) * 0.17), 0), V3((t - 1) * 0.7 + hash(i + t) - 0.5, 1, -0.4), 0.06 + hash(i * 3 + t) * 0.12, 0.032, queenM); }
+    const sacs = [ball(segs[5].s, 0.3, bloodM, 0.46, 0.34, 0, 0.7, 0.95, 1.2), ball(segs[6].s, 0.23, bloodM, -0.5, 0.3, 0, 0.7, 0.95, 1.2)];
+    const head = grp(body, 0, 0.42, 1.08); lump(head, 0.34, 0.33, 0.2, queenM, 0, 0, -0.06, 0.12);
+    ball(head, 0.23, throatM, 0, 0, 0.1, 1, 0.97, 0.35);
+    for (let ring = 0; ring < 3; ring++) { const n = 20 - ring * 5, rr = 0.24 - ring * 0.065; for (let i = 0; i < n; i++) { const a = i / n * 6.283 + ring; if (!ring) lump(head, 0.07, 0.07, 0.06, gumM, Math.cos(a) * 0.29, Math.sin(a) * 0.28, 0.1, 0.3); thorn(head, V3(Math.cos(a) * rr, Math.sin(a) * rr * 0.97, 0.2 - ring * 0.035), V3(-Math.cos(a), -Math.sin(a), 0.75), 0.1 - ring * 0.02, 0.018, fangM); } }
+    for (let i = 0; i < 12; i++) drip(head, (hash(i) - 0.5) * 0.5, -0.24 - hash(i * 3) * 0.08, 0.1, 0.1 + hash(i * 5) * 0.22, 0.01, i % 3 ? slimeM : bloodM);
+    return { g, body, segs, sacs, head };
+  }
+
+  const shadeM = oddM(0x07070b, { roughness: 0.16, metalness: 0.4, emissive: 0x04040a }), veilM = oddM(0x14101e, { roughness: 0.12, transparent: true, opacity: 0.66, emissive: 0x070512, side: THREE.DoubleSide, depthWrite: false });
+  function buildMirror() {
+    const { g, body } = frame(), trunk = grp(body, 0, 0.95, 0);
+    lump(trunk, 0.21, 0.3, 0.13, veilM, 0, 0.36, 0, 0.2); lump(trunk, 0.13, 0.2, 0.09, shadeM, 0, 0.1, 0, 0.3);
+    for (let i = 0; i < 6; i++) trunk.add(taper([V3(-0.17, 0.52 - i * 0.07, -0.02), V3(0, 0.5 - i * 0.07, 0.13), V3(0.17, 0.51 - i * 0.07, -0.02)], 0.014, 0.014, shadeM, 12, 5, 0.3));
+    const head = grp(trunk, 0, 0.8, 0.04); lump(head, 0.12, 0.165, 0.13, shadeM, 0, 0, 0, 0.09); ball(head, 0.07, throatM, 0, -0.02, 0.1, 0.85, 1.4, 0.4);
+    const arms = [];
+    for (const s of [-1, 1]) { const a = grp(trunk, s * 0.21, 0.55, 0); arms.push({ a, s }); const L = s > 0 ? 1.14 : 0.98; a.add(taper([V3(0, 0, 0), V3(s * 0.14, -0.32 * L, -0.02), V3(s * 0.17, -0.64 * L, 0.08), V3(s * 0.18, -0.93 * L, 0.14)], 0.075, 0.018, shadeM, 20, 7, 0.25));
+      for (let f = 0; f < 4; f++) a.add(taper([V3(s * 0.18, -0.93 * L, 0.14), V3(s * 0.18 + (f - 1.5) * 0.045, -1.04 * L, 0.18), V3(s * 0.18 + (f - 1.5) * 0.065, -1.19 * L - hash(f + s) * 0.1, 0.17)], 0.014, 0.001, shadeM, 8, 4, 0)); }
+    for (let i = 0; i < 26; i++) { const a = i * 2.4, q = 0.05 + hash(i) * 0.13; body.add(taper([V3(Math.cos(a) * q, 1.12, Math.sin(a) * q * 0.6), V3(Math.cos(a) * q * 1.2, 0.62, Math.sin(a) * q * 0.7), V3(Math.cos(a + 0.5) * q * 1.4, 0.04 + hash(i * 3) * 0.4, Math.sin(a) * q - 0.06)], 0.045, 0.003, i % 3 ? veilM : shadeM, 12, 5, 0.5)); }
+    return { g, body, trunk, head, arms };
+  }
   const kinds = {
     lasher: { build: buildLasher, hp: 95, score: 240, col: 0x8a9a28, rad: 0.45, cry: 'creak',
       body: o => ({ c: V3(o.pos.x, 0.48, o.pos.z), r: 0.52 }), weak: o => ({ c: fwd(o, 0.66, 0.44), r: 0.17, dmg: 32 }),
@@ -178,7 +261,7 @@ export function makeBeasts(E) {
       die(o) { const at = V3(o.pos.x, 0.7, o.pos.z), d = Math.hypot(player.pos.x - o.pos.x, player.pos.z - o.pos.z); for (let k = 0; k < 24; k++) spark(at.clone().add(V3((Math.random() - 0.5) * 2.8, (Math.random() - 0.3) * 1.7, (Math.random() - 0.5) * 2.8)), 0.9 + Math.random(), k % 3 ? 0x9a1a14 : 0xa8b818);
         sfx.boom(0.9); shake(0.6); if (d < 2.9 && E.losClear(o.pos.x, o.pos.z, player.pos.x, player.pos.z)) hurt(Math.round(24 * (1 - d / 4)), o.pos.x, o.pos.z); E.blast(o, 2.8, 55); } },
 
-    herd: { build: buildHerd, hp: 40, score: 130, col: 0x7a6a30, rad: 0.34, cry: 'howl',
+    herd: { pack: 3, build: buildHerd, hp: 40, score: 130, col: 0x7a6a30, rad: 0.34, cry: 'howl',
       body: o => ({ c: V3(o.pos.x, 0.5, o.pos.z), r: 0.4 }), weak: o => ({ c: fwd(o, 0.52, 0.46), r: 0.15, dmg: 26 }),
       think(o, c) { if (bite(o, c, 1.35, 0.4, 0.5, 6, 0.9)) return; walk(c, c.dist > 5 ? 4.6 : 3.8, 1.0, c.dist < 8 ? Math.sin(o.ph * 2.2) * 0.7 * o.side : 0); },
       pose(o, c) { const g = o.ph * 14, k = prog(o, 0.4), l = k ? Math.sin(k * P) : 0; o.g.position.copy(o.pos); o.body.position.y = Math.abs(Math.sin(g)) * 0.07 * c.mv + l * 0.1; o.body.position.z = l * 0.2; o.body.rotation.x = Math.sin(g) * 0.09 * c.mv; o.head.rotation.x = Math.sin(o.ph * 2.6) * 0.14 - l * 0.35; o.legs.forEach(q => { q.l.rotation.x = Math.sin(g + (q.f > 0 ? 0 : 2.4) + (q.s > 0 ? 0.5 : 0)) * 0.75 * c.mv; }); } },
@@ -207,6 +290,60 @@ export function makeBeasts(E) {
       pose(o) { o.g.position.set(o.pos.x, o.h + Math.sin(o.ph * 2.6) * 0.16, o.pos.z); const tight = o.st === 'ram' ? 0.6 : 1, left = Math.max(2, Math.ceil(o.flies.length * o.hp / (o.full || (o.full = o.hp))));
         o.flies.forEach((q, i) => { q.f.visible = i < left; const a = o.ph * (2.2 + hash(i) * 2.6) * (i % 2 ? 1 : -1) + i * 2.4, r = (0.14 + hash(i * 3) * 0.36) * tight;
           q.f.position.set(Math.cos(a) * r, Math.sin(a * 1.7 + i) * 0.26 * tight, Math.sin(a) * r); q.f.rotation.y = -a + (i % 2 ? 0 : P); q.w.forEach(w => { w.wg.rotation.z = w.s * (0.2 + Math.sin(o.ph * 90 + i) * 0.7); }); }); } },
+
+    eggmother: { build: buildEggMother, hp: 220, score: 340, col: 0xa89a28, rad: 0, still: 'floor', cry: 'moan',
+      body: o => ({ c: V3(o.pos.x, 0.6, o.pos.z), r: 0.72 }), weak: o => ({ c: fwd(o, 0.86, 0.46), r: 0.22, dmg: 36 }),
+      think(o, c) { o.laid = o.laid || 0; o.lay = (o.lay == null ? 2 : o.lay) - c.dt;
+        if (!o.egg && o.laid < 4 && o.lay <= 0 && c.dist < 16) { o.egg = oneEgg(o.g, (o.laid - 1.5) * 0.28, 0.02, -1.1, 0.17); o.g.traverse(q => { if (q.isMesh && !q.geometry.attributes.aSeed) E.seed(q.geometry); }); o.egg.scale.setScalar(0.15); o.et = 2.4; o.laid++; sfx.cry('moan'); }
+        if (o.egg) { o.et -= c.dt; o.egg.scale.setScalar(Math.min(1, 1.1 - o.et / 2.4)); o.egg.rotation.z = Math.sin(o.ph * 22) * Math.max(0, 1 - o.et) * 0.2;
+          if (o.et <= 0) { const w = o.egg.getWorldPosition(V3()); o.g.remove(o.egg); o.egg = null; o.lay = 3.2; if (E.solidAt(w.x, w.z)) { w.x = o.pos.x; w.z = o.pos.z; } const h = E.spawn('hatch', w.x, w.z); if (h) h.awake = true; sfx.splat(0.5); spark(V3(w.x, 0.25, w.z), 0.8, 0xa8901c); } } },
+      pose(o) { o.g.position.copy(o.pos); const s = Math.sin(o.ph * 1.8), push = o.egg ? Math.max(0, Math.sin(o.ph * 7)) * 0.05 : 0; o.sac.scale.set(1 + s * 0.025 + push, 1 + s * 0.04 - push + o.flash * 0.05, 1 + s * 0.02); o.head.rotation.x = Math.sin(o.ph * 1.3) * 0.15; o.head.rotation.y = Math.sin(o.ph * 0.8) * 0.3; o.sacs.forEach((q, i) => q.scale.setScalar(1 + Math.max(0, Math.sin(o.ph * 2.2 + i * 2)) * 0.12)); } },
+
+    hatch: { pack: 3, build: buildHatch, hp: 14, score: 60, col: 0x8a8420, rad: 0.18, cry: 'baby',
+      body: o => ({ c: V3(o.pos.x, 0.17, o.pos.z), r: 0.27 }), weak: o => ({ c: fwd(o, 0.22, 0.2), r: 0.1, dmg: 20 }),
+      think(o, c) { if (bite(o, c, 0.8, 0.3, 0.6, 3, 0.8)) return; if (o.ph % 4 < c.dt && c.dist < 8) sfx.cry('baby', 0.4); walk(c, 3.3, 0.55, Math.sin(o.ph * 4 + o.side) * 0.6); },
+      pose(o, c) { const k = prog(o, 0.3), l = k ? Math.sin(k * P) : 0; o.g.position.copy(o.pos); o.body.position.y = l * 0.35; o.body.position.z = l * 0.25; o.body.rotation.z = Math.sin(o.ph * 16) * 0.08 * c.mv; o.head.rotation.x = -l * 0.4 + Math.sin(o.ph * 5) * 0.12; o.legs.forEach(q => { q.l.rotation.y = Math.sin(o.ph * 22 + q.i * 2 + (q.s > 0 ? P : 0)) * 0.4 * c.mv; }); o.sacs.forEach((q, i) => q.scale.setScalar(1 + Math.sin(o.ph * 6 + i) * 0.15)); } },
+
+    tumor: { build: buildTumor, hp: 130, score: 250, col: 0xa89a30, rad: 0, still: 'wall', cry: 'pulse',
+      body: o => ({ c: fwd(o, 0.28, 1.35), r: 0.58 }), weak: o => ({ c: fwd(o, 0.44, 1.33), r: 0.2, dmg: 34 }),
+      think(o, c) { o.thump = (o.thump || 0) - c.dt; if (o.thump <= 0 && c.dist < 7) { o.thump = 1.3; sfx.cry('pulse', Math.max(0.3, 1 - c.dist / 7)); } if (bite(o, c, 2.2, 0.8, 0.5, 11, 1.4, 'crack')) return; },
+      pose(o, c) { const k = prog(o, 0.8), lash = k ? Math.sin(Math.min(1, k * 1.25) * P) : 0, open = o.pos && c.dt && Math.hypot(player.pos.x - o.pos.x, player.pos.z - o.pos.z) < 4 ? 0.55 : 0.14; o.out = (o.out == null ? open : o.out) + (Math.max(open, lash * 1.7) - (o.out == null ? open : o.out)) * Math.min(1, c.dt * 12);
+        o.g.position.set(o.pos.x, 1.35, o.pos.z); const b = Math.max(0, Math.sin(o.ph * 4.8)); o.mass.scale.set(1 + b * 0.035, 1 + b * 0.028, 1 + b * 0.07 + o.flash * 0.08); o.arms.forEach(a => { a.arm.scale.set(Math.min(1, o.out + 0.2), Math.min(1, o.out + 0.2), o.out); a.arm.rotation.x = Math.sin(o.ph * 4 + a.i) * 0.22; a.arm.rotation.y = Math.cos(o.ph * 3.2 + a.i * 2) * 0.24; }); o.sacs.forEach((q, i) => q.scale.setScalar(1 + Math.max(0, Math.sin(o.ph * 2.8 + i * 2)) * 0.2)); },
+      die(o) { const at = fwd(o, 0.35, 1.35); for (let k = 0; k < 22; k++) spark(at.clone().add(V3((Math.random() - 0.5) * 1.8, (Math.random() - 0.6) * 1.6, (Math.random() - 0.5) * 1.8)), 0.8 + Math.random() * 0.6, 0xb0a030); sfx.splat(1.3); } },
+
+    gutsnake: { build: buildGut, hp: 140, score: 280, col: 0xa85a50, rad: 0.34, cry: 'scrape',
+      body: o => ({ c: o.under ? V3(o.pos.x, -9, o.pos.z) : fwd(o, -0.25, 0.3), r: o.under ? 0.01 : 0.55 }), weak: o => ({ c: fwd(o, 0.42, o.under ? -9 : 0.34 + (o.rear || 0) * 0.55), r: o.under ? 0.01 : 0.19, dmg: 34 }),
+      think(o, c) { o.up = (o.up || 0) + c.dt;
+        if (o.st === 'sink') { o.t -= c.dt; if (o.t <= 0) { o.st = 'under'; o.t = 1.6; o.under = true; } }
+        else if (o.st === 'under') { o.t -= c.dt; walk(c, 4.2, 2.0, Math.sin(o.ph * 3) * 0.8); if (o.t <= 0) { o.st = 'rise'; o.t = 0.8; o.under = false; sfx.cry('scrape'); } }
+        else if (o.st === 'rise') { o.t -= c.dt; if (o.t <= 0) { o.st = 'walk'; o.up = 0; o.cd = 0.3; } }
+        else { if (bite(o, c, 1.7, 0.6, 0.55, 11, 1.3)) return; if (o.up > 5.5 || c.dist > 8) { o.st = 'sink'; o.t = 0.7; sfx.cry('slither'); } else walk(c, 2.4, 1.4, Math.sin(o.ph * 2.4) * 0.9); } },
+      pose(o, c) { const sunk = o.st === 'sink' ? 1 - o.t / 0.7 : o.st === 'under' ? 1 : o.st === 'rise' ? o.t / 0.8 : 0, k = prog(o, 0.6), strike = k ? Math.sin(k * P) : 0; o.rear = k && k < 0.55 ? Math.sin(k / 0.55 * P) : 0; o.g.position.copy(o.pos);
+        o.segs.forEach((s, i) => { const neck = Math.max(0, 1 - i / 6), dive = Math.min(1, Math.max(0, sunk * 1.8 - i * 0.045)); s.position.set(Math.sin(o.ph * 4.2 - i * 0.62) * 0.17 * Math.min(1, i / 3), 0.15 - i * 0.004 + neck * neck * (o.rear * 0.5 + 0.06) - dive * 0.7, 0.26 - i * 0.135 + strike * neck * 0.3); s.rotation.y = Math.cos(o.ph * 4.2 - i * 0.62) * 0.45; });
+        o.head.position.set(Math.sin(o.ph * 4.2 + 0.62) * 0.05, 0.22 + o.rear * 0.55 + Math.sin(o.ph * 3) * 0.04 - Math.min(1, sunk * 1.8) * 0.8, 0.42 + strike * 0.5); o.head.rotation.x = o.rear * 0.3 - strike * 0.15; o.head.scale.setScalar(1 + strike * 0.3 + o.flash * 0.08);
+        o.hole.visible = sunk > 0.03; o.hole.scale.setScalar(Math.min(1, sunk * 2)); o.hole.rotation.y += c.dt * 4; } },
+
+    queen: { build: buildQueen, hp: 620, score: 900, col: 0x8a0a0c, rad: 0.8, cry: 'suck', top: 1,
+      body: o => ({ c: fwd(o, -0.05, 0.55), r: 0.92 }), weak: o => ({ c: fwd(o, 1.2, 0.45 + (o.rear || 0) * 0.7), r: 0.3, dmg: 40 }),
+      think(o, c) { o.full = o.full || o.hp;
+        if (o.st === 'drain') { o.t -= c.dt; if (c.dist < 2.7) slow(0.2); o.bt -= c.dt; if (o.bt <= 0) { o.bt = 0.55; if (c.dist < 2.7 && c.los) { hurt(9, o.pos.x, o.pos.z); o.hp = Math.min(o.full, o.hp + 35); shake(0.25); sfx.cry('sip'); spark(fwd(o, 1.4, 0.8), 0.9, 0xc01014); } } if (o.t <= 0) { o.st = 'walk'; o.cd = 2.6; } }
+        else if (c.los && c.dist < 2.5 && o.cd <= 0) { o.st = 'drain'; o.t = 2.1; o.bt = 0.6; sfx.cry('suck'); } else walk(c, 1.7 * (0.55 + Math.max(0, Math.sin(o.ph * 3.2))), 2.0); },
+      pose(o, c) { o.rear = (o.rear || 0) + ((o.st === 'drain' ? 1 : 0) - (o.rear || 0)) * Math.min(1, c.dt * 5); o.g.position.copy(o.pos);
+        o.segs.forEach(({ s, k }, i) => { const front = Math.max(0, 1 - k * 2.4); s.position.y = 0.02 + Math.max(0, Math.sin(o.ph * 3.2 - i * 0.62)) * 0.09 * (c.mv ? 1 : 0.25) + o.rear * front * front * 0.75; s.scale.x = 1 + Math.sin(o.ph * 3.2 - i * 0.62) * 0.05; });
+        o.head.position.y = 0.42 + o.rear * 0.72; o.head.rotation.x = -o.rear * 0.2 + Math.sin(o.ph * 1.6) * 0.1; o.head.rotation.y = Math.sin(o.ph * 1.1) * 0.2; o.head.scale.setScalar(1 + Math.max(0, Math.sin(o.ph * 9)) * 0.09 * o.rear + o.flash * 0.04); o.sacs.forEach((q, i) => q.scale.setScalar(1 + Math.max(0, Math.sin(o.ph * 2 + i * 2.4)) * 0.14 + o.rear * 0.2)); } },
+
+    mirror: { build: buildMirror, hp: 90, score: 260, col: 0x3a3060, rad: 0.34,
+      body: o => ({ c: V3(o.pos.x, 1.3, o.pos.z), r: 0.4 }), weak: o => ({ c: fwd(o, 0.06, 1.76), r: 0.17, dmg: 36 }),
+      think(o, c) {   // it does what you did, half a second ago; no voice, only the steps
+        const now = o.ph, h = o.hist || (o.hist = []); h.push({ t: now, x: player.pos.x, z: player.pos.z }); while (h.length > 2 && h[1].t <= now - 0.5) h.shift();
+        const a = h[0], b = h[1] || h[0], span = Math.max(1e-3, b.t - a.t), px = (b.x - a.x) / span, pz = (b.z - a.z) / span, sp = Math.min(6, Math.hypot(px, pz));
+        o.step = (o.step || 0) - c.dt; if ((sp > 1 || c.dist < 9) && o.step <= 0 && c.dist < 12) { o.step = 0.5; sfx.step(0, 0); }
+        if (bite(o, c, 1.6, 0.7, 0.6, 12, 1.5, 'snap')) return;
+        walk(c, 1.35, 1.2);
+        if (c.los && sp > 0.5) { const side = px * -c.tz + pz * c.tx; c.vx += -c.tz * side * 0.9; c.vz += c.tx * side * 0.9; } },   // the sideways part of your step, copied
+      pose(o, c) { const d = Math.hypot(player.pos.x - o.pos.x, player.pos.z - o.pos.z), k = prog(o, 0.7), grab = k ? Math.sin(k * P) : 0; o.reach = (o.reach || 0) + ((c.dt && d < 3.4 ? 1 : 0) - (o.reach || 0)) * Math.min(1, c.dt * 3);
+        o.g.position.copy(o.pos); o.body.position.y = 0.04 + Math.sin(o.ph * 1.8) * 0.04; o.body.rotation.z = Math.sin(o.ph * 1.1) * 0.04; o.trunk.rotation.x = 0.14 + grab * 0.25; o.head.rotation.z = Math.sin(o.ph * 0.9) * 0.25;
+        o.arms.forEach(a => { a.a.rotation.x = -o.reach * (1.15 + a.s * 0.12) - grab * 0.45 + Math.sin(o.ph * 2 + a.s) * 0.07; a.a.rotation.z = a.s * 0.05; }); } },
   };
   return kinds;
 }
