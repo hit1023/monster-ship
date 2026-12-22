@@ -948,6 +948,87 @@ function bloodTex() {
     for (let i = 0; i < 40; i++) { x.fillStyle = 'rgba(70,5,10,.8)'; x.beginPath(); x.arc(128 + (Math.random() - 0.5) * 230, 128 + (Math.random() - 0.5) * 230, 1 + Math.random() * 7, 0, 6.3); x.fill(); }
   });
 }
+/* DECEASED CREW (reference sheet VT-02): a suited crewman who sat down against the wall and never got up. Scenery, not an enemy — and there are more of them the deeper you go. */
+function makeCrew(seed) {
+  let s = seed * 9973 + 1; const r = () => (s = (s * 16807) % 2147483647) / 2147483647, rr = (a, b) => a + r() * (b - a);
+  const suitTex = canvasTex(256, 256, (x, w, h) => {
+    x.fillStyle = '#c8c2b4'; x.fillRect(0, 0, w, h);
+    for (let i = 0; i < 260; i++) { x.fillStyle = ['rgba(138,133,120,.35)', 'rgba(90,74,54,.3)', 'rgba(58,53,45,.18)', 'rgba(150,130,100,.3)'][i % 4]; x.beginPath(); x.ellipse(r() * w, r() * h, 2 + r() * 14, 1 + r() * 8, r() * 3, 0, 7); x.fill(); }
+    x.strokeStyle = 'rgba(70,64,52,.45)'; for (let i = 0; i < 60; i++) { const px = r() * w, py = r() * h; x.lineWidth = 1 + r(); x.beginPath(); x.moveTo(px, py); x.quadraticCurveTo(px + rr(-20, 20), py + rr(-6, 6), px + rr(-30, 30), py + rr(-8, 8)); x.stroke(); }
+    for (let i = 0; i < 9; i++) { const px = r() * w, py = r() * h; x.fillStyle = 'rgba(84,8,8,.85)'; x.beginPath(); x.ellipse(px, py, 4 + r() * 14, 3 + r() * 10, r() * 3, 0, 7); x.fill(); for (let k = 0; k < 14; k++) { x.beginPath(); x.arc(px + rr(-26, 26), py + rr(-22, 22), r() * 3, 0, 7); x.fill(); } x.fillRect(px + rr(-4, 4), py, 2, 10 + r() * 30); }
+  });
+  const suit = new THREE.MeshStandardMaterial({ map: suitTex, color: 0x5c5850, roughness: 0.85 }), grime = new THREE.MeshStandardMaterial({ color: 0x3c3a34, roughness: 0.75 });
+  const boot = new THREE.MeshStandardMaterial({ color: 0x3a352d, roughness: 0.75 }), visor = new THREE.MeshStandardMaterial({ color: 0x14171a, roughness: 0.12, metalness: 0.7 }), ringM = new THREE.MeshStandardMaterial({ color: 0x4a4640, roughness: 0.45, metalness: 0.7 });
+  const gash = new THREE.MeshStandardMaterial({ color: 0x3a0404, roughness: 0.14, emissive: 0x160000 });
+  const g = new THREE.Group();
+  const add = (m, x, y, z, rx = 0, ry = 0, rz = 0) => { m.position.set(x, y, z); m.rotation.set(rx, ry, rz); g.add(m); return m; };
+  const lumpy = (rx, ry, rz, mat) => blob(rx, ry, rz, mat, { amp: 0.09, freq: 4.5, ws: 20, hs: 14 });
+  const limb = (a, b, r0, r1, mat) => { const d = b.clone().sub(a), L = d.length(), geo = new THREE.CylinderGeometry(r1, r0, L, 12, 8), p = geo.attributes.position; for (let i = 0; i < p.count; i++) { const k = 1 + Math.sin(p.getY(i) * 46) * 0.05 + Math.sin(p.getX(i) * 60 + p.getZ(i) * 40) * 0.025; p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); } geo.computeVertexNormals(); const m = mesh(seedGeo(geo), mat); m.position.copy(a).addScaledVector(d, 0.5); m.quaternion.setFromUnitVectors(UP, d.normalize()); g.add(m); const j = lumpy(r0, r0, r0, mat); j.position.copy(a); g.add(j); return m; };
+  const lean = rr(0.08, 0.22) * (r() < 0.5 ? -1 : 1);
+  /* torso, pack, chest box */
+  add(lumpy(0.21, 0.15, 0.18, suit), 0, 0.15, 0.3);
+  add(lumpy(0.235, 0.28, 0.165, suit), lean * 0.1, 0.45, 0.27, -0.08, 0, lean * 0.3);
+  add(lumpy(0.27, 0.13, 0.17, suit), lean * 0.2, 0.63, 0.26, 0, 0, lean * 0.4);
+  add(box(0.36, 0.46, 0.17, grime), lean * 0.12, 0.52, 0.09, -0.05, 0, lean * 0.3);
+  add(box(0.2, 0.15, 0.07, ringM), lean * 0.12, 0.52, 0.45, -0.1, 0, lean * 0.3);
+  for (let i = 0; i < 5; i++) add(box(0.028, 0.028, 0.02, i % 2 ? visor : grime), -0.06 + i * 0.03 + lean * 0.12, 0.53 + (i % 2) * 0.035, 0.49);
+  for (const sd of [1, -1]) g.add(mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V3(sd * 0.09, 0.5, 0.46), V3(sd * 0.22, 0.36, 0.46), V3(sd * 0.26, 0.3, 0.3), V3(sd * 0.17, 0.4, 0.12)]), 18, 0.025, 7), ringM, false));
+  add(mesh(new THREE.TorusGeometry(0.125, 0.032, 10, 24), ringM), lean * 0.3, 0.73, 0.29, Math.PI / 2 + 0.2, 0, lean);
+  /* helmet: slumped forward and to one side */
+  const head = new THREE.Group(); head.position.set(lean * 0.55, 0.86, 0.32); head.rotation.set(0.42, -lean, -lean * 1.5); g.add(head);
+  const shell = sphere(0.165, suit, 28, 20); head.add(shell);
+  const vis = mesh(new THREE.SphereGeometry(0.169, 28, 16, Math.PI * 0.14, Math.PI * 0.72, Math.PI * 0.3, Math.PI * 0.42), visor, false); head.add(vis);
+  for (const sd of [1, -1]) { const ear = mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.035, 14), ringM); ear.rotation.z = Math.PI / 2; ear.position.x = sd * 0.163; head.add(ear); }
+  for (let i = 0; i < 16; i++) { const a = rr(-0.7, 0.7), b = rr(-0.3, 0.5), d = sphere(rr(0.004, 0.016), gash, 6, 5); d.position.set(Math.sin(a) * Math.cos(b) * 0.168, Math.sin(b) * 0.168, Math.cos(a) * Math.cos(b) * 0.168); d.scale.z = 0.3; d.lookAt(d.position.clone().multiplyScalar(2)); head.add(d); }
+  /* arms fallen slack, gloves open on the floor */
+  for (const sd of [1, -1]) {
+    const sh = V3(sd * 0.27 + lean * 0.2, 0.62, 0.26), el = V3(sd * rr(0.34, 0.4), 0.3, rr(0.3, 0.4)), wr = V3(sd * rr(0.27, 0.38), 0.075, rr(0.56, 0.68));
+    limb(sh, el, 0.092, 0.075, suit); limb(el, wr, 0.08, 0.052, suit);
+    add(mesh(new THREE.TorusGeometry(0.052, 0.016, 8, 16), ringM, false), wr.x, wr.y, wr.z, 0.35);
+    add(lumpy(0.052, 0.033, 0.065, grime), wr.x, 0.05, wr.z + 0.07);
+    for (let k = 0; k < 4; k++) g.add(mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V3(wr.x + (k - 1.5) * 0.027, 0.06, wr.z + 0.11), V3(wr.x + (k - 1.5) * 0.032, 0.055, wr.z + 0.16), V3(wr.x + (k - 1.5) * 0.034, 0.02, wr.z + 0.185)]), 6, 0.0135, 6), grime, false));
+  }
+  /* legs stretched out and apart, one knee a little raised */
+  [1, -1].forEach(sd => {
+    const up = sd > 0 ? rr(0, 0.1) : 0, hip = V3(sd * 0.11, 0.14, 0.36), kn = V3(sd * rr(0.2, 0.27), 0.12 + up, 0.82), an = V3(sd * rr(0.3, 0.4), 0.11, rr(1.18, 1.3));
+    limb(hip, kn, 0.125, 0.092, suit); limb(kn, an, 0.094, 0.07, suit);
+    add(mesh(new THREE.TorusGeometry(0.076, 0.022, 8, 16), grime, false), an.x, an.y, an.z);
+    add(lumpy(0.085, 0.1, 0.085, boot), an.x, 0.12, an.z + 0.06);
+    add(box(0.15, 0.2, 0.1, boot), an.x, 0.14, an.z + 0.11, -0.25, sd * 0.3, sd * -0.15);
+  });
+  /* torn open at the belly and one thigh */
+  for (const [x, y, z, w, ry, rz] of [[rr(-0.09, 0.09), 0.34, 0.45, 0.085, 0, rr(-0.8, 0.8)], [-0.175, 0.23, 0.62, 0.06, -0.4, 1.3]]) {
+    add(blob(w, w * 0.3, 0.03, gash, { amp: 0.4, freq: 5, ws: 14, hs: 8 }), x, y, z, -0.2, ry, rz);
+    for (let i = 0; i < 6; i++) add(cone(0.014, 0.05, suit, 4), x + (i - 2.5) * w * 0.36, y + (i % 2 ? 0.02 : -0.02), z + 0.012, i % 2 ? 1.1 : 2.1, ry, rz);
+  }
+  /* what ran out of him: a pool under the seat, spatter and a smear down the wall */
+  const pool = canvasTex(256, 256, (x) => {
+    const blot = (px, py, rx, ry, a) => { x.fillStyle = `rgba(72,4,6,${a})`; x.beginPath(); for (let k = 0; k <= 16; k++) { const t = k / 16 * 6.283, q = 0.72 + r() * 0.45; x.lineTo(px + Math.cos(t) * rx * q, py + Math.sin(t) * ry * q); } x.fill(); };
+    blot(128, 110, 74, 66, 0.95); blot(110, 150, 40, 56, 0.9); blot(160, 134, 34, 30, 0.9); for (let i = 0; i < 40; i++) blot(rr(20, 236), rr(30, 236), rr(2, 8), rr(2, 7), 0.8);
+  });
+  const smear = canvasTex(256, 256, (x) => {
+    x.fillStyle = 'rgba(96,6,8,.92)'; for (let i = 0; i < 90; i++) { const a = r() * 6.283, d = r() * r() * 110; x.beginPath(); x.arc(128 + Math.cos(a) * d, 80 + Math.sin(a) * d * 0.7, 1 + r() * (d < 30 ? 16 : 5), 0, 7); x.fill(); }
+    for (let i = 0; i < 9; i++) x.fillRect(rr(80, 176), rr(60, 110), rr(2, 6), rr(40, 130));
+    const gr = x.createLinearGradient(0, 80, 0, 250); gr.addColorStop(0, 'rgba(96,6,8,.85)'); gr.addColorStop(1, 'rgba(70,4,6,.55)'); x.fillStyle = gr; x.beginPath(); x.moveTo(104, 80); x.lineTo(152, 80); x.lineTo(144, 250); x.lineTo(114, 250); x.fill();
+  });
+  const decal = (tex, w, h, rough) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: tex, transparent: true, depthWrite: false, roughness: rough, emissive: 0x0c0000, polygonOffset: true, polygonOffsetFactor: -3 })); return m; };
+  add(decal(pool, 1.35, 1.35, 0.08), rr(-0.08, 0.08), 0.012, 0.55, -Math.PI / 2, 0, rr(-0.4, 0.4));
+  add(decal(smear, 1.25, 1.5, 0.3), lean * 0.4, 0.78, 0.012);
+  return g;
+}
+function buildCrew() {
+  const want = Math.min(7, 1 + Math.floor((STAGE - 1) / 7)), placed = []; let s = STAGE * 7919 + 11; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const inR = (x, z, q, m) => x >= q.x0 - m && x <= q.x1 + m && z >= q.z0 - m && z <= q.z1 + m;
+  const cells = openCells.filter(([x, z]) => !inR(x, z, SPAWN, 1) && !inR(x, z, REACT, 1) && !inR(x, z, HALL, 1) && wallSides(x, z).length);
+  for (let tries = 0; tries < 200 && placed.length < want && cells.length; tries++) {
+    const [cx, cz] = cells[(r() * cells.length) | 0], sides = wallSides(cx, cz), w = sides[(r() * sides.length) | 0];
+    const x = w.ax === 'z' ? w.p.x : (cx + 0.5) * CS, z = w.ax === 'z' ? (cz + 0.5) * CS : w.p.z;
+    if (placed.some(q => Math.hypot(q.x - x, q.z - z) < 14) || barrels.some(o => Math.hypot(o.x - x, o.z - z) < 2.2) || hatches.some(h => Math.hypot(h.g.position.x - x, h.g.position.z - z) < 4)) continue;
+    const g = makeCrew(STAGE * 31 + placed.length); g.position.set(x, 0, z); g.rotation.y = Math.atan2(w.n.x, w.n.z); scene.add(g);
+    addProp(x + w.n.x * 0.3, z + w.n.z * 0.3, 0.3); placed.push({ x, z, nx: w.n.x, nz: w.n.z });
+  }
+  dust.crew = placed;
+}
 function buildDressing() {
   const rr = () => mr();
   /* fixtures */
@@ -1176,7 +1257,7 @@ function initWorld() {
   scene.remove(ground); scene.remove(shadowCatcher);
   key.castShadow = false; key.intensity = 0; rimR.intensity = 0; rimB.intensity = 0; underGlow.intensity = 0; underGlow.visible = false;
   { const T = SD.theme, bg = new THREE.Color(T.bg).lerp(new THREE.Color(IP.fog), INFQ * 0.8); scene.fog = new THREE.FogExp2(bg, T.dens * (1 + INFQ * 0.25)); scene.background = bg; scene.environmentIntensity = 0.05; hemi.color.set(T.hemi[0]).lerp(new THREE.Color(IP.hemi), INFQ * 0.75); hemi.groundColor.set(T.hemi[1]).lerp(new THREE.Color(IP.ground), INFQ * 0.75); hemi.intensity = T.hemi[2] * (1 + INFQ * 0.9); }
-  buildMaze(); placeSecrets(); buildShip(); buildInfestation(); buildSecretSlabs(); buildDressing();
+  buildMaze(); placeSecrets(); buildShip(); buildInfestation(); buildSecretSlabs(); buildDressing(); buildCrew();
   const fl = new THREE.SpotLight(new THREE.Color(0xdfe8ff).lerp(new THREE.Color(INFBLOOD ? 0xffc8b8 : 0xe8f4b8), INFQ * 0.7), 48, 36, 0.5, 0.85, 1.3); fl.position.set(0.12, -0.02, 1.3); fl.target.position.set(0, 0, -6); camera.add(fl); camera.add(fl.target);
   const bf = new THREE.PointLight(0xaab8ff, 7, 11, 1.6); bf.position.set(0, 2.6, 1.4); root.add(bf);
   const bf2 = new THREE.PointLight(0xc8b4ff, 6, 10, 1.6); bf2.position.set(0, 2.4, 0.8); bRoot.add(bf2);
@@ -2052,71 +2133,88 @@ function buildCube() {
   for (const [x, z] of [[0.38, 0.38], [-0.4, 0.34], [0.36, -0.4]]) g.add(tube([V3(x, 0.34, z), V3(x * 1.1, 0.14, z * 1.1), V3(x * 1.2, 0.02, z * 1.2)], 0.022, jellyM, 8));
   return { g, body, core };
 }
-/* HELL FAIRY (reference sheet HF-01): a skinned, wet little thing with torn membrane wings. It never lands: it flits, shrieks, dives at your face and gets away again. */
-const fairyHideTex = canvasTex(256, 256, (x, w, h) => {   // raw, blotched, veined skin
-  x.fillStyle = '#b4606e'; x.fillRect(0, 0, w, h);
-  for (let i = 0; i < 420; i++) { x.fillStyle = ['rgba(70,10,30,.45)', 'rgba(150,30,50,.4)', 'rgba(214,150,160,.35)', 'rgba(60,24,50,.35)'][i % 4]; x.beginPath(); x.ellipse(Math.random() * w, Math.random() * h, 1 + Math.random() * 9, 1 + Math.random() * 6, Math.random() * 3, 0, 7); x.fill(); }
-  x.strokeStyle = 'rgba(70,8,34,.6)'; for (let i = 0; i < 40; i++) { let px = Math.random() * w, py = Math.random() * h; x.lineWidth = 1.6; x.beginPath(); x.moveTo(px, py); for (let k = 0; k < 6; k++) { px += (Math.random() - 0.5) * 30; py += (Math.random() - 0.3) * 22; x.lineTo(px, py); } x.stroke(); }
+/* HELL FAIRY (reference sheet HF-01): a starved, skinned thing on torn membrane wings. It never lands: it shrieks, drops on your face with its jaws open and gets away again. Nothing about it is round. */
+const fairySkinM = makeSkin({ flesh: 0x5c1626, bone: 0x8c4a50, scale: 17, bias: 0.07, width: 0.035, glow: 0, rough: 0.27, bump: 0.8, raw: true }); fairySkinM.emissive = new THREE.Color(0x0c0204);
+const fairyDarkM = makeSkin({ flesh: 0x26060f, bone: 0x4a1a24, scale: 22, bias: 0.1, width: 0.04, glow: 0, rough: 0.24, bump: 0.6, raw: true });
+const fairyEyeM = oddM(0x8a8070, { roughness: 0.05, emissive: 0x141008 }), fairyPitM = oddM(0x080102, { roughness: 0.1 }), fairyMawM = oddM(0x3c0308, { roughness: 0.15, emissive: 0x1c0002 });
+const fairyFangM = oddM(0x8c7648, { roughness: 0.28, emissive: 0x0a0702 }), fairyClawM = oddM(0x1c0e08, { roughness: 0.2 });
+const fairyWingTex = canvasTex(256, 256, (x, w, h) => {
+  x.fillStyle = '#6a2830'; x.fillRect(0, 0, w, h);
+  for (let i = 0; i < 300; i++) { x.fillStyle = ['rgba(30,4,12,.45)', 'rgba(150,60,66,.35)', 'rgba(90,10,26,.4)'][i % 3]; x.beginPath(); x.ellipse(Math.random() * w, Math.random() * h, 2 + Math.random() * 14, 1 + Math.random() * 7, Math.random() * 3, 0, 7); x.fill(); }
+  x.strokeStyle = 'rgba(28,2,10,.85)'; for (let i = 0; i < 26; i++) { let px = Math.random() * w, py = Math.random() * h; x.lineWidth = 2.6; x.beginPath(); x.moveTo(px, py); for (let k = 0; k < 8; k++) { px += (Math.random() - 0.5) * 36; py += (Math.random() - 0.3) * 30; x.lineTo(px, py); } x.stroke(); }
+  x.globalCompositeOperation = 'destination-out'; for (let i = 0; i < 34; i++) { const px = Math.random() * w, py = Math.random() * h, R = 3 + Math.random() * 13; x.beginPath(); for (let k = 0; k <= 8; k++) { const a = k / 8 * 6.283, q = R * (0.3 + Math.random()); x.lineTo(px + Math.cos(a) * q, py + Math.sin(a) * q * 1.6); } x.fill(); }
 });
-const fairySkinM = oddM(0x8a6068, { map: fairyHideTex, roughness: 0.3 }), fairyDarkM = oddM(0x3e1420, { roughness: 0.28 }), fairyPaleM = oddM(0x9a7478, { map: fairyHideTex, roughness: 0.34 });
-const fairyEyeM = oddM(0x8e8884, { roughness: 0.08, emissive: 0x141012 }), fairyPitM = oddM(0x050102, { roughness: 0.05 }), fairyFangM = oddM(0xa8946a, { roughness: 0.3, emissive: 0x100c06 }), fairyClawM = oddM(0x3a2016, { roughness: 0.25 });
-const fairyWingTex = (() => {
-  const t = canvasTex(256, 256, (x) => {   // the root is at the left edge, middle; ragged towards the tip
-    x.clearRect(0, 0, 256, 256); x.fillStyle = 'rgba(222,140,156,.95)'; x.beginPath(); x.moveTo(0, 128);
-    const rim = [[60, 70], [130, 20], [250, 4], [214, 52], [246, 70], [198, 96], [236, 128], [180, 138], [210, 186], [150, 170], [150, 232], [104, 190], [76, 236], [58, 180]];
-    for (const [a, b] of rim) x.lineTo(a, b); x.closePath(); x.fill();
-    x.strokeStyle = 'rgba(120,28,52,.9)';
-    for (const [a, b] of [[250, 4], [246, 70], [236, 128], [210, 186], [150, 232], [76, 236]]) { let px = 0, py = 128; x.lineWidth = 5; for (let k = 1; k <= 6; k++) { const nx = a * k / 6 + (Math.random() - 0.5) * 14, ny = 128 + (b - 128) * k / 6 + (Math.random() - 0.5) * 14; x.beginPath(); x.moveTo(px, py); x.lineTo(nx, ny); x.stroke(); if (k > 1) { x.beginPath(); x.moveTo(px, py); x.lineTo(px + 30, py + (Math.random() - 0.5) * 60); x.lineWidth *= 0.7; x.stroke(); } px = nx; py = ny; } }
-    x.globalCompositeOperation = 'destination-out'; for (let i = 0; i < 11; i++) { x.beginPath(); x.ellipse(70 + Math.random() * 130, 70 + Math.random() * 120, 3 + Math.random() * 9, 2 + Math.random() * 6, Math.random() * 3, 0, 7); x.fill(); }
-    x.globalCompositeOperation = 'source-over';
-  });
-  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; return t;
-})();
-const fairyWingM = new THREE.MeshStandardMaterial({ map: fairyWingTex, color: 0x8a5c62, emissiveMap: fairyWingTex, emissive: 0x160a0c, roughness: 0.3, side: THREE.DoubleSide, alphaTest: 0.4, transparent: true, opacity: 0.88 });
+const fairyWingM = new THREE.MeshStandardMaterial({ map: fairyWingTex, emissiveMap: fairyWingTex, emissive: 0x281014, roughness: 0.3, side: THREE.DoubleSide, alphaTest: 0.35, transparent: true, opacity: 0.86 });
 function buildFairy() {
   const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
-  const ball = (r, m, x, y, z, sx = 1, sy = 1, sz = 1) => { const s = r > 0.05 ? blob(r, r, r, m, { amp: 0.2, freq: 3.4, ws: 18, hs: 14 }) : sphere(r, m, 8, 6); s.position.set(x, y, z); s.scale.set(sx, sy, sz); s.castShadow = false; body.add(s); return s; };
-  ball(0.11, fairySkinM, 0, 0.04, 0, 0.85, 1.25, 0.75); ball(0.085, fairyPaleM, 0, -0.08, 0.035, 0.9, 1, 0.9); ball(0.07, fairyDarkM, 0, -0.17, -0.01, 1.1, 0.8, 0.9);
-  for (let i = 0; i < 4; i++) body.add(tube([V3(-0.085, 0.11 - i * 0.04, 0.03), V3(0, 0.095 - i * 0.04, 0.092), V3(0.085, 0.11 - i * 0.04, 0.03)], 0.006, fairyDarkM, 8));
-  for (let i = 0; i < 16; i++) ball(0.009 + (i % 3) * 0.004, i % 4 ? fairyPaleM : fairyDarkM, Math.sin(i * 4.1) * 0.07, 0.14 - (i % 8) * 0.036, -0.075 - (i % 2) * 0.012);
-  /* the head: too big, lopsided, one bulging eye and one black pit, the mouth torn on a slant */
-  const head = new THREE.Group(); head.position.set(0, 0.235, 0.055); head.rotation.z = 0.14; body.add(head);
-  const skull = blob(0.12, 0.118, 0.11, fairySkinM, { amp: 0.17, freq: 3, ws: 28, hs: 20 }); head.add(skull);
-  const crown = blob(0.075, 0.07, 0.07, fairySkinM, { amp: 0.3, freq: 4, ws: 16, hs: 12 }); crown.position.set(-0.035, 0.085, -0.02); head.add(crown);
-  const brow = blob(0.11, 0.026, 0.05, fairyDarkM, { amp: 0.3, freq: 4, ws: 16, hs: 10 }); brow.position.set(0.012, 0.068, 0.076); brow.rotation.z = 0.22; head.add(brow);
-  for (let i = 0; i < 22; i++) { const a = i * 2.4, v = ((i * 7) % 11) / 11 - 0.4, c = Math.sqrt(1 - v * v), w = sphere(0.008 + (i % 4) * 0.004, i % 3 ? fairySkinM : fairyDarkM, 6, 5); w.position.set(Math.cos(a) * c * 0.115, v * 0.12, Math.sin(a) * c * 0.108 - 0.012); head.add(w); }
-  const eye = sphere(0.047, fairyEyeM, 14, 10); eye.position.set(0.058, 0.02, 0.088); head.add(eye); const pu = sphere(0.016, fairyDarkM, 8, 6); pu.position.set(0.064, 0.018, 0.132); head.add(pu);
-  const lid = mesh(new THREE.TorusGeometry(0.047, 0.015, 8, 16), fairyDarkM, false); lid.position.copy(eye.position).add(V3(0, 0, 0.012)); head.add(lid);
-  const pit = sphere(0.03, fairyPitM, 10, 8); pit.position.set(-0.052, 0.036, 0.094); pit.scale.set(1.15, 0.8, 0.6); head.add(pit);
-  const mouth = sphere(0.055, fairyPitM, 12, 8); mouth.scale.set(1.15, 0.42, 0.5); mouth.position.set(-0.006, -0.055, 0.093); mouth.rotation.z = 0.3; head.add(mouth);
-  for (let i = 0; i < 8; i++) { const u = i / 7 - 0.5, x = -0.006 + u * 0.11, y = -0.055 + u * 0.034; for (const s of [1, -1]) { const f = cone(0.0055, 0.022 + ((i * 7) % 4) * 0.006, fairyFangM, 4); f.position.set(x, y + s * 0.022, 0.118); if (s > 0) f.rotation.x = Math.PI; head.add(f); } }
-  for (let i = 0; i < 14; i++) { const a = i * 2.4, v = ((i * 13) % 10) / 10 - 0.1, c = Math.sqrt(1 - v * v * 0.7), s = cone(0.009, 0.026 + (i % 3) * 0.012, fairyDarkM, 4); const d = V3(Math.cos(a) * c, v, Math.sin(a) * c * 0.8 - 0.45).normalize(); s.position.copy(d).multiplyScalar(0.11); s.quaternion.setFromUnitVectors(UP, d); head.add(s); }
-  /* long arms ending in hooks, thin legs bent the wrong way */
-  const arms = [1, -1].map(s => {
-    const a = new THREE.Group(); a.position.set(s * 0.085, 0.11, 0.01); body.add(a);
-    const el = V3(s * 0.11, -0.1, -0.02), wr = V3(s * 0.12, -0.24, 0.09);
-    a.add(seg(V3(0, 0, 0), el, 0.027, 0.018, fairySkinM), seg(el, wr, 0.019, 0.012, fairySkinM));
-    for (const [p, r] of [[el, 0.023], [wr, 0.02]]) { const j = sphere(r, fairyDarkM, 8, 6); j.position.copy(p); a.add(j); }
-    for (let k = 0; k < 4; k++) { const tip = wr.clone().add(V3(s * (k - 1.5) * 0.022, -0.07, 0.035 + (k % 2) * 0.012)); a.add(seg(wr, tip, 0.008, 0.005, fairyPaleM), seg(tip, tip.clone().add(V3(0, -0.05, 0.022)), 0.006, 0.0008, fairyClawM)); }
-    return { a, s };
+  const R = () => Math.random(), lump = (parent, rx, ry, rz, m, x, y, z, amp = 0.25) => { const s = blob(rx, ry, rz, m, { amp, freq: 3.6, ws: 18, hs: 14 }); s.position.set(x, y, z); s.castShadow = false; parent.add(s); return s; };
+  const limb = (parent, pts, r0, r1, m = fairySkinM) => { const t = taperTube(pts, r0, r1, m, { seg: 14, rad: 7 }); t.castShadow = false; parent.add(t); return t; };
+  const spine = (parent, p, d, len, r, m = fairyDarkM) => { const c = cone(r, len, m, 4); c.position.copy(p); c.quaternion.setFromUnitVectors(UP, d.normalize()); parent.add(c); };
+  /* a hunched back, a ribcage showing through, a waist with nothing in it */
+  limb(body, [V3(0, -0.2, -0.04), V3(0, -0.1, -0.09), V3(0, 0.05, -0.085), V3(0, 0.14, -0.01), V3(0, 0.155, 0.08)], 0.038, 0.028);
+  lump(body, 0.082, 0.088, 0.075, fairySkinM, 0.006, 0.05, -0.02); lump(body, 0.055, 0.045, 0.05, fairyDarkM, -0.004, -0.175, -0.035); lump(body, 0.03, 0.08, 0.026, fairySkinM, 0, -0.08, -0.04);
+  for (let i = 0; i < 5; i++) for (const s of [1, -1]) limb(body, [V3(s * 0.01, 0.11 - i * 0.033, -0.095), V3(s * (0.09 - i * 0.006), 0.09 - i * 0.036, -0.02), V3(s * 0.035, 0.05 - i * 0.036, 0.062)], 0.009, 0.004, fairyDarkM);
+  for (let i = 0; i < 9; i++) { const y = 0.14 - i * 0.038, z = i < 2 ? -0.05 - i * 0.04 : -0.115 + Math.max(0, i - 5) * 0.012; spine(body, V3((R() - 0.5) * 0.012, y, z), V3((R() - 0.5) * 0.3, 0.45, -1), 0.035 + R() * 0.035, 0.009); }
+  /* head thrust forward and low: a swollen lopsided cranium, eyes sunk under a heavy brow, a long split jaw hanging open */
+  const head = new THREE.Group(); head.position.set(0, 0.165, 0.12); head.rotation.z = 0.2; body.add(head);
+  lump(head, 0.066, 0.064, 0.085, fairySkinM, 0, 0.012, 0.01, 0.2); lump(head, 0.05, 0.052, 0.058, fairySkinM, -0.038, 0.056, -0.028, 0.34); lump(head, 0.028, 0.026, 0.03, fairyDarkM, 0.042, 0.066, -0.01, 0.4);
+  lump(head, 0.036, 0.015, 0.03, fairySkinM, 0.03, 0.038, 0.076, 0.3); lump(head, 0.033, 0.013, 0.028, fairySkinM, -0.03, 0.046, 0.072, 0.3);
+  lump(head, 0.02, 0.016, 0.012, fairyPitM, 0.032, 0.018, 0.081, 0.1); const eye = sphere(0.0125, fairyEyeM, 10, 8); eye.position.set(0.032, 0.017, 0.087); head.add(eye); const pu = sphere(0.0045, fairyPitM, 6, 5); pu.position.set(0.034, 0.015, 0.099); head.add(pu);
+  lump(head, 0.017, 0.012, 0.01, fairyPitM, -0.031, 0.022, 0.079, 0.3);
+  lump(head, 0.036, 0.024, 0.062, fairySkinM, 0.002, -0.008, 0.092, 0.22);                       // upper muzzle
+  lump(head, 0.04, 0.03, 0.045, fairyMawM, 0, -0.046, 0.075, 0.15);                              // gullet
+  const jaw = new THREE.Group(); jaw.position.set(0, -0.036, 0.022); jaw.rotation.x = 0.55; jaw.rotation.z = -0.12; head.add(jaw);
+  limb(jaw, [V3(0.046, 0.008, 0), V3(0.03, -0.014, 0.075), V3(0.004, -0.018, 0.132)], 0.015, 0.008); limb(jaw, [V3(-0.046, 0.008, 0), V3(-0.033, -0.018, 0.07), V3(-0.004, -0.018, 0.126)], 0.015, 0.008);
+  lump(jaw, 0.026, 0.008, 0.055, fairyMawM, 0, -0.014, 0.062, 0.2);
+  for (const [parent, up] of [[head, true], [jaw, false]]) for (let i = 0; i < 13; i++) {
+    const a = (i / 12 - 0.5) * 2, x = a * 0.033 + (R() - 0.5) * 0.008, z = (up ? 0.148 : 0.125) - Math.abs(a) * Math.abs(a) * 0.075, y = up ? -0.022 : -0.01, L = 0.011 + R() * R() * 0.042;
+    spine(parent, V3(x, y, z), V3((R() - 0.5) * 0.5 + a * 0.2, up ? -1 : 1, (R() - 0.3) * 0.5), L, 0.0038, fairyFangM);
+  }
+  for (const [x, y, z, L, dx] of [[0.05, 0.06, -0.03, 0.09, 0.8], [-0.055, 0.085, -0.04, 0.055, -0.6], [-0.02, 0.1, -0.02, 0.035, -0.2], [0.066, 0.008, -0.02, 0.06, 1.4]]) spine(head, V3(x, y, z), V3(dx, 0.7, -0.8), L, 0.01);
+  for (const [x, len] of [[0.014, 0.11], [-0.022, 0.075], [0.028, 0.05]]) limb(head, [V3(x, -0.045, 0.11), V3(x * 1.1, -0.045 - len * 0.6, 0.108), V3(x, -0.045 - len, 0.114)], 0.0022, 0.0012, oddSlimeM);
+  /* arms far too long, fingers like hooks; the two do not match */
+  const hand = (parent, wr, s, n, k) => { for (let i = 0; i < n; i++) { const f = i - (n - 1) / 2, mid = wr.clone().add(V3(s * f * 0.026, -0.035 * k, 0.038 + (i % 2) * 0.008)), tip = mid.clone().add(V3(s * f * 0.012, -0.05 * k, 0.012)); limb(parent, [wr, mid, tip], 0.0085, 0.0035); parent.add(claw(tip, V3(s * f * 0.1, -0.7, 0.6), 0.07 * k, 0.0062, V3(0, 0, -1), fairyClawM)); } };
+  const arms = [[1, 1.12, 4], [-1, 0.94, 3]].map(([s, k, n]) => {
+    const a = new THREE.Group(); a.position.set(s * 0.062, 0.1, -0.015); body.add(a);
+    const el = V3(s * 0.14 * k, -0.04, -0.075), wr = V3(s * 0.125 * k, -0.2 * k, 0.1);
+    limb(a, [V3(0, 0, 0), el.clone().multiplyScalar(0.5).add(V3(s * 0.014, 0.014, 0)), el], 0.03, 0.013); limb(a, [el, el.clone().lerp(wr, 0.45).add(V3(0, -0.02, 0)), wr], 0.019, 0.008);
+    lump(a, 0.019, 0.019, 0.019, fairyDarkM, el.x, el.y, el.z, 0.45); spine(a, el, V3(s * 0.4, 0.3, -1), 0.045, 0.008);
+    hand(a, wr, s, n, k); return { a, s };
   });
+  /* thin legs folded the wrong way, talons dangling */
   const legs = [1, -1].map(s => {
-    const l = new THREE.Group(); l.position.set(s * 0.05, -0.18, 0); body.add(l);
-    const kn = V3(s * 0.085, -0.07, 0.085), hk = V3(s * 0.075, -0.19, -0.03), ft = V3(s * 0.09, -0.26, 0.05);
-    l.add(seg(V3(0, 0, 0), kn, 0.03, 0.019, fairySkinM), seg(kn, hk, 0.019, 0.012, fairySkinM), seg(hk, ft, 0.012, 0.011, fairyDarkM));
-    for (let k = 0; k < 3; k++) l.add(seg(ft, ft.clone().add(V3(s * (k - 1) * 0.025, -0.025, 0.06)), 0.008, 0.001, fairyClawM));
+    const l = new THREE.Group(); l.position.set(s * 0.038, -0.18, -0.035); body.add(l);
+    const kn = V3(s * 0.082, -0.05, 0.085), hk = V3(s * 0.07, -0.17, -0.055), ft = V3(s * 0.082, -0.27, 0.0);
+    limb(l, [V3(0, 0, 0), kn], 0.03, 0.012); limb(l, [kn, hk], 0.016, 0.008); limb(l, [hk, ft], 0.009, 0.006);
+    lump(l, 0.015, 0.015, 0.015, fairyDarkM, kn.x, kn.y, kn.z, 0.45);
+    for (let i = 0; i < 3; i++) { const tip = ft.clone().add(V3(s * (i - 1) * 0.028, -0.035, 0.035)); limb(l, [ft, tip], 0.007, 0.003); l.add(claw(tip, V3(0, -0.8, 0.5), 0.045, 0.0048, V3(0, 0, -1), fairyClawM)); }
     return l;
   });
+  /* wings: an arm bone and three fingers, the membrane slung between them, ragged and holed */
   const wings = [];
-  for (const s of [1, -1]) for (const [w, h, y, z, up, k] of [[0.56, 0.5, 0.1, -0.07, 0.42, 0], [0.38, 0.34, -0.02, -0.085, -0.4, 1]]) {
-    const piv = new THREE.Group(); piv.position.set(s * 0.035, y, z); body.add(piv);
-    const geo = new THREE.PlaneGeometry(w, h, 6, 4), pa = geo.attributes.position; geo.translate(w / 2, 0, 0);
-    for (let i = 0; i < pa.count; i++) { const u = pa.getX(i) / w; pa.setZ(i, -u * u * 0.09 + Math.sin(pa.getY(i) * 22) * 0.012 * u); } geo.computeVertexNormals();
-    const m = mesh(geo, fairyWingM, false); const holder = new THREE.Group(); holder.scale.x = s * (s > 0 ? 1 : 0.9); holder.add(m); m.rotation.z = up; piv.add(holder);
-    wings.push({ piv, s, k });
-  }
-  const drool = tube([V3(-0.01, 0.16, 0.16), V3(-0.012, 0.08, 0.165), V3(-0.008, 0.02, 0.16)], 0.003, oddSlimeM, 6); body.add(drool);
-  return { g, body, head, arms, legs, wings };
+  const wing = (s, k, sc, root) => {
+    const piv = new THREE.Group(); piv.position.copy(root); body.add(piv);
+    const P = (x, y, z = 0) => V3(s * x * sc, y * sc, z * sc);
+    const o0 = P(0, 0), wr = k ? P(0.2, 0.01, -0.06) : P(0.24, 0.24, -0.07), tips = k ? [P(0.42, -0.05, -0.1), P(0.34, -0.2, -0.09), P(0.18, -0.27, -0.06)] : [P(0.64, 0.33, -0.15), P(0.56, 0.08, -0.12), P(0.36, -0.08, -0.09)], back = P(0.015, -0.11, -0.02);
+    limb(piv, [o0, o0.clone().lerp(wr, 0.55).add(P(0, 0.035)), wr], 0.017 * sc, 0.01);
+    for (const t of tips) { limb(piv, [wr, wr.clone().lerp(t, 0.5).add(P(0.01, 0.03)), t], 0.0085, 0.0022); piv.add(claw(t, t.clone().sub(wr).normalize(), 0.035, 0.0045, V3(0, -1, 0), fairyClawM)); }
+    piv.add(claw(wr, P(0.3, 1, 0.3).normalize(), 0.06, 0.008, V3(0, 0, 1), fairyClawM));
+    const pos = [], uv = [], idx = [], N = 8, M = 7;
+    [[[wr, tips[0]], [wr, tips[1]]], [[wr, tips[1]], [wr, tips[2]]], [[wr, tips[2]], [o0, back]], [[o0, wr], [o0, o0]]].forEach((st, si) => {
+      const base = pos.length / 3;
+      for (let j = 0; j <= M; j++) for (let i = 0; i <= N; i++) {
+        const u = i / N, v = j / M, a = st[0][0].clone().lerp(st[0][1], v), b = st[1][0].clone().lerp(st[1][1], v), p = a.lerp(b, u), bulge = Math.sin(u * Math.PI);
+        if (si < 3) p.lerp(wr, bulge * v * v * (0.22 + (j === M ? (i % 2 ? 0.26 : R() * 0.1) : 0)));
+        p.z += Math.sin(i * 2.3 + j * 1.9 + si) * 0.009 - bulge * 0.02;
+        pos.push(p.x, p.y, p.z); uv.push((si + u) / 4, v);
+      }
+      for (let j = 0; j < M; j++) for (let i = 0; i < N; i++) { const q = base + j * (N + 1) + i; idx.push(q, q + 1, q + N + 1, q + 1, q + N + 2, q + N + 1); }
+    });
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals();
+    const mem = mesh(geo, fairyWingM, false); mem.renderOrder = 2; piv.add(mem); wings.push({ piv, s, k });
+  };
+  for (const s of [1, -1]) { wing(s, 0, s > 0 ? 1 : 0.84, V3(s * 0.035, 0.09, -0.085)); wing(s, 1, s > 0 ? 0.92 : 1, V3(s * 0.03, 0.0, -0.09)); }
+  return { g, body, head, jaw, arms, legs, wings };
 }
 const ODD = { fairy: { build: buildFairy, hp: 30, score: 160 }, eye: { build: buildEye, hp: 40, score: 180 }, crab: { build: buildCrab, hp: 95, score: 220 }, cube: { build: buildCube, hp: 70, score: 150 } };
 function spawnOdd(kind, c, small) {
@@ -2192,8 +2290,8 @@ function updateOddities(dt, t) {
     if (o.kind === 'fairy') {
       const dv = o.st === 'dive' ? 1 : 0, beat = Math.sin(o.ph * (dv ? 46 : 32));
       o.g.position.set(o.pos.x, o.h + beat * 0.025, o.pos.z); o.g.rotation.y = o.yaw; o.g.scale.setScalar(pop * 1.3);
-      o.body.rotation.x = 0.22 + dv * 0.55; o.body.rotation.z = Math.sin(o.ph * 3.1) * 0.12; o.head.rotation.x = -0.2 - dv * 0.4 + Math.sin(o.ph * 17) * 0.04;
-      for (const w of o.wings) w.piv.rotation.y = w.s * (0.45 + Math.sin(o.ph * (dv ? 46 : 32) - w.k * 0.9) * 0.75);
+      o.body.rotation.x = 0.3 + dv * 0.5; o.body.rotation.z = Math.sin(o.ph * 3.1) * 0.12; o.head.rotation.x = -0.25 - dv * 0.35 + Math.sin(o.ph * 17) * 0.06; o.head.rotation.y = Math.sin(o.ph * 11) * Math.sin(o.ph * 3.3) * 0.3; o.jaw.rotation.x = 0.45 + dv * 0.45 + Math.max(0, Math.sin(o.ph * 23)) * 0.22;
+      for (const w of o.wings) { const f = Math.sin(o.ph * (dv ? 46 : 32) - w.k * 0.9); w.piv.rotation.y = w.s * (0.25 + f * 0.6); w.piv.rotation.z = w.s * f * 0.3; }
       for (const a of o.arms) a.a.rotation.x = -dv * 1.5 + Math.sin(o.ph * 5 + a.s) * 0.18;
       o.legs.forEach((l, i) => { l.rotation.x = dv * -0.5 + Math.sin(o.ph * 4 + i * 2) * 0.15; });
     } else if (o.kind === 'eye') {
@@ -5435,7 +5533,7 @@ function glueInit() {}
 window.addEventListener('error', e => { try { toast('ERROR: ' + String(e.message).slice(0, 90), 8000); } catch (_) {} });
 renderer.debug.onShaderError = (gl, prog, vs, fs) => { try { toast('SHADER ERROR (see console)', 10000); } catch (_) {} };
 
-window.__fps = { lv, exit: () => ({ EXIT, exitT }), oddities, spawnOdd, wd, ch, mid, brute, dg, fog, damageFog,  secrets, openSecret, bRoot, get gStage() { return gStage; }, hatches, ma, worm, updateWorm, get cineT() { return cineT; }, set cineT(v) { cineT = v; }, get barrels() { return barrels; }, explodeBarrel, renderer, losClear, solidAt, summonCeiling, fireNova, get score() { return score; }, addScore, DIFFS, setDiff, endGame, wst, WEAPONS, switchTo, tryFire, giveAll() { wst.owned.shotgun = wst.owned.plasma = true; wst.ammo.shells = 20; wst.ammo.cells = 60; hudKey = ''; }, bolts, makeLoot, pickups, damageBrute, brute, infected, spawnInfected, killInfected, grid, flow, doorState, pickups, wakeBrute, startMain, resetWorld, get gStage() { return gStage; }, boss, player, skitters, huggers, spawnHugger, INF, sloughs, spawnSlough, shellbacks, spawnShellback, hc, get hugOn() { return hugOn; }, shootPlayer, spawnSkitter, begin, damageBoss, hurtPlayer, get state() { return state; }, camera, scene, CS, MW, MH, cellCenter, HALL, REACT };
+window.__fps = { dust, lv, exit: () => ({ EXIT, exitT }), oddities, spawnOdd, wd, ch, mid, brute, dg, fog, damageFog,  secrets, openSecret, bRoot, get gStage() { return gStage; }, hatches, ma, worm, updateWorm, get cineT() { return cineT; }, set cineT(v) { cineT = v; }, get barrels() { return barrels; }, explodeBarrel, renderer, losClear, solidAt, summonCeiling, fireNova, get score() { return score; }, addScore, DIFFS, setDiff, endGame, wst, WEAPONS, switchTo, tryFire, giveAll() { wst.owned.shotgun = wst.owned.plasma = true; wst.ammo.shells = 20; wst.ammo.cells = 60; hudKey = ''; }, bolts, makeLoot, pickups, damageBrute, brute, infected, spawnInfected, killInfected, grid, flow, doorState, pickups, wakeBrute, startMain, resetWorld, get gStage() { return gStage; }, boss, player, skitters, huggers, spawnHugger, INF, sloughs, spawnSlough, shellbacks, spawnShellback, hc, get hugOn() { return hugOn; }, shootPlayer, spawnSkitter, begin, damageBoss, hurtPlayer, get state() { return state; }, camera, scene, CS, MW, MH, cellCenter, HALL, REACT };
 
 /* =========================================================================
    SPRITE BAKE  (open fps.html?bake)  -- renders the 3D creatures into 8-direction sprite atlases for the 2D version
