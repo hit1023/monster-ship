@@ -33,6 +33,9 @@ for (const [n, R] of Object.entries(ROUTES)) {
   if (!go((x, z) => inR(hall, x, z) && x === (hall.x0 + hall.x1) >> 1 && z === (hall.z0 + hall.z1) >> 1)) fail('guard room cannot be reached');
   open.add('D');
   if (!go((x, z) => inR(react, x, z))) fail('last room cannot be reached');
+  // nothing may be cut off: with every gate open, each den can be walked to
+  for (const c of ['a', 'b', 'D']) open.add(c);
+  rows.forEach((r, z) => [...r].forEach((c, x) => { if (c === 'm' && !find([(spawn.x0 + spawn.x1) >> 1, (spawn.z0 + spawn.z1) >> 1], (i, j) => i === x && j === z)) fail(`den ${x},${z} is walled off`); }));
   const missed = [], floor = (x, z) => !'#xh'.includes(at(x, z));
   const roomy = (x, z) => [[-1, -1], [0, -1], [-1, 0], [0, 0]].some(([i, j]) => floor(x + i, z + j) && floor(x + i + 1, z + j) && floor(x + i, z + j + 1) && floor(x + i + 1, z + j + 1));
   for (let z = 0; z < h; z++) for (let x = 0; x < w; x++) {

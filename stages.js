@@ -139,35 +139,43 @@ function route(w, h, rects, draw) {
   const line = (...p) => { for (let i = 1; i < p.length; i++) { const [a, b] = p[i - 1], [c, d] = p[i]; carve(m, Math.min(a, c), Math.min(b, d), Math.max(a, c), Math.max(b, d)); } };
   const mark = (c, ...cells) => { for (const [x, z] of cells) m[z][x] = c; };
   room(rects.hall); room(rects.react); room(rects.spawn);
-  draw({ room, line, mark, box: (x0, z0, x1, z1) => carve(m, x0, z0, x1, z1) });
+  const oval = (x0, z0, x1, z1) => {   // a chamber with the corners cut off
+    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, rx = (x1 - x0) / 2 + 0.5, rz = (z1 - z0) / 2 + 0.5;
+    for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) if (((x - cx) / rx) ** 2 + ((z - cz) / rz) ** 2 <= 1.15) m[z][x] = '.';
+  };
+  draw({ room, line, mark, oval, box: (x0, z0, x1, z1) => carve(m, x0, z0, x1, z1) });
   mark('D', [(rects.spawn.x0 + rects.spawn.x1) >> 1, rects.react.z1 + 1]);
   return { layout: { type: 'ascii', route: true, braid: 0.9, rows: m.map(r => r.join('')) }, size: { w, h }, rects };
 }
 export const ROUTES = {
   /* 1: one big loop. West, under the start, up the east side to the switch; then straight back and north through the opened door. */
-  1: route(25, 31, { react: { x0: 8, z0: 1, x1: 16, z1: 4 }, hall: { x0: 9, z0: 6, x1: 15, z1: 10 }, spawn: { x0: 10, z0: 20, x1: 14, z1: 22 } }, ({ line, box, mark }) => {
+  1: route(25, 31, { react: { x0: 8, z0: 1, x1: 16, z1: 4 }, hall: { x0: 9, z0: 6, x1: 15, z1: 10 }, spawn: { x0: 10, z0: 20, x1: 14, z1: 22 } }, ({ line, box, mark, oval }) => {
     line([12, 20], [12, 11]);                                   // start -> crossroads (12,17) -> north to the guard
-    line([12, 17], [3, 17], [3, 26], [21, 26], [21, 11]);       // the loop
-    line([21, 17], [13, 17]);                                   // the short way back
-    box(1, 21, 5, 23); box(9, 25, 15, 28); box(18, 8, 22, 11);
+    line([12, 17], [8, 17], [8, 16], [5, 16], [5, 18], [3, 18], [3, 24], [4, 24], [4, 25], [6, 25], [6, 26], [18, 26], [18, 25], [20, 25], [20, 23], [21, 23], [21, 11]);   // the loop
+    line([21, 17], [17, 17], [17, 18], [15, 18], [15, 17], [13, 17]);                                   // the short way back
+    oval(1, 19, 7, 23); oval(8, 24, 16, 28); oval(17, 8, 23, 13);
     line([11, 13], [9, 13]); mark('a', [12, 15], [13, 17], [11, 13]); mark('A', [20, 8]); mark('m', [10, 13], [9, 13]);
-    mark('x', [6, 22]); mark('h', [7, 21], [7, 22], [7, 23], [8, 21], [8, 22], [8, 23]);
+    mark('#', [10, 7], [14, 7], [10, 9], [14, 9], [19, 10]);   // pillars to fight from behind
+    mark('x', [8, 21]); mark('h', [9, 20], [9, 21], [9, 22], [10, 21]); mark('.', [6, 21], [7, 21]);
   }),
   /* 2: two wings. The door ahead is shut: go out to the east for its switch, come back through it; then the same to the west. */
-  2: route(29, 33, { react: { x0: 10, z0: 1, x1: 18, z1: 4 }, hall: { x0: 11, z0: 6, x1: 17, z1: 10 }, spawn: { x0: 12, z0: 27, x1: 16, z1: 29 } }, ({ line, box, mark }) => {
+  2: route(29, 33, { react: { x0: 10, z0: 1, x1: 18, z1: 4 }, hall: { x0: 11, z0: 6, x1: 17, z1: 10 }, spawn: { x0: 12, z0: 27, x1: 16, z1: 29 } }, ({ line, box, mark, oval }) => {
     line([14, 27], [14, 11]);
-    line([14, 24], [24, 24], [24, 19]); box(22, 16, 26, 19); box(18, 23, 20, 25);
-    line([14, 17], [4, 17], [4, 11]); box(2, 8, 6, 11); box(8, 16, 10, 18);
+    line([14, 24], [22, 24], [22, 23], [24, 23], [24, 21], [25, 21], [25, 19]); oval(22, 14, 27, 19); oval(16, 22, 19, 26);
+    line([14, 17], [10, 17], [10, 18], [6, 18], [6, 17], [4, 17], [4, 14], [3, 14], [3, 11]); oval(1, 7, 6, 11); oval(8, 16, 12, 19);
     box(20, 21, 21, 22); mark('a', [14, 21], [20, 23]); mark('A', [26, 16]); mark('m', [20, 21], [21, 21]);
-    box(7, 14, 8, 15); mark('b', [14, 14], [7, 16]); mark('B', [2, 8]); mark('m', [7, 14], [8, 14]);
+    box(12, 15, 13, 15); mark('b', [14, 14], [12, 16]); mark('B', [2, 8]); mark('m', [12, 15], [13, 15]);
+    mark('#', [12, 7], [16, 7], [12, 9], [16, 9], [24, 16], [4, 9]);
   }),
   /* 3: a loop to the west that comes home from below, then a wing to the east, and the first great beast behind the door */
-  3: route(33, 37, { react: { x0: 9, z0: 1, x1: 23, z1: 7 }, hall: { x0: 13, z0: 9, x1: 19, z1: 13 }, spawn: { x0: 14, z0: 24, x1: 18, z1: 26 } }, ({ line, box, mark }) => {
+  3: route(33, 37, { react: { x0: 9, z0: 1, x1: 23, z1: 7 }, hall: { x0: 13, z0: 9, x1: 19, z1: 13 }, spawn: { x0: 14, z0: 24, x1: 18, z1: 26 } }, ({ line, box, mark, oval }) => {
     line([16, 24], [16, 14]);
-    line([16, 22], [27, 22], [27, 32], [5, 32], [5, 16]); line([5, 22], [15, 22]); box(3, 13, 7, 16); box(25, 26, 29, 28); box(14, 31, 18, 34);
-    line([16, 18], [27, 18], [27, 12]); box(25, 9, 29, 12);
+    line([16, 22], [24, 22], [24, 23], [26, 23], [26, 25], [27, 25], [27, 30], [26, 30], [26, 31], [24, 31], [24, 32], [8, 32], [8, 31], [6, 31], [6, 30], [5, 30], [5, 16]);
+    line([5, 22], [9, 22], [9, 23], [13, 23], [13, 22], [15, 22]); oval(2, 11, 8, 16); oval(23, 25, 29, 29); oval(12, 29, 20, 34);
+    line([16, 18], [21, 18], [21, 19], [25, 19], [25, 18], [27, 18], [27, 15], [28, 15], [28, 12]); oval(25, 7, 31, 12);
     mark('a', [16, 20], [15, 22]); mark('A', [3, 13]);
-    mark('b', [16, 15], [23, 17]); mark('B', [29, 9]); box(23, 16, 24, 16); mark('m', [23, 16], [24, 16]);
+    mark('b', [16, 15], [20, 17]); mark('B', [29, 9]); box(19, 16, 20, 16); mark('m', [19, 16], [20, 16]);
+    mark('#', [14, 10], [18, 10], [14, 12], [18, 12], [12, 3], [20, 3], [12, 6], [20, 6], [6, 13]);   // the guard room, the beast's hold, the west chamber
   }),
 };
 
