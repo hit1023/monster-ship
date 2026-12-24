@@ -1876,7 +1876,7 @@ function poseHuman(e, t, dt) {
 }
 
 /* ------------------------------------------------------------------ audio (shared synth in audio.js) */
-import { sfx, ac, music, setMuted, isMuted, clearFx } from './audio.js';
+import { sfx, ac, music, setMuted, isMuted } from './audio.js';
 const VK = { walker: 'brood', runner: 'hound', spitter: 'spore' };
 const vdist3 = (p) => Math.max(0, 1 - Math.hypot(p.x - player.pos.x, p.z - player.pos.z) / 22);
 const dsm = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
@@ -4072,7 +4072,7 @@ function resetGame() {
   if (cy) { score = carryIn = cy.score; Object.assign(wst.owned, cy.owned); Object.assign(wst.ammo, cy.ammo); wst.mag = cy.mag; player.armor = cy.armor || 0; applyModel(); hudKey = ''; }
 }
 function begin() {
-  ac(); startAmbience(); beginT = performance.now(); sfx.sting('start');
+  tallyRun++; ac(); startAmbience(); beginT = performance.now(); sfx.sting('start'); if (state !== 'play' && (!started || state === 'over')) sfx.slam(0.8);
   if (!started || state === 'over') { resetGame(); started = true; }
   state = 'play'; show('start', false); show('end', false); track('start', { mode: '3d', stage: STAGE, diff: diffKey });
   grabMouse();
@@ -4082,21 +4082,60 @@ function begin() {
 let everLocked = false;
 function lockFailed() { if (!everLocked) softLock = true; }
 function grabMouse() { try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(lockFailed); } catch (e) { lockFailed(); } }
+/* The intermission: each figure rattles up and lands with a thud, the score ends in a BOOM, then the rank is stamped.
+   A click anywhere but a button jumps to the end of the count. */
+let tallyRun = 0, tallySkip = false;
+const fmtTime = v => Math.floor(v / 60) + ':' + String(Math.floor(v % 60)).padStart(2, '0');
+function boomFx(el, v) {
+  sfx.slam(v); el.classList.remove('slam'); void el.offsetWidth; el.classList.add('slam'); setTimeout(() => el.classList.remove('slam'), 600);
+  const f = document.createElement('div'); f.className = 'tl-flash'; document.body.appendChild(f); setTimeout(() => f.remove(), 700);
+}
+function countUp(b, to, ms, fmt, run, quiet) {
+  return new Promise(done => {
+    const t0 = performance.now(); let at = 0;
+    const step = () => {
+      if (run !== tallyRun) return;
+      const now = performance.now(), k = tallySkip ? 1 : Math.min(1, (now - t0) / ms); b.textContent = fmt(Math.round(to * k));
+      if (k >= 1) return done();
+      if (!quiet && to > 0 && now - at >= 48) { at = now; sfx.tally(k); }
+      setTimeout(step, 24);
+    };
+    step();
+  });
+}
+async function tally(rows, newBest) {
+  const run = ++tallyRun, end = $('end'), wait = ms => new Promise(r => setTimeout(r, tallySkip ? 0 : ms)); tallySkip = false;
+  await wait(550);
+  for (const [i, r] of rows.entries()) {
+    const el = $('tl' + i), last = i === rows.length - 1; el.classList.add('on');
+    await countUp(el.lastElementChild, r[1], last ? 1300 : 650, r[2], run);
+    if (run !== tallyRun) return;
+    el.classList.add('thud'); if (last) boomFx(end, 1); else if (!tallySkip) sfx.tallyEnd();
+    await wait(last ? 750 : 260);
+    if (run !== tallyRun) return;
+  }
+  const rk = end.querySelector('.rank'); if (rk) { rk.classList.add('on'); boomFx(end, 0.75); }
+  const nb = $('tlBest'); if (nb) nb.textContent = newBest;
+}
+$('end').addEventListener('pointerdown', e => { if (!e.target.closest('button, input, a')) tallySkip = true; });
 function endGame(win) {
   state = 'over'; mouseDown = false; music.stop(); bgmOn = false; try { document.exitPointerLock(); } catch (e) {}
   const acc = shotsF ? Math.min(100, Math.round(shotsH / shotsF * 100)) : 0;
   track('end', { mode: '3d', stage: STAGE, diff: diffKey, win: !!win, t: Math.round(playTime * 10) / 10, kills, acc, score: Math.round(score), x: Math.round(player.pos.x * 10) / 10, z: Math.round(player.pos.z * 10) / 10 });
-  $('endTitle').textContent = win ? 'STAGE ' + STAGE + ' CLEAR' : 'YOU DIED';
+  $('endTitle').textContent = win ? 'STAGE ' + STAGE + ' CLEAR' : 'YOU DIED'; $('end').classList.toggle('dead', !win);
   const D = DIFFS[diffKey], timeB = win ? Math.max(0, Math.round((600 - playTime) * 10)) : 0, bossB = win ? 5000 : 0, accB = Math.round(acc * 10);
   const stageTotal = Math.round((score - carryIn + timeB + bossB + accB) * D.mult), total = Math.round((score + timeB + bossB + accB) * D.mult), prev = best(), isBest = total > prev; if (isBest && !CUSTOM) localStorage.setItem('c3d.best.' + diffKey, total);
   const rank = !win ? 'F' : stageTotal >= 14000 ? 'S' : stageTotal >= 10000 ? 'A' : stageTotal >= 7000 ? 'B' : 'C';
   endWin = win; if (win && !CUSTOM) localStorage.setItem('c3d.carry', JSON.stringify({ score: Math.round(score + timeB + bossB + accB), owned: wst.owned, ammo: wst.ammo, mag: wst.mag, armor: player.armor }));
   finalWin = !!win && !CUSTOM && STAGE >= FINAL_STAGE; $('bRestart').textContent = finalWin ? 'END ROLL' : win ? 'NEXT STAGE' : 'RETRY';
-  $('endMsg').innerHTML = `<span class="rank">${rank}</span><br>SCORE <b>${total}</b>${isBest ? ' &nbsp; NEW BEST' : ' &nbsp; BEST ' + prev}<br><span class="sub">${diffKey.toUpperCase()} &nbsp;/&nbsp; TIME ${playTime.toFixed(1)}s &nbsp;/&nbsp; KILLS ${kills} &nbsp;/&nbsp; ACCURACY ${acc}%<br>KILLS ${score} + CLEAR ${bossB} + SPEED ${timeB} + AIM ${accB} &nbsp; x${D.mult}</span>`;
+  const rows = [['KILLS', kills, String], ['ACCURACY', acc, v => v + '%'], ['TIME', Math.round(playTime), fmtTime], ['SCORE', total, String]];
+  $('endMsg').innerHTML = `<div class="tl-deck">${SD.title}</div>` + rows.map((r, i) => `<div class="tl${r[0] === 'SCORE' ? ' score' : ''}" id="tl${i}"><span>${r[0]}</span><b>${r[2](0)}</b></div>`).join('') +
+    `${win ? `<b class="rank">${rank}</b>` : ''}<div class="tl-best" id="tlBest"></div><div class="sub">${diffKey.toUpperCase()} &nbsp;/&nbsp; KILLS ${score} + CLEAR ${bossB} + SPEED ${timeB} + AIM ${accB} &nbsp; x${D.mult}</div>`;
   shareInfo = CUSTOM ? null : { win: !!win, rank, total, stage: STAGE, time: playTime.toFixed(1), diff: diffKey.toUpperCase(), kills, acc, deck: SD.title, gate: SD.bossless ? MIDNAME : BNAME, best: isBest }; $('bShare').textContent = win ? 'SHARE ON X' : 'SHARE THIS DEATH ON X'; $('bShare').style.display = shareInfo ? '' : 'none'; $('handle').style.display = shareInfo ? '' : 'none'; $('handle').value = localStorage.getItem('c3d.handle') || '';
   window.__botResult = { win: !!win, t: +playTime.toFixed(1), hp: Math.round(Math.max(0, player.hp)), dmg: Math.round(botS.dmg), kills, acc, stage: STAGE, diff: diffKey, rank };
   if (win) sfx.sting('win'); else sfx.sting('lose');
-  show('end', true); if (win) { clearFx(rank); flashA = 1; flashRGB = '255,225,150'; camShake = 0.6; }
+  show('end', true); if (win) { flashA = 1; flashRGB = '255,225,150'; camShake = 0.6; }
+  tally(rows, isBest ? 'NEW BEST' : 'BEST ' + prev);
 }
 let shareInfo = null;
 const SHARE_CARDS = ['blister', 'bone_stalker', 'butterfly', 'carrion_bird', 'crystal_crab', 'facehugger', 'flesh_turret', 'gelatin_cube', 'grave_baron', 'hell_fairy', 'hellcat', 'leviathan', 'maw', 'nurse', 'orbit_eye', 'shellback', 'slough', 'space_dragon', 'the_fog', 'crawler', 'splitter', 'rotten_crew', 'stitch', 'lasher', 'dripper', 'wire_child', 'tick', 'herd_thing', 'rock_maw', 'sand_leech', 'fly_swarm', 'egg_mother', 'hatchling', 'tumor', 'gut_snake', 'leech_queen', 'mirror', 'bell_head', 'angler', 'throne', 'firstborn'];   // one card per specimen: sprites/share/m/<name>.html + .jpg
@@ -4126,8 +4165,13 @@ $('bShare').onclick = () => {
   toast('POST TEXT COPIED  //  PASTE IT IF THE X WINDOW OPENS EMPTY', 4200); { const b = $('bShare'), t0 = b.textContent; b.textContent = 'COPIED - PASTE IF EMPTY'; setTimeout(() => { b.textContent = t0; }, 4200); }
   window.open('https://x.com/intent/post?text=' + encodeURIComponent(text) + '&url=' + encodeURIComponent(url), '_blank');
 };
-function setDiff(k) { diffKey = k; localStorage.setItem('c3d.diff', k); document.querySelectorAll('#diff button').forEach(b => b.classList.toggle('on', b.dataset.d === k)); $('bestTxt').textContent = best() ? 'BEST ' + best() : ''; }
-document.querySelectorAll('#diff button').forEach(b => b.onclick = () => setDiff(b.dataset.d)); setDiff(diffKey);
+async function showBest(loud) {
+  const el = $('bestTxt'), to = +best() || 0, run = ++tallyRun; tallySkip = false;
+  el.innerHTML = to ? 'BEST <b>0</b>' : ''; if (!to) { if (loud) sfx.tallyEnd(); return; }
+  await countUp(el.lastElementChild, to, 800, String, run, !loud); if (loud && run === tallyRun) boomFx($('start'), 0.8);
+}
+function setDiff(k) { diffKey = k; localStorage.setItem('c3d.diff', k); document.querySelectorAll('#diff button').forEach(b => b.classList.toggle('on', b.dataset.d === k)); showBest(false); }
+document.querySelectorAll('#diff button').forEach(b => b.onclick = () => { ac(); setDiff(b.dataset.d); showBest(true); }); setDiff(diffKey);
 $('bStart').onclick = begin; $('bRestart').onclick = () => { if (finalWin) { runCredits({ stage: STAGE, rank: shareInfo && shareInfo.rank, score: shareInfo && shareInfo.total, time: shareInfo && shareInfo.time }); return; } if (endWin) { if (!CUSTOM) localStorage.setItem('c3d.stage', STAGE + 1); location.reload(); } else { state = 'over'; begin(); } };
 if (STAGE > 1 && !CUSTOM) { const dv = $('diff'); if (dv) { dv.style.display = 'none'; const np = document.createElement('p'); np.style.cssText = 'color:#8a8f9c;font-size:12px;letter-spacing:.2em;margin:6px 0'; np.textContent = 'DIFFICULTY // ' + diffKey.toUpperCase(); dv.parentNode.insertBefore(np, dv); } $('startTitle').textContent = 'STAGE ' + STAGE + ' // ' + SD.title; $('startMsg').textContent = 'Deeper in the derelict. The layout has changed and the enemies are tougher. Your weapons and ammo carry over.'; const a = document.createElement('p'); a.innerHTML = '<a href="#" id="resetStage" style="color:var(--dim);font-size:10px;letter-spacing:.2em">// RESET TO STAGE 1</a>'; $('bStart').after(a); $('resetStage').onclick = e => { e.preventDefault(); localStorage.removeItem('c3d.stage'); localStorage.removeItem('c3d.carry'); location.reload(); }; }
 document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === canvas; if (locked) { everLocked = true; softLock = false; } });

@@ -61,6 +61,10 @@ export const sfx = {
   plasma(v = 1) { try { osc(1800, 140, 0.3, 0.3 * v, 'sawtooth', { dist: 3, rev: 0.6 }); osc(900, 60, 0.35, 0.35 * v, 'square', { vib: 55, vibd: 120, lp: 3000 }); osc(70, 40, 0.3, 0.5 * v, 'sine'); nz(0.2, 7000, 800, 0.2 * v, { type: 'bandpass', q: 2 }); } catch (e) {} },
   boom(big = 1) { try { const b = typeof big === 'number' ? big : 1; nz(0.02, 8000, 2000, 0.8, { type: 'highpass' }); osc(90, 18, 1.5 * b, 1.0, 'sine', { rev: 0.5 }); osc(180, 30, 0.9 * b, 0.6, 'sawtooth', { dist: 2, lp: 700 }); nz(1.6 * b, 3000, 70, 1.0, { rev: 1.0 }); for (let i = 0; i < 9; i++) nz(0.12, 3000 - i * 200, 400, 0.22, { at: 0.12 + i * 0.09 + Math.random() * 0.06, type: 'bandpass', q: 1.5, rev: 0.4 }); } catch (e) {} },
   hit(head) { try { nz(0.05, head ? 5000 : 3000, 800, 0.25, { type: 'bandpass', q: 2 }); osc(head ? 1500 : 700, head ? 600 : 200, 0.08, head ? 0.18 : 0.2, 'triangle'); osc(120, 60, 0.08, 0.3, 'sine'); } catch (e) {} },
+  // intermission: the counter rattling up, the row landing, and the big BOOM at the end
+  tally(k = 0) { try { nz(0.028, 5200, 1100, 0.3, { type: 'bandpass', q: 1.2 }); osc(190 + k * 190, 80, 0.055, 0.3, 'square', { lp: 1900 }); } catch (e) {} },
+  tallyEnd() { try { nz(0.14, 2600, 200, 0.55, { rev: 0.4 }); osc(130, 36, 0.24, 0.8, 'sine'); } catch (e) {} },
+  slam(v = 1) { try { nz(0.02, 9000, 2500, 0.8 * v, { type: 'highpass' }); nz(1.5, 3000, 60, 0.9 * v, { rev: 0.9 }); osc(95, 20, 1.9, 1.0 * v, 'sine', { rev: 0.6 }); osc(190, 32, 1.0, 0.6 * v, 'sawtooth', { dist: 3, lp: 700, rev: 0.5 }); osc(48, 24, 2.4, 0.8 * v, 'sine', { at: 0.04 }); } catch (e) {} },
   boss() { try { nz(0.5, 1800, 120, 0.7, { rev: 0.8 }); osc(120, 32, 0.6, 0.7, 'sawtooth', { dist: 3, lp: 900 }); } catch (e) {} },
   // railgun: a whine that climbs while the trigger is held, a ping at full, then the whole deck shakes
   railCharge() { try { osc(90, 1500, 1.1, 0.16, 'sawtooth', { lp: 2600, vib: 22, vibd: 30, rev: 0.3 }); osc(45, 380, 1.1, 0.14, 'square', { lp: 900 }); nz(1.1, 400, 5000, 0.08, { type: 'bandpass', q: 4 }); } catch (e) {} },
