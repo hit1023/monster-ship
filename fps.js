@@ -3844,8 +3844,13 @@ function begin() {
   ac(); startAmbience(); beginT = performance.now(); sfx.sting('start');
   if (!started || state === 'over') { resetGame(); started = true; }
   state = 'play'; show('start', false); show('end', false); track('start', { mode: '3d', stage: STAGE, diff: diffKey });
-  try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => { softLock = true; }); } catch (e) { softLock = true; }
+  grabMouse();
 }
+/* The right-drag fallback is only for browsers that can never lock the mouse. Once it has locked, a refusal is temporary
+   (Chrome refuses right after ESC): stay paused and let the next click try again. */
+let everLocked = false;
+function lockFailed() { if (!everLocked) softLock = true; }
+function grabMouse() { try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(lockFailed); } catch (e) { lockFailed(); } }
 function endGame(win) {
   state = 'over'; mouseDown = false; music.stop(); bgmOn = false; try { document.exitPointerLock(); } catch (e) {}
   const acc = shotsF ? Math.min(100, Math.round(shotsH / shotsF * 100)) : 0;
@@ -3894,8 +3899,9 @@ function setDiff(k) { diffKey = k; localStorage.setItem('c3d.diff', k); document
 document.querySelectorAll('#diff button').forEach(b => b.onclick = () => setDiff(b.dataset.d)); setDiff(diffKey);
 $('bStart').onclick = begin; $('bRestart').onclick = () => { if (finalWin) { runCredits({ stage: STAGE, rank: shareInfo && shareInfo.rank, score: shareInfo && shareInfo.total, time: shareInfo && shareInfo.time }); return; } if (endWin) { if (!CUSTOM) localStorage.setItem('c3d.stage', STAGE + 1); location.reload(); } else { state = 'over'; begin(); } };
 if (STAGE > 1 && !CUSTOM) { const dv = $('diff'); if (dv) { dv.style.display = 'none'; const np = document.createElement('p'); np.style.cssText = 'color:#8a8f9c;font-size:12px;letter-spacing:.2em;margin:6px 0'; np.textContent = 'DIFFICULTY // ' + diffKey.toUpperCase(); dv.parentNode.insertBefore(np, dv); } $('startTitle').textContent = 'STAGE ' + STAGE + ' // ' + SD.title; $('startMsg').textContent = 'Deeper in the derelict. The layout has changed and the enemies are tougher. Your weapons and ammo carry over.'; const a = document.createElement('p'); a.innerHTML = '<a href="#" id="resetStage" style="color:var(--dim);font-size:10px;letter-spacing:.2em">// RESET TO STAGE 1</a>'; $('bStart').after(a); $('resetStage').onclick = e => { e.preventDefault(); localStorage.removeItem('c3d.stage'); localStorage.removeItem('c3d.carry'); location.reload(); }; }
-document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === canvas; });
-document.addEventListener('pointerlockerror', () => { softLock = true; });
+document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === canvas; if (locked) { everLocked = true; softLock = false; } });
+document.addEventListener('pointerlockerror', lockFailed);
+canvas.addEventListener('mousedown', () => { if (state === 'play' && !locked) grabMouse(); });   // a click on the game always takes the mouse back
 let dashW = false, lastW = -9;   /* double-tap W to dash */
 addEventListener('keydown', e => { if (e.code === 'KeyW' && !e.repeat) { const n = performance.now(); if (n - lastW < 320) dashW = true; lastW = n; } keys.add(e.code); if (e.code === 'Space') e.preventDefault(); });
 addEventListener('keyup', e => { if (e.code === 'KeyW') dashW = false; keys.delete(e.code); });
