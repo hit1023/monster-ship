@@ -79,7 +79,7 @@
   #toast{left:50%;top:38%;transform:translateX(-50%);font-size:15px;letter-spacing:.34em;color:var(--red);opacity:0;transition:opacity .4s;text-shadow:0 0 14px rgba(255,40,20,.55)}
   #toast.on{opacity:1}
   /* overlays */
-  .ov{position:fixed;inset:0;display:none;align-items:center;justify-content:center;
+  .ov{position:fixed;inset:0;z-index:7;display:none;align-items:center;justify-content:center;
     background:rgba(8,6,10,.72);backdrop-filter:blur(6px)}
   .ov.show{display:flex}
   .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:26px 30px;width:min(440px,90vw)}
