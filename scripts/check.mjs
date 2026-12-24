@@ -10,7 +10,7 @@ let bad = 0; const fail = (m) => { console.error('FAIL ' + m); bad++; };
 
 // 1. syntax (package.json says commonjs, so check ESM copies as .mjs)
 const tmp = mkdtempSync(join(tmpdir(), 'ms-'));
-for (const f of ['fps.js', 'fps2d.js', 'stages.js', 'audio.js', 'main.js', 'telemetry.js', 'credits.js']) {
+for (const f of ['fps.js', 'fps2d.js', 'stages.js', 'audio.js', 'main.js', 'telemetry.js', 'credits.js', 'players.js', 'fx2d.js']) {
   const p = join(tmp, f.replace('.js', '.mjs')); writeFileSync(p, readFileSync(join(root, f)));
   const r = spawnSync(process.execPath, ['--check', p], { encoding: 'utf8' });
   r.status === 0 ? console.log('ok   syntax ' + f) : fail('syntax ' + f + '\n' + r.stderr);

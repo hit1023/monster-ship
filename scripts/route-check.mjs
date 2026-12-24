@@ -5,12 +5,13 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 const tmp = mkdtempSync(join(tmpdir(), 'ms-')), p = join(tmp, 'stages.mjs');
 writeFileSync(p, readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'stages.js')));
-const { ROUTES } = await import(pathToFileURL(p).href);
+const { ROUTES, stageDef } = await import(pathToFileURL(p).href);
+const decks = Array.from({ length: 50 }, (_, i) => [i + 1, stageDef(i + 1)]).filter(([, d]) => d.layout.route).map(([n, d]) => [n, ROUTES[n] || d]);
 let bad = 0;
-for (const [n, R] of Object.entries(ROUTES)) {
+for (const [n, R] of decks) {
   const { rows } = R.layout, { w, h } = R.size, { hall, react, spawn } = R.rects, open = new Set(), walked = new Set();
   const at = (x, z) => (rows[z] && rows[z][x]) || '#';
-  const solid = c => c === '#' || c === 'x' || c === 'D' && !open.has('D') || (c === 'a' || c === 'b') && !open.has(c);
+  const solid = c => c === '#' || c === 'x' || c === 'D' && !open.has('D') || 'abc'.includes(c) && !open.has(c);
   const find = (from, goal) => {   // shortest walk from a cell to the first cell that matches
     const prev = new Map([[from.join(), null]]), q = [from];
     for (let i = 0; i < q.length; i++) {
@@ -24,9 +25,10 @@ for (const [n, R] of Object.entries(ROUTES)) {
   let pos = [(spawn.x0 + spawn.x1) >> 1, (spawn.z0 + spawn.z1) >> 1], steps = 0;
   const go = goal => { const path = find(pos, goal); if (!path) return false; for (const c of path) walked.add(c.join()); steps += path.length - 1; pos = path[0]; return true; };
   const inR = (r, x, z) => x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1;
-  const switches = [...new Set(rows.join('').match(/[AB]/g) || [])].sort();
+  const switches = [...new Set(rows.join('').match(/[ABC]/g) || [])].sort();
   for (const s of switches) {
     if (find(pos, (x, z) => inR(hall, x, z))) fail(`the guard can be reached before switch ${s}`);
+    for (const later of switches.slice(switches.indexOf(s) + 1)) if (find(pos, (x, z) => at(x, z) === later)) fail(`switch ${later} can be reached before ${s}`);
     if (!go((x, z) => at(x, z) === s)) { fail(`switch ${s} cannot be reached`); continue; }
     open.add(s.toLowerCase());
   }
@@ -34,13 +36,13 @@ for (const [n, R] of Object.entries(ROUTES)) {
   open.add('D');
   if (!go((x, z) => inR(react, x, z))) fail('last room cannot be reached');
   // nothing may be cut off: with every gate open, each den can be walked to
-  for (const c of ['a', 'b', 'D']) open.add(c);
+  for (const c of ['a', 'b', 'c', 'D']) open.add(c);
   rows.forEach((r, z) => [...r].forEach((c, x) => { if (c === 'm' && !find([(spawn.x0 + spawn.x1) >> 1, (spawn.z0 + spawn.z1) >> 1], (i, j) => i === x && j === z)) fail(`den ${x},${z} is walled off`); }));
   const missed = [], floor = (x, z) => !'#xh'.includes(at(x, z));
   const roomy = (x, z) => [[-1, -1], [0, -1], [-1, 0], [0, 0]].some(([i, j]) => floor(x + i, z + j) && floor(x + i + 1, z + j) && floor(x + i, z + j + 1) && floor(x + i + 1, z + j + 1));
   for (let z = 0; z < h; z++) for (let x = 0; x < w; x++) {
     if ([[x + 1, z], [x - 1, z], [x, z + 1], [x, z - 1]].some(([i, j]) => at(i, j) === 'm')) continue;   // the mouth of a den
-    if (!'.abAB'.includes(at(x, z)) || [hall, react, spawn].some(r => inR(r, x, z)) || walked.has([x, z].join())) continue;
+    if (!'.abcABC'.includes(at(x, z)) || [hall, react, spawn].some(r => inR(r, x, z)) || walked.has([x, z].join())) continue;
     let beside = false; for (let dz = -3; dz <= 3; dz++) for (let dx = -3; dx <= 3; dx++) if (walked.has([x + dx, z + dz].join())) beside = true;
     if (!(beside && roomy(x, z))) missed.push([x, z].join());   // a corridor cell must be walked; a room cell is seen from the walk through it
   }

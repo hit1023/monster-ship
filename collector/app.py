@@ -250,3 +250,117 @@ def maps_toggle(stage: int, req: Request, on: bool = True):
     need_admin(req)
     with psycopg.connect(DSN, autocommit=True) as c: c.execute("UPDATE maps SET enabled=%s, updated=now() WHERE stage=%s", (on, stage))
     return {"ok": True}
+
+
+# ---- players: a unique user name (no password; the browser that registered it keeps a random token), an auto save, and the public ranking ----
+import re, unicodedata
+
+with psycopg.connect(DSN, autocommit=True) as c:
+    c.execute("""
+CREATE TABLE IF NOT EXISTS players (
+  id BIGSERIAL PRIMARY KEY, name TEXT NOT NULL, name_key TEXT NOT NULL UNIQUE, token_hash TEXT NOT NULL UNIQUE, created TIMESTAMPTZ NOT NULL DEFAULT now(),
+  save JSONB, best INT NOT NULL DEFAULT 0, deck INT NOT NULL DEFAULT 0, diff TEXT NOT NULL DEFAULT '', hidden BOOLEAN NOT NULL DEFAULT false, updated TIMESTAMPTZ NOT NULL DEFAULT now());
+""")
+
+# names on the board before real players fill it (the page marks them NPC); nobody can register them
+NPC = [("モップ係の佐藤", 96400, 8), ("VENT_RAT", 81200, 7), ("三等機関士ミナ", 66900, 6), ("ハッチ閉め忘れ", 52300, 5), ("DeckSweeper", 41800, 4),
+       ("冷凍ねむお", 33100, 4), ("KANI-KING", 24900, 3), ("おかわり弾薬", 17600, 2), ("RUSTY_07", 11200, 2), ("迷子の整備士", 5400, 1)]
+BOARD = 10
+NAME_RE = re.compile(r"^[0-9A-Za-z_\-\.ぁ-ゖァ-ヺー一-龠々 ]{2,12}$")
+
+
+def name_key(name: str) -> str:
+    return "".join(name.split()).casefold()
+
+
+RESERVED = {name_key(n) for n, _, _ in NPC} | {"admin", "administrator", "root", "npc", "system", "運営", "管理者"}
+made: dict[str, collections.deque] = {}
+
+
+def _client(req: Request) -> str:
+    return req.headers.get("x-real-ip") or _ip(req)
+
+
+def _th(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+class NewPlayer(BaseModel):
+    name: str = Field(min_length=1, max_length=40)
+
+
+@app.post("/api/player")
+def player_new(body: NewPlayer, req: Request):
+    name = " ".join(unicodedata.normalize("NFKC", body.name).split())
+    if not NAME_RE.match(name): return JSONResponse({"error": "invalid"}, status_code=422)
+    if name_key(name) in RESERVED: return JSONResponse({"error": "taken"}, status_code=409)
+    ip, now = _client(req), time.time(); q = made.setdefault(ip, collections.deque())
+    while q and now - q[0] > 3600: q.popleft()
+    if len(q) >= 10: return JSONResponse({"error": "busy"}, status_code=429)
+    token = secrets.token_urlsafe(24)
+    try:
+        with psycopg.connect(DSN, autocommit=True) as c:
+            c.execute("INSERT INTO players (name, name_key, token_hash) VALUES (%s,%s,%s)", (name, name_key(name), _th(token)))
+    except psycopg.errors.UniqueViolation:
+        return JSONResponse({"error": "taken"}, status_code=409)
+    q.append(now)
+    if len(made) > 5000: made.clear()
+    return {"name": name, "token": token}
+
+
+class Save(BaseModel):
+    stage: int = Field(ge=1, le=999)
+    diff: str = Field(pattern=r"^(easy|normal|hard)$")
+    carry: dict | None = None
+
+
+class Score(BaseModel):
+    score: int = Field(ge=0, le=100_000_000)
+    deck: int = Field(ge=0, le=999)   # decks cleared
+    diff: str = Field(pattern=r"^(easy|normal|hard)$")
+
+
+def _token(req: Request) -> str:
+    t = req.headers.get("x-token", "")
+    if not (16 <= len(t) <= 64): raise HTTPException(401)
+    return _th(t)
+
+
+@app.get("/api/save")
+def save_get(req: Request):
+    with psycopg.connect(DSN) as c:
+        r = c.execute("SELECT name, save FROM players WHERE token_hash=%s", (_token(req),)).fetchone()
+    if not r: raise HTTPException(401)
+    return JSONResponse({"name": r[0], "save": r[1]}, headers={"Cache-Control": "no-store"})
+
+
+@app.post("/api/save")
+def save_put(s: Save, req: Request):
+    data = json.dumps(s.model_dump())
+    if len(data) > 4000: raise HTTPException(413)
+    with psycopg.connect(DSN, autocommit=True) as c:
+        n = c.execute("UPDATE players SET save=%s, updated=now() WHERE token_hash=%s", (data, _token(req))).rowcount
+    if not n: raise HTTPException(401)
+    return Response(status_code=204)
+
+
+@app.post("/api/score")
+def score_put(s: Score, req: Request):
+    if s.score > 100_000 * (s.deck + 1) + 200_000: raise HTTPException(422)   # far beyond what that many decks can give
+    th = _token(req)
+    with psycopg.connect(DSN, autocommit=True) as c:
+        if not c.execute("SELECT 1 FROM players WHERE token_hash=%s", (th,)).fetchone(): raise HTTPException(401)
+        c.execute("UPDATE players SET best=%s, diff=%s, updated=now() WHERE token_hash=%s AND best < %s", (s.score, s.diff, th, s.score))
+        c.execute("UPDATE players SET deck=GREATEST(deck, %s) WHERE token_hash=%s", (s.deck, th))
+    return Response(status_code=204)
+
+
+@app.get("/api/ranking")
+def ranking():
+    with psycopg.connect(DSN) as c:
+        real = c.execute("SELECT name, best, deck, diff FROM players WHERE best > 0 AND NOT hidden ORDER BY best DESC, updated LIMIT %s", (BOARD,)).fetchall()
+        count = c.execute("SELECT count(*) FROM players WHERE NOT hidden").fetchone()[0]
+    rows = [{"name": r[0], "score": r[1], "deck": r[2], "diff": r[3], "npc": False} for r in real]
+    rows += [{"name": n, "score": s, "deck": d, "diff": "", "npc": True} for n, s, d in NPC[:max(0, BOARD - len(rows))]]
+    rows.sort(key=lambda r: -r["score"])
+    return JSONResponse({"players": count, "rows": rows}, headers={"Cache-Control": "public, max-age=30"})

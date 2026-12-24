@@ -620,8 +620,8 @@ function loadAscii() {   // a hand-authored map from stages.js
   for (let z = 0; z < MH; z++) for (let x = 0; x < MW; x++) {
     const c = rows[z][x]; grid[z * MW + x] = c === '#' ? 1 : c === 'D' ? 2 : 0;
     if (!ROUTE) continue;
-    if (c === 'a' || c === 'b') gates.push({ cx: x, cz: z, key: c, mesh: null, lamp: null, t: 0 });
-    else if (c === 'A' || c === 'B') switches.push({ cx: x, cz: z, key: c.toLowerCase(), done: false, lamp: null });
+    if (c === 'a' || c === 'b' || c === 'c') gates.push({ cx: x, cz: z, key: c, mesh: null, lamp: null, t: 0 });
+    else if (c === 'A' || c === 'B' || c === 'C') switches.push({ cx: x, cz: z, key: c.toLowerCase(), done: false, lamp: null });
     else if (c === 'm') dens.push([x, z]);
     else if (c === 'x') { const [dx, dz] = dirs4.find(([i, j]) => rows[z + j] && rows[z + j][x + i] === 'h') || [1, 0]; secretAt.add(z * MW + x); secrets.push({ cx: x, cz: z, px: x + dx, pz: z + dz, dx, dz, hp: 5, open: false, t: 0, mesh: null }); }
   }
@@ -1411,14 +1411,30 @@ const _col = new THREE.Color();
 
 /* ---------------------------------------------------------------- hud map: no walls, no dots - only the line you have walked, and which way you face */
 const mapC = document.getElementById('map'), mapX = mapC.getContext('2d');
+/* Where to go, once the way out is open (nothing before that: finding it is the game). */
+function mapGoal() {
+  if (gStage === 'mid') return doorState.open ? cellCenter(CX, REACT.z1) : null;
+  if (gStage === 'main' && boss.dead) return EXIT ? cellCenter(EXIT.cx, EXIT.cz) : doorState.open ? cellCenter(DOOR.cx, DOOR.cz) : null;
+  return null;
+}
+function drawGoal(k) {
+  const g = mapGoal(); if (!g) return;
+  const x = g.x * k, y = g.z * k, beat = (performance.now() % 900) / 900;
+  mapX.save(); mapX.shadowColor = '#000'; mapX.shadowBlur = 3; mapX.strokeStyle = '#ffd24a'; mapX.fillStyle = '#ffd24a';
+  mapX.lineWidth = 2; mapX.globalAlpha = 1 - beat; mapX.beginPath(); mapX.arc(x, y, 4 + beat * 12, 0, 6.2832); mapX.stroke(); mapX.globalAlpha = 1;
+  mapX.beginPath(); mapX.moveTo(x, y - 5); mapX.lineTo(x + 5, y); mapX.lineTo(x, y + 5); mapX.lineTo(x - 5, y); mapX.closePath(); mapX.fill();
+  mapX.font = "900 11px Impact, 'Arial Black', sans-serif"; mapX.textAlign = 'center'; mapX.fillText('GO!', x, y < 22 ? y + 18 : y - 9);
+  mapX.restore();
+}
 function drawMap() {
-  const S = 6, W2 = MW * S, H2 = MH * S, k = S / CS; if (mapC.width !== W2 || mapC.height !== H2) { mapC.width = W2; mapC.height = H2; } mapX.clearRect(0, 0, W2, H2);
+  const S = Math.min(6, 240 / MH, 240 / MW), W2 = MW * S, H2 = MH * S, k = S / CS; if (mapC.width !== W2 || mapC.height !== H2) { mapC.width = W2; mapC.height = H2; } mapX.clearRect(0, 0, W2, H2);
   mapX.lineJoin = mapX.lineCap = 'round'; mapX.strokeStyle = '#8fe8ff'; mapX.shadowColor = '#2ab8ff'; mapX.shadowBlur = 6; mapX.lineWidth = 1.6; mapX.globalAlpha = 0.85;
   mapX.beginPath(); let pen = false;
   for (const p of trail) { if (!p) { pen = false; continue; } if (pen) mapX.lineTo(p[0] * k, p[1] * k); else mapX.moveTo(p[0] * k, p[1] * k); pen = true; }
   if (pen) mapX.lineTo(player.pos.x * k, player.pos.z * k);
   mapX.stroke(); mapX.globalAlpha = 1;
   mapX.save(); mapX.translate(player.pos.x * k, player.pos.z * k); mapX.rotate(-player.yaw); mapX.fillStyle = '#fff'; mapX.beginPath(); mapX.moveTo(0, -5); mapX.lineTo(3.5, 4); mapX.lineTo(-3.5, 4); mapX.closePath(); mapX.fill(); mapX.restore();
+  drawGoal(k);
 }
 
 /* ---------------------------------------------------------------- ambience */
@@ -1723,6 +1739,7 @@ function aliveInfected() { let n = 0; for (const e of infected) if (!e.dead) n++
 function alertInfected(e) { if (e.state !== 'chase') { e.state = 'chase'; e.lose = 0; sfx.voice(VK[e.kind] || 'walker', 'alert', Math.max(0.35, vdist3(e.pos))); } for (const o of infected) if (!o.dead && o.state !== 'chase' && Math.hypot(o.pos.x - e.pos.x, o.pos.z - e.pos.z) < 9) { o.state = 'chase'; o.lose = 0; } }
 function killInfected(e) {
   e.dead = true; e.dyT = 0; kills++; addScore(e.kind === 'runner' ? 150 : e.kind === 'spitter' ? 200 : 100); sfx.voice(VK[e.kind] || 'walker', 'die', Math.max(0.3, vdist3(e.pos))); dropLoot(e);
+  if (player.boost > 0) { gib(e.pos, e.sc || 1); scene.remove(e.g); infected.splice(infected.indexOf(e), 1); return; }
   const c = V3(e.pos.x, 1.2, e.pos.z); bloodBurst(e.pos, 1.0 * e.sc); for (let i = 0; i < 2; i++) spark(c.clone().add(V3((Math.random() - 0.5) * 0.5, Math.random() * 0.5, (Math.random() - 0.5) * 0.5)), 0.7, 0xff2a1a);
   const dead = infected.filter(x => x.dead); while (dead.length > 12) { const o = dead.shift(); scene.remove(o.g); infected.splice(infected.indexOf(o), 1); }
 }
@@ -1877,6 +1894,8 @@ function poseHuman(e, t, dt) {
 
 /* ------------------------------------------------------------------ audio (shared synth in audio.js) */
 import { sfx, ac, music, setMuted, isMuted } from './audio.js';
+import * as net from './players.js';
+import * as fx2d from './fx2d.js';
 const VK = { walker: 'brood', runner: 'hound', spitter: 'spore' };
 const vdist3 = (p) => Math.max(0, 1 - Math.hypot(p.x - player.pos.x, p.z - player.pos.z) / 22);
 const dsm = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
@@ -2084,13 +2103,13 @@ function poseBeast(e, t, dt) {
   const spd = e.beast === 'hound' ? 11 : 7; e.ph += dt * spd * e.mv; const mv = e.mv, atk = e.atk > 0 ? Math.sin(Math.min(1, e.atk) * Math.PI) : 0, br = Math.sin(t * 1.6 + e.id);
   const g = e.g, fl = 1 + e.flash * 0.1;
   if (e.beast === 'hound') {
-    g.position.set(e.pos.x, dp.tip * 0.28 + (e.lh || 0), e.pos.z); g.rotation.set(0, e.yaw, dp.tip * 1.5, 'YXZ'); g.scale.setScalar(fl);
-    e.bd.position.y = 0.68 + Math.abs(Math.sin(e.ph * 2)) * 0.05 * mv - dp.fall * 0.4 + br * 0.008;
+    g.position.set(e.pos.x, (e.lh || 0) * (1 - dp.fall), e.pos.z); g.rotation.set(0, e.yaw, 0, 'YXZ'); g.scale.set(fl * (1 + dp.tip * 0.18), fl * (1 - dp.tip * 0.5), fl * (1 + dp.tip * 0.12));
+    e.bd.position.y = 0.68 + Math.abs(Math.sin(e.ph * 2)) * 0.05 * mv - dp.fall * 0.48 + br * 0.008;
     e.bd.rotation.x = -Math.sin(e.ph * 2) * 0.04 * mv + atk * 0.25; e.bd.rotation.y = Math.sin(e.ph) * 0.07 * mv;
     e.legs.forEach((L, i) => {
       const off = (i === 0 || i === 3) ? 0 : Math.PI, p = e.ph + off, sw = Math.sin(p), lift = Math.max(0, Math.cos(p));
       const stand = L.front ? 0.12 : -0.4, amp = 0.75 * mv;
-      L.up.rotation.x = stand - sw * amp + dp.fall * 0.5 - atk * (L.front ? 0.4 : 0); L.up.rotation.z = L.sx * (0.1 + dp.fall * 0.7);
+      L.up.rotation.x = stand - sw * amp + dp.fall * 0.5 - atk * (L.front ? 0.4 : 0); L.up.rotation.z = L.sx * (0.1 + dp.fall * 1.25);
       L.kn.rotation.x = (L.front ? 0.35 : 0.95) + lift * 1.05 * mv + dp.fall * 0.9; L.ft.rotation.x = -(L.up.rotation.x + L.kn.rotation.x) * 0.7;
     });
     e.hd.rotation.x = 0.1 - atk * 0.5 + br * 0.03 + dp.fall * 0.6 - Math.sin(e.ph * 2) * 0.05 * mv; e.hd.rotation.y = Math.sin(t * 0.9 + e.id) * 0.1 * (1 - mv);
@@ -2102,8 +2121,8 @@ function poseBeast(e, t, dt) {
     e.co.rotation.x = mv * 0.18 + atk * -0.2; e.eye.scale.setScalar(1 + e.atk * 0.7 - dp.fall); e.sac.scale.setScalar(0.8 + e.atk * 1.2);
     e.tents.forEach(T => T.segs.forEach((sg, i, a) => { const k = i / a.length; const w = (0.4 + k) * (T.thick ? 0.5 : 1) * (1 - dp.fall * 0.7); sg.rotation.x = Math.sin(t * 1.9 - i * 0.7 + T.ph) * 0.22 * w + (T.thick ? -0.5 : 0) * (i < 2 ? 1 : 0.3) + mv * 0.25 + dp.fall * 0.5; sg.rotation.z = Math.cos(t * 1.5 - i * 0.6 + T.ph) * 0.2 * w + dp.fall * (T.a > 0 ? 0.5 : -0.5); }));
   } else {
-    g.position.set(e.pos.x, dp.tip * 1.0, e.pos.z); g.rotation.set(0, e.yaw, 0, 'YXZ'); e.sp.rotation.set(-atk * 0.22, 0, dp.tip * Math.PI); e.sp.position.y = 0; e.sp.scale.setScalar(1.6 * fl);
-    for (let i = 0; i < 6; i++) { const sd = e.ups[i].userData.side, p = e.ph + (i % 2 ? Math.PI : 0) + i * 0.7; e.hips[i].rotation.y = (sd > 0 ? -1 : 1) * ((i % 3) - 1) * 0.5 + Math.sin(p) * 0.4 * mv + dp.fall * (sd > 0 ? 0.3 : -0.3) * ((i % 3) - 1); e.ups[i].rotation.z = -sd * (Math.max(0, Math.cos(p)) * 0.45 * mv + dp.fall * 1.1) + sd * Math.sin(t * 1.3 + i) * 0.03; }
+    g.position.set(e.pos.x, 0, e.pos.z); g.rotation.set(0, e.yaw, 0, 'YXZ'); e.sp.rotation.set(-atk * 0.22 + dp.fall * 0.12, 0, 0); e.sp.position.y = -dp.fall * 0.42; e.sp.scale.set(1.6 * fl * (1 + dp.tip * 0.2), 1.6 * fl * (1 - dp.tip * 0.55), 1.6 * fl * (1 + dp.tip * 0.15));
+    for (let i = 0; i < 6; i++) { const sd = e.ups[i].userData.side, p = e.ph + (i % 2 ? Math.PI : 0) + i * 0.7; e.hips[i].rotation.y = (sd > 0 ? -1 : 1) * ((i % 3) - 1) * 0.5 + Math.sin(p) * 0.4 * mv + dp.fall * (sd > 0 ? 0.3 : -0.3) * ((i % 3) - 1); e.ups[i].rotation.z = -sd * (Math.max(0, Math.cos(p)) * 0.45 * mv - dp.fall * 0.55) + sd * Math.sin(t * 1.3 + i) * 0.03; }
     e.jaw.rotation.x = 0.25 + atk * 0.8 + dp.fall * 0.5 + (br > 0.5 ? 0.04 : 0);
   }
 }
@@ -2142,6 +2161,15 @@ function bloodHit(p, dir, power = 1, k = 'red') {
     bloodDrop(p, v, 0.009 + Math.random() * 0.014 * Math.min(1.6, power), k, false);
   }
 }
+/* Killed with DOUBLE DAMAGE on, a small enemy does not fall: it comes apart. */
+function gib(pos, size = 1, k = 'red') {
+  const c = V3(pos.x, 0.8 * size + 0.2, pos.z);
+  gore(pos, 1.3 * size + 0.3, BLOOD[k][2], BLOOD[k][3]);
+  for (let i = 0; i < 26; i++) bloodDrop(c, V3((Math.random() - 0.5) * 9, 0.5 + Math.random() * 6, (Math.random() - 0.5) * 9), 0.015 + Math.random() * 0.03, k, false);
+  for (let i = 0; i < 14; i++) bloodDrop(c, V3((Math.random() - 0.5) * 7, 1.5 + Math.random() * 5, (Math.random() - 0.5) * 7), (0.06 + Math.random() * 0.09) * (0.6 + size * 0.4), k, true);
+  for (let i = 0; i < 6; i++) spark(c.clone().add(V3((Math.random() - 0.5) * 0.8, (Math.random() - 0.5) * 0.6, (Math.random() - 0.5) * 0.8)), 1.1, 0xff3a18);
+  sfx.splat(1.4); sfx.thud(0.6); camShake = Math.max(camShake, 0.18);
+}
 function bloodBurst(pos, h, k = 'red') {
   gore(pos, 0.85, BLOOD[k][2], BLOOD[k][3]);
   const c = V3(pos.x, h, pos.z);
@@ -2169,7 +2197,7 @@ function killSkitter(s, silent) {
   const c = V3(s.pos.x, 0.5, s.pos.z);
   for (let i = 0; i < 3; i++) spark(c.clone().add(V3((Math.random() - 0.5) * 0.5, Math.random() * 0.4, (Math.random() - 0.5) * 0.5)), 0.7, 0xff3a24);
   scene.remove(s.g); skitters.splice(skitters.indexOf(s), 1);
-  if (!silent) { kills++; addScore(50); sfx.splat(0.7); bloodBurst(s.pos, 0.5); }
+  if (!silent) { kills++; addScore(50); if (player.boost > 0) gib(s.pos, 0.6); else { sfx.splat(0.7); bloodBurst(s.pos, 0.5); } }
 }
 function updateSkitters(dt, t) {
   for (const s of skitters) {
@@ -2254,7 +2282,7 @@ function killHugger(s, silent) {
   for (let i = 0; i < 3; i++) spark(c.clone().add(V3((Math.random() - 0.5) * 0.4, Math.random() * 0.3, (Math.random() - 0.5) * 0.4)), 0.6, 0xe8c8a0);
   if (hugOn === s) hugOn = null;
   scene.remove(s.g); huggers.splice(huggers.indexOf(s), 1);
-  if (!silent) { kills++; addScore(80); sfx.splat(0.8); gore(s.pos, 0.55); }
+  if (!silent) { kills++; addScore(80); if (player.boost > 0) gib(s.pos, 0.6, 'green'); else { sfx.splat(0.8); gore(s.pos, 0.55); } }
 }
 function updateHuggers(dt, t) {
   const play = player.hp > 0 && state === 'play';
@@ -2855,8 +2883,8 @@ function killOdd(o, silent) {
   const i = oddities.indexOf(o); if (i < 0) return; oddities.splice(i, 1); scene.remove(o.g); if (silent) return;
   const b = oddBody(o), col = ODD[o.kind].col || (o.kind === 'fairy' ? 0xff5a6a : o.kind === 'eye' ? 0xd8c8a0 : o.kind === 'crab' ? 0xb090ff : 0xb8c94a);
   for (let k = 0; k < 8; k++) spark(b.c.clone().add(V3((Math.random() - 0.5) * 0.8, (Math.random() - 0.5) * 0.6, (Math.random() - 0.5) * 0.8)), 0.7, col);
-  kills++; addScore(ODD[o.kind].score); sfx.splat(o.kind === 'cube' && o.small ? 0.7 : 1); if (o.kind === 'crab') sfx.ricochet(); gore(o.pos, o.small ? 0.5 : 0.9); if (ODD[o.kind].die) ODD[o.kind].die(o);
-  if (o.kind === 'cube' && !o.small) for (const s of [-1, 1]) {   // cut a big one down and it goes on as two
+  kills++; addScore(ODD[o.kind].score); sfx.splat(o.kind === 'cube' && o.small ? 0.7 : 1); if (o.kind === 'crab') sfx.ricochet(); gore(o.pos, o.small ? 0.5 : 0.9); if (player.boost > 0) gib(o.pos, o.small ? 0.6 : 1.1); if (ODD[o.kind].die) ODD[o.kind].die(o);
+  if (o.kind === 'cube' && !o.small && !(player.boost > 0)) for (const s of [-1, 1]) {   // cut a big one down and it goes on as two
     const x = o.pos.x + Math.cos(o.yaw) * s * 0.55, z = o.pos.z - Math.sin(o.yaw) * s * 0.55; spawnOdd('cube', solidAt(x, z) ? o.pos : { x, z }, true).awake = true;
   }
 }
@@ -2984,7 +3012,7 @@ function killSlough(s, silent) {
   for (let i = 0; i < 5; i++) spark(c.clone().add(V3((Math.random() - 0.5) * 0.8, Math.random() * 0.6, (Math.random() - 0.5) * 0.8)), 0.8, 0xb8d83a);
   if (!silent && Math.hypot(s.pos.x - player.pos.x, s.pos.z - player.pos.z) < 2.6) hurtPlayer(7, s.pos.x, s.pos.z);   // the sacs burst
   scene.remove(s.g); sloughs.splice(sloughs.indexOf(s), 1);
-  if (!silent) { kills++; addScore(150); sfx.splat(1); gore(s.pos, 1.0); }
+  if (!silent) { kills++; addScore(150); if (player.boost > 0) gib(s.pos, 1.1, 'green'); else { sfx.splat(1); gore(s.pos, 1.0); } }
 }
 function spitVenom(s) {
   const o = V3(0, 0.1, 0.55).applyAxisAngle(UP, s.yaw); o.x += s.pos.x; o.z += s.pos.z; o.y = 0.9;
@@ -3222,7 +3250,7 @@ function killShellback(s, silent) {
   const c = V3(s.pos.x, 1.0, s.pos.z);
   for (let i = 0; i < 6; i++) spark(c.clone().add(V3((Math.random() - 0.5) * 1.0, Math.random() * 0.9, (Math.random() - 0.5) * 1.0)), 0.8, 0xb8c050);
   scene.remove(s.g); shellbacks.splice(shellbacks.indexOf(s), 1);
-  if (!silent) { kills++; addScore(220); sfx.thud(); }
+  if (!silent) { kills++; addScore(220); if (player.boost > 0) gib(s.pos, 1.2); else sfx.thud(); }
 }
 function shellbackShoot(s) {
   const o = s.rifle.localToWorld(V3(0, 0.01, 0.36)); const m = new THREE.Mesh(new THREE.SphereGeometry(0.09, 6, 5), sbBullet); m.position.copy(o);
@@ -4103,6 +4131,7 @@ function countUp(b, to, ms, fmt, run, quiet) {
     step();
   });
 }
+function sparksAt(el, n, power) { const r = el.getBoundingClientRect(); fx2d.burst(r.left + r.width / 2, r.top + r.height / 2, n, power); }
 async function tally(rows, newBest) {
   const run = ++tallyRun, end = $('end'), wait = ms => new Promise(r => setTimeout(r, tallySkip ? 0 : ms)); tallySkip = false;
   await wait(550);
@@ -4110,11 +4139,11 @@ async function tally(rows, newBest) {
     const el = $('tl' + i), last = i === rows.length - 1; el.classList.add('on');
     await countUp(el.lastElementChild, r[1], last ? 1300 : 650, r[2], run);
     if (run !== tallyRun) return;
-    el.classList.add('thud'); if (last) boomFx(end, 1); else if (!tallySkip) sfx.tallyEnd();
+    el.classList.add('thud'); if (last) { boomFx(end, 1); sparksAt(el.lastElementChild, 90, 1); } else if (!tallySkip) sfx.tallyEnd();
     await wait(last ? 750 : 260);
     if (run !== tallyRun) return;
   }
-  const rk = end.querySelector('.rank'); if (rk) { rk.classList.add('on'); boomFx(end, 0.75); }
+  const rk = end.querySelector('.rank'); if (rk) { rk.classList.add('on'); boomFx(end, 0.75); sparksAt(rk, endWin ? 160 : 60, 1.4); if (endWin) for (let i = 1; i <= 4; i++) setTimeout(() => { if (run === tallyRun) { fx2d.burst(innerWidth * (0.12 + Math.random() * 0.76), innerHeight * (0.12 + Math.random() * 0.45), 70, 0.8); sfx.tallyEnd(); } }, i * 330); }
   const nb = $('tlBest'); if (nb) nb.textContent = newBest;
 }
 $('end').addEventListener('pointerdown', e => { if (!e.target.closest('button, input, a')) tallySkip = true; });
@@ -4122,17 +4151,21 @@ function endGame(win) {
   state = 'over'; mouseDown = false; music.stop(); bgmOn = false; try { document.exitPointerLock(); } catch (e) {}
   const acc = shotsF ? Math.min(100, Math.round(shotsH / shotsF * 100)) : 0;
   track('end', { mode: '3d', stage: STAGE, diff: diffKey, win: !!win, t: Math.round(playTime * 10) / 10, kills, acc, score: Math.round(score), x: Math.round(player.pos.x * 10) / 10, z: Math.round(player.pos.z * 10) / 10 });
-  $('endTitle').textContent = win ? 'STAGE ' + STAGE + ' CLEAR' : 'YOU DIED'; $('end').classList.toggle('dead', !win);
-  const D = DIFFS[diffKey], timeB = win ? Math.max(0, Math.round((600 - playTime) * 10)) : 0, bossB = win ? 5000 : 0, accB = Math.round(acc * 10);
-  const stageTotal = Math.round((score - carryIn + timeB + bossB + accB) * D.mult), total = Math.round((score + timeB + bossB + accB) * D.mult), prev = best(), isBest = total > prev; if (isBest && !CUSTOM) localStorage.setItem('c3d.best.' + diffKey, total);
+  $('endTitle').innerHTML = win ? `<small>LEVEL ${STAGE}</small>CLEAR` : `YOU DIED<em>LEVEL ${STAGE}</em>`; $('end').classList.toggle('dead', !win);
+  const D = DIFFS[diffKey], found = secrets.filter(q => q.open).length, secretB = win ? found * 3000 + (secrets.length && found === secrets.length ? 2000 : 0) : 0, timeB = win ? Math.max(0, Math.round((240 + switches.length * 60 - playTime) * 25)) : 0, bossB = win ? 5000 : 0, accB = Math.round(acc * 10);
+  const stageTotal = Math.round((score - carryIn + timeB + bossB + accB + secretB) * D.mult), total = Math.round((score + timeB + bossB + accB + secretB) * D.mult), prev = best(), isBest = total > prev; if (isBest && !CUSTOM) localStorage.setItem('c3d.best.' + diffKey, total);
   const rank = !win ? 'F' : stageTotal >= 14000 ? 'S' : stageTotal >= 10000 ? 'A' : stageTotal >= 7000 ? 'B' : 'C';
-  endWin = win; if (win && !CUSTOM) localStorage.setItem('c3d.carry', JSON.stringify({ score: Math.round(score + timeB + bossB + accB), owned: wst.owned, ammo: wst.ammo, mag: wst.mag, armor: player.armor }));
-  finalWin = !!win && !CUSTOM && STAGE >= FINAL_STAGE; $('bRestart').textContent = finalWin ? 'END ROLL' : win ? 'NEXT STAGE' : 'RETRY';
-  const rows = [['KILLS', kills, String], ['ACCURACY', acc, v => v + '%'], ['TIME', Math.round(playTime), fmtTime], ['SCORE', total, String]];
+  endWin = win; if (win && !CUSTOM) localStorage.setItem('c3d.carry', JSON.stringify({ score: Math.round(score + timeB + bossB + accB + secretB), owned: wst.owned, ammo: wst.ammo, mag: wst.mag, armor: player.armor }));
+  finalWin = !!win && !CUSTOM && STAGE >= FINAL_STAGE; $('bRestart').textContent = finalWin ? 'END ROLL' : win ? 'NEXT LEVEL' : 'RETRY';
+  const rows = [['KILLS', kills, String], ['ACCURACY', acc, v => v + '%'], ...(secrets.length ? [['SECRETS', found, v => v + '/' + secrets.length]] : []), ['TIME', Math.round(playTime), fmtTime], ['SCORE', total, String]];
   $('endMsg').innerHTML = `<div class="tl-deck">${SD.title}</div>` + rows.map((r, i) => `<div class="tl${r[0] === 'SCORE' ? ' score' : ''}" id="tl${i}"><span>${r[0]}</span><b>${r[2](0)}</b></div>`).join('') +
-    `${win ? `<b class="rank">${rank}</b>` : ''}<div class="tl-best" id="tlBest"></div><div class="sub">${diffKey.toUpperCase()} &nbsp;/&nbsp; KILLS ${score} + CLEAR ${bossB} + SPEED ${timeB} + AIM ${accB} &nbsp; x${D.mult}</div>`;
-  shareInfo = CUSTOM ? null : { win: !!win, rank, total, stage: STAGE, time: playTime.toFixed(1), diff: diffKey.toUpperCase(), kills, acc, deck: SD.title, gate: SD.bossless ? MIDNAME : BNAME, best: isBest }; $('bShare').textContent = win ? 'SHARE ON X' : 'SHARE THIS DEATH ON X'; $('bShare').style.display = shareInfo ? '' : 'none'; $('handle').style.display = shareInfo ? '' : 'none'; $('handle').value = localStorage.getItem('c3d.handle') || '';
+    `${win ? `<b class="rank">${rank}</b>` : ''}<div class="tl-best" id="tlBest"></div><div class="sub">${diffKey.toUpperCase()} &nbsp;/&nbsp; KILLS ${score} + CLEAR ${bossB} + SPEED ${timeB} + AIM ${accB} + SECRET ${secretB} &nbsp; x${D.mult}</div>`;
+  shareInfo = CUSTOM ? null : { win: !!win, rank, total, stage: STAGE, time: playTime.toFixed(1), diff: diffKey.toUpperCase(), kills, acc, deck: SD.title, gate: SD.bossless ? MIDNAME : BNAME, best: isBest }; $('bShare').textContent = win ? 'SHARE ON X' : 'SHARE THIS DEATH ON X'; $('bShare').style.display = shareInfo ? 'block' : 'none'; $('bCard').style.display = shareInfo && win && STAGE <= 50 ? 'block' : 'none'; $('endWho').style.display = shareInfo ? '' : 'none'; $('handle').value = localStorage.getItem('c3d.handle') || ''; showName();
   window.__botResult = { win: !!win, t: +playTime.toFixed(1), hp: Math.round(Math.max(0, player.hp)), dmg: Math.round(botS.dmg), kills, acc, stage: STAGE, diff: diffKey, rank };
+  if (!CUSTOM && !BOT) {   // auto save and ranking
+    if (win && STAGE < FINAL_STAGE) localStorage.setItem('c3d.stage', STAGE + 1);
+    net.pushSave(); net.pushScore(total, STAGE, diffKey);
+  }
   if (win) sfx.sting('win'); else sfx.sting('lose');
   show('end', true); if (win) { flashA = 1; flashRGB = '255,225,150'; camShake = 0.6; }
   tally(rows, isBest ? 'NEW BEST' : 'BEST ' + prev);
@@ -4140,17 +4173,17 @@ function endGame(win) {
 let shareInfo = null;
 const SHARE_CARDS = ['blister', 'bone_stalker', 'butterfly', 'carrion_bird', 'crystal_crab', 'facehugger', 'flesh_turret', 'gelatin_cube', 'grave_baron', 'hell_fairy', 'hellcat', 'leviathan', 'maw', 'nurse', 'orbit_eye', 'shellback', 'slough', 'space_dragon', 'the_fog', 'crawler', 'splitter', 'rotten_crew', 'stitch', 'lasher', 'dripper', 'wire_child', 'tick', 'herd_thing', 'rock_maw', 'sand_leech', 'fly_swarm', 'egg_mother', 'hatchling', 'tumor', 'gut_snake', 'leech_queen', 'mirror', 'bell_head', 'angler', 'throne', 'firstborn'];   // one card per specimen: sprites/share/m/<name>.html + .jpg
 $('bShare').onclick = () => {
-  if (!shareInfo) return; const s = shareInfo; const hn = $('handle').value.trim().slice(0, 16); localStorage.setItem('c3d.handle', hn);
+  if (!shareInfo) return; const s = shareInfo; const hn = (net.player() ? net.player().name : $('handle').value.trim()).slice(0, 16); localStorage.setItem('c3d.handle', hn);
   const wlen = t => [...t].reduce((a, c) => a + (c.charCodeAt(0) > 0x2fff ? 2 : 1), 0);   // X counts wide characters double; the link counts 23
   const head = hn ? 'by ' + hn + '\n' : '', tags = '#MONSTERSHIP #threejs #indiegame';
   const lines = s.win ? [
-    `MONSTER SHIP  STAGE ${s.stage} CLEAR  // ${s.deck}`,
+    `MONSTER SHIP  LEVEL ${s.stage} CLEAR  // ${s.deck}`,
     `最後の扉を守る ${s.gate} を倒して脱出!`,
     `RANK ${s.rank} / SCORE ${s.total}${s.best ? ' (BEST)' : ''} / ${s.diff}`,
     `TIME ${s.time}s / KILLS ${s.kills} / ACC ${s.acc}%`,
     s.rank === 'S' ? '完璧な脱出。ここまで来られるか?' : '生きて出られるか。ブラウザで遊べる無料FPS。'
   ] : [
-    `MONSTER SHIP  STAGE ${s.stage} // ${s.deck}`,
+    `MONSTER SHIP  LEVEL ${s.stage} // ${s.deck}`,
     `${s.gate} の待つ最後の扉にたどり着けず、力尽きた…`,
     `TIME ${s.time}s / KILLS ${s.kills} / ACC ${s.acc}% / ${s.diff}`,
     'あなたは最後の扉まで行ける? ブラウザで遊べる無料FPS。'
@@ -4159,11 +4192,23 @@ $('bShare').onclick = () => {
     const keep = lines.slice(0, lines.length - drop), t = head + keep.join('\n') + '\n' + (drop < 2 ? tags : '#MONSTERSHIP');
     if (wlen(t) + 24 <= 278 || keep.length <= 2) { text = t; break; }
   }
-  const card = SHARE_CARDS[Math.random() * SHARE_CARDS.length | 0], url = `https://creature.s-quad.com/sprites/share/m/${card}.html`;   // a different monster on the link card each time (only those with muse's painted art)
+  const card = SHARE_CARDS[Math.random() * SHARE_CARDS.length | 0], url = `https://creature.s-quad.com/sprites/share/${s.win && s.stage <= 50 ? 'lv/' + s.stage : 'm/' + card}.html`;   // a different monster on the link card each time (only those with muse's painted art)
   const full = text + '\n' + url;
   try { navigator.clipboard.writeText(full).catch(() => {}); } catch (e) {}   // the composer sometimes opens empty (app window / login redirect), so the text is also on the clipboard
   toast('POST TEXT COPIED  //  PASTE IT IF THE X WINDOW OPENS EMPTY', 4200); { const b = $('bShare'), t0 = b.textContent; b.textContent = 'COPIED - PASTE IF EMPTY'; setTimeout(() => { b.textContent = t0; }, 4200); }
   window.open('https://x.com/intent/post?text=' + encodeURIComponent(text) + '&url=' + encodeURIComponent(url), '_blank');
+};
+/* a picture of this very clear (level card + rank, score, name) to attach to a post */
+$('bCard').onclick = async () => {
+  const s = shareInfo; if (!s) return;
+  const img = new Image(); img.src = `sprites/share/lv/${s.stage}.jpg`; try { await img.decode(); } catch (e) { toast('COULD NOT LOAD THE CARD'); return; }
+  const c = document.createElement('canvas'); c.width = 1200; c.height = 630; const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+  g.fillStyle = '#0a0304'; g.fillRect(0, 514, 1200, 116); g.fillStyle = '#ff3a1a'; g.fillRect(0, 512, 1200, 4);
+  const name = net.player() ? net.player().name : $('handle').value.trim();
+  g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.fillStyle = '#ffd24a'; g.font = '50px Impact, sans-serif';
+  g.fillText(`RANK ${s.rank}    SCORE ${s.total.toLocaleString('en-US')}    TIME ${fmtTime(Math.round(+s.time))}`, 600, 574);
+  g.fillStyle = '#f2e6e2'; g.font = '28px Impact, sans-serif'; g.fillText(`${name ? name + '  //  ' : ''}${s.diff}  //  creature.s-quad.com`, 600, 613);
+  const a = document.createElement('a'); a.href = c.toDataURL('image/png'); a.download = `monstership-level${s.stage}.png`; a.click(); window.__card = a.href;
 };
 async function showBest(loud) {
   const el = $('bestTxt'), to = +best() || 0, run = ++tallyRun; tallySkip = false;
@@ -4173,7 +4218,32 @@ async function showBest(loud) {
 function setDiff(k) { diffKey = k; localStorage.setItem('c3d.diff', k); document.querySelectorAll('#diff button').forEach(b => b.classList.toggle('on', b.dataset.d === k)); showBest(false); }
 document.querySelectorAll('#diff button').forEach(b => b.onclick = () => { ac(); setDiff(b.dataset.d); showBest(true); }); setDiff(diffKey);
 $('bStart').onclick = begin; $('bRestart').onclick = () => { if (finalWin) { runCredits({ stage: STAGE, rank: shareInfo && shareInfo.rank, score: shareInfo && shareInfo.total, time: shareInfo && shareInfo.time }); return; } if (endWin) { if (!CUSTOM) localStorage.setItem('c3d.stage', STAGE + 1); location.reload(); } else { state = 'over'; begin(); } };
-if (STAGE > 1 && !CUSTOM) { const dv = $('diff'); if (dv) { dv.style.display = 'none'; const np = document.createElement('p'); np.style.cssText = 'color:#8a8f9c;font-size:12px;letter-spacing:.2em;margin:6px 0'; np.textContent = 'DIFFICULTY // ' + diffKey.toUpperCase(); dv.parentNode.insertBefore(np, dv); } $('startTitle').textContent = 'STAGE ' + STAGE + ' // ' + SD.title; $('startMsg').textContent = 'Deeper in the derelict. The layout has changed and the enemies are tougher. Your weapons and ammo carry over.'; const a = document.createElement('p'); a.innerHTML = '<a href="#" id="resetStage" style="color:var(--dim);font-size:10px;letter-spacing:.2em">// RESET TO STAGE 1</a>'; $('bStart').after(a); $('resetStage').onclick = e => { e.preventDefault(); localStorage.removeItem('c3d.stage'); localStorage.removeItem('c3d.carry'); location.reload(); }; }
+if (STAGE > 1 && !CUSTOM) { const dv = $('diff'); if (dv) { dv.style.display = 'none'; const np = document.createElement('p'); np.style.cssText = 'color:#8a8f9c;font-size:12px;letter-spacing:.2em;margin:6px 0'; np.textContent = 'DIFFICULTY // ' + diffKey.toUpperCase(); dv.parentNode.insertBefore(np, dv); } $('startTitle').textContent = 'STAGE ' + STAGE + ' // ' + SD.title; $('startMsg').textContent = 'Deeper in the derelict. The layout has changed and the enemies are tougher. Your weapons and ammo carry over.'; const a = document.createElement('p'); a.innerHTML = '<a href="#" id="resetStage" style="color:var(--dim);font-size:10px;letter-spacing:.2em">// NEW GAME (LEVEL 1)</a>'; $('bStart').textContent = 'CONTINUE'; $('bStart').after(a); $('resetStage').onclick = async e => { e.preventDefault(); localStorage.removeItem('c3d.stage'); localStorage.removeItem('c3d.carry'); await net.pushSave(); location.reload(); }; }
+/* the user name on the title screen */
+function showName() {
+  const p = net.player(); $('who').classList.toggle('in', !!p); $('endWho').classList.toggle('in', !!p); if (p) { $('pmsg').textContent = 'PLAYER  ' + p.name; $('endName').textContent = 'PLAYER  ' + p.name; }
+  else $('endNameMsg').textContent = '名前を登録するとランキングに載ります';
+}
+async function doRegister() {
+  const name = $('pname').value.trim(); if (!name || $('bName').disabled) return;
+  $('bName').disabled = true; $('pmsg').textContent = '...';
+  const err = await net.register(name); $('bName').disabled = false;
+  if (err) { $('pmsg').textContent = err; sfx.tallyEnd(); } else { showName(); sfx.slam(0.6); }
+}
+$('bName').onclick = () => { ac(); doRegister(); };
+async function endRegister() {   // the same registration, offered right after a clear (the run just finished goes on the board)
+  const name = $('handle').value.trim(); if (!name || $('bName2').disabled) return;
+  $('bName2').disabled = true; $('endNameMsg').textContent = '...';
+  const err = await net.register(name); $('bName2').disabled = false;
+  if (err) { $('endNameMsg').textContent = err; sfx.tallyEnd(); return; }
+  if (shareInfo) net.pushScore(shareInfo.total, shareInfo.stage, diffKey);
+  showName(); sfx.slam(0.6);
+}
+$('bName2').onclick = endRegister;
+$('handle').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) endRegister(); });
+$('pname').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) doRegister(); });
+showName();
+if (!CUSTOM && !/(^|[?&#])bot\b/.test(location.search + location.hash)) net.restoreSave().then(more => { if (more && state !== 'play' && !started) location.reload(); });
 document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === canvas; if (locked) { everLocked = true; softLock = false; } });
 document.addEventListener('pointerlockerror', lockFailed);
 canvas.addEventListener('mousedown', () => { if (state === 'play' && !locked) grabMouse(); });   // a click on the game always takes the mouse back
@@ -6406,7 +6476,7 @@ function step() {
   $('bossBar').classList.toggle('enr', gStage === 'mid' ? (brute.hp < brute.max * 0.4 || brute.state === 'stun') : enr);
   $('hpFill').style.width = player.hp + '%'; $('arFill').style.width = (player.armor || 0) + '%'; $('armorRow').style.display = player.armor > 0 ? '' : 'none'; const bs = Math.ceil(player.boost || 0); $('boostRow').style.display = bs > 0 ? '' : 'none'; if (bs > 0) $('boostRow').textContent = 'DOUBLE DAMAGE  ' + Math.floor(bs / 60) + ':' + String(bs % 60).padStart(2, '0'); $('me').classList.toggle('low', player.hp < 30);
   comboT = Math.max(0, comboT - dt); if (comboT <= 0) combo = 0;
-  infPulse(t); musicTick(); $('statTxt').textContent = `STAGE ${STAGE}  /  SCORE ${score}${combo > 1 ? '  x' + (1 + Math.min(combo - 1, 5) * 0.2).toFixed(1) : ''}  /  HOSTILES ${aliveInfected() + skitters.length + huggers.length + sloughs.length + shellbacks.length + oddities.length}  /  KILLS ${kills}`;
+  infPulse(t); musicTick(); $('statTxt').textContent = `LEVEL ${STAGE}  /  SCORE ${score}${combo > 1 ? '  x' + (1 + Math.min(combo - 1, 5) * 0.2).toFixed(1) : ''}  /  HOSTILES ${aliveInfected() + skitters.length + huggers.length + sloughs.length + shellbacks.length + oddities.length}  /  KILLS ${kills}`;
   $('boss').style.opacity = (gStage === 'mid' ? !brute.asleep : !boss.dormant) ? 1 : 0;
 
   updateWorld(dt, t); drawMap(); updateObjective();

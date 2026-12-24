@@ -119,33 +119,85 @@ const LAST_STAGE = { id: 'hold', mid: 0, title: "THE DRAGON'S HOLD", sub: 'Nothi
 
 function baseStageDef(n) {
   if (n === FINAL_STAGE) return { ...LAST_STAGE, n, boss: 7, bossless: false, twin: true, layout: { type: 'ascii', rows: dragonHold(), braid: 0.9 }, size: { w: NEST_MAP.w, h: NEST_MAP.h }, rects: { hall: { ...NEST_MAP.hall }, react: { ...NEST_MAP.react }, spawn: { ...NEST_MAP.spawn } } };
-  const boss = bossFor(n), road = ROUTES[n];
+  const boss = bossFor(n);
   let idx = (n - 1) % STAGES.length;
   if (boss === 1 || boss === 8) idx = STAGES.findIndex(s => s.id === 'hull');   // the worm needs the open yard whatever lap it comes on
   const base = STAGES[idx], lap = Math.floor((n - 1) / STAGES.length);
   const react = base.react === 'wide' ? WIDE_REACT : SMALL_REACT;
+  // the worm, the LEVIATHAN and the hull yard need open ground; every other deck is a route
+  const road = boss === 1 || boss === 8 || base.id === 'hull' ? null : ROUTES[n] || deckFor(n, boss >= 0);
   const layout = base.layout.type === 'maze' ? { ...base.layout, seed: base.layout.seed + lap * 7919, braid: Math.max(0.5, base.layout.braid - lap * 0.05) } : base.layout;
   const m = base.size, mid = ((base.mid || 0) + lap) % 5;
   return { ...base, n, mid, boss: boss < 0 ? 0 : boss, bossless: boss < 0, twin: boss < 0 && n % 10 === 0, layout, size: m ? { w: m.w, h: m.h } : { w: N, h: N }, rects: m ? { hall: { ...m.hall }, react: { ...m.react }, spawn: { ...m.spawn } } : { hall: { ...HALL }, react: { ...react }, spawn: { ...SPAWN } },
     ...(road ? { layout: road.layout, size: { ...road.size }, rects: { hall: { ...road.rects.hall }, react: { ...road.rects.react }, spawn: { ...road.rects.spawn } } } : {}) };
 }
 
-/* ROUTE DECKS (stages 1-3): not a maze. One road that uses every floor cell: where the way is shut, a side road leads to a switch, and the switch opens the shut door
-   and a new way back, so the player returns over fresh floor and goes on.  Extra marks in the rows: 'a' 'b' shut gates, 'A' 'B' the switch that opens them,
+/* ROUTE DECKS (stages 1-3 are drawn by hand, the later ones by deckFor): not a maze. One road that uses every floor cell: where the way is shut, a side road leads to a switch, and the switch opens the shut door
+   and a new way back, so the player returns over fresh floor and goes on.  Extra marks in the rows: 'a' 'b' 'c' shut gates, 'A' 'B' 'C' the switch that opens them,
    'm' a creature waiting behind a gate, 'x' a cracked panel and 'h' the hidden floor behind it (the optional secret).  The start and the last door share one column. */
 function route(w, h, rects, draw) {
   const m = Array.from({ length: h }, () => Array(w).fill('#'));
   const room = r => carve(m, r.x0, r.z0, r.x1, r.z1);
-  const line = (...p) => { for (let i = 1; i < p.length; i++) { const [a, b] = p[i - 1], [c, d] = p[i]; carve(m, Math.min(a, c), Math.min(b, d), Math.max(a, c), Math.max(b, d)); } };
+  const line = (...p) => { for (let i = 1; i < p.length; i++) { const [a, b] = p[i - 1], [c, d] = p[i]; carve(m, Math.min(a, c), Math.min(b, d), Math.max(a, c), Math.max(b, d)); } line.last = p[p.length - 1][0]; };
   const mark = (c, ...cells) => { for (const [x, z] of cells) m[z][x] = c; };
   room(rects.hall); room(rects.react); room(rects.spawn);
   const oval = (x0, z0, x1, z1) => {   // a chamber with the corners cut off
     const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, rx = (x1 - x0) / 2 + 0.5, rz = (z1 - z0) / 2 + 0.5;
     for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) if (((x - cx) / rx) ** 2 + ((z - cz) / rz) ** 2 <= 1.15) m[z][x] = '.';
   };
-  draw({ room, line, mark, oval, box: (x0, z0, x1, z1) => carve(m, x0, z0, x1, z1) });
+  draw({ room, line, mark, oval, at: (x, z) => (m[z] && m[z][x]) || '#', box: (x0, z0, x1, z1) => carve(m, x0, z0, x1, z1) });
   mark('D', [(rects.spawn.x0 + rects.spawn.x1) >> 1, rects.react.z1 + 1]);
   return { layout: { type: 'ascii', route: true, braid: 0.9, rows: m.map(r => r.join('')) }, size: { w, h }, rects };
+}
+/* Every later deck is built the same way, from its stage number: a spine from the start to the guard, shut by one gate per section.  Each section is a ring off
+   one side: walk out along the bottom, up to a switch at the far corner, and home over the top and down fresh floor; the switch opens the shut gate on the way home,
+   the gate on the spine and a den of creatures.  Sides, sizes, kinks and rooms differ from stage to stage, so no two decks look alike. */
+export function deckFor(n, big) {
+  let seed = (n * 92821 + 7) % 2147483647; const r = () => (seed = seed * 48271 % 2147483647) / 2147483647, rint = (a, b) => a + Math.floor(r() * (b - a + 1));
+  const sections = n < 10 ? 2 : n < 22 ? 2 + (n % 3 === 1 ? 1 : 0) : 3;
+  const W = 33 + 2 * rint(0, 2), cx = (W - 1) / 2, rw = big ? 9 : 4, rh = big ? 7 : 4;
+  const hallZ = rh + 2, tops = []; let z = hallZ + 5;
+  const sizes = Array.from({ length: sections }, () => rint(11, 13));
+  for (let i = sections - 1; i >= 0; i--) { tops[i] = z; z += sizes[i]; }
+  const sz = z + 1, H = sz + 4;
+  const rects = { react: { x0: cx - rw, z0: 1, x1: cx + rw, z1: rh }, hall: { x0: cx - 4, z0: hallZ, x1: cx + 4, z1: hallZ + 4 }, spawn: { x0: cx - 2, z0: sz, x1: cx + 2, z1: sz + 2 } };
+  const first = r() < 0.5 ? -1 : 1;
+  return route(W, H, rects, ({ line, box, mark, oval, at }) => {
+    const rings = [];
+    line([cx, sz], [cx, hallZ + 5]);
+    for (let i = 0; i < sections; i++) {
+      const s = i % 2 ? -first : first, X = d => cx + s * d;               // d = distance from the spine, on this section's side
+      const zt = tops[i] + 2, zb = tops[i] + sizes[i] - 1, key = 'abc'[i];   // top and bottom row of the ring
+      const mid = rint(5, 7), far = rint(mid + 5, cx - 3), jz = rint(zt + 3, zb - 4), kink = rint(2, far - mid - 3);
+      line([cx, zb], [X(mid), zb]);                                                    // out of the spine
+      if (r() < 0.6) line([X(mid), zb], [X(mid + kink), zb], [X(mid + kink), zb - 2], [X(far), zb - 2], [X(far), zt]);   // a step in the bottom edge
+      else line([X(mid), zb], [X(far), zb], [X(far), jz], [X(far - 2), jz], [X(far - 2), zt]);                          // a step in the far wall
+      const fx = Math.abs(line.last - cx);
+      line([X(fx), zt], [X(mid), zt], [X(mid), zb]);                                   // home over the top and down
+      const room = (d, zz, rx, rz) => { const a = X(d), x0 = Math.max(1, a - rx), x1 = Math.min(W - 2, a + rx); if (r() < 0.6) oval(x0, zz - rz, x1, zz + rz); else box(x0, zz - rz + 1, x1, zz + rz - 1); };
+      room(fx, zt + 1, rint(2, 3), 2);                                                    // the switch chamber
+      if (r() < 0.55) room(rint(mid + 3, far - 2), zt + 1, 2, 2);
+      if (r() < 0.55) room(far, zb - 3, 2, 2);
+      mark(key, [cx, zb - 3], [X(mid), zb - 2]);                                          // the shut spine, and the shut way home
+      mark(key.toUpperCase(), [X(fx), zt]);
+      rings.push({ X, ds: [far, far - 2], z0: zt + 2, z1: zb - 3 });
+      if (i < 2 || r() < 0.7) { box(Math.min(X(-1), X(-3)), zb - 5, Math.max(X(-1), X(-3)), zb - 5); mark(key, [X(-1), zb - 5]); mark('m', [X(-2), zb - 5], [X(-3), zb - 5]); }
+    }
+    let hidden = 0;   // up to two cracked panels per deck, each with a small hidden room behind it (optional: found by looking, worth points)
+    for (const g of rings) {
+      if (hidden >= 2) break;
+      const spots = [];
+      for (const d of g.ds) for (let zz = g.z0; zz <= g.z1; zz++) {
+        const shut = [-1, 0, 1].every(j => [d + 1, d + 2, d + 3].every(e => at(g.X(e), zz + j) === '#'));
+        if (at(g.X(d), zz) === '.' && shut) spots.push([d, zz]);
+      }
+      if (!spots.length) continue;
+      const [d, zz] = spots[rint(0, spots.length - 1)];
+      mark('x', [g.X(d + 1), zz]); mark('h', [g.X(d + 2), zz - 1], [g.X(d + 2), zz], [g.X(d + 2), zz + 1]); hidden++;
+    }
+    mark('#', [cx - 2, hallZ + 1], [cx + 2, hallZ + 1], [cx - 2, hallZ + 3], [cx + 2, hallZ + 3]);   // cover in the guard room
+    if (big) mark('#', [cx - 5, 3], [cx + 5, 3], [cx - 5, 5], [cx + 5, 5]);
+  });
 }
 export const ROUTES = {
   /* 1: one big loop. West, under the start, up the east side to the switch; then straight back and north through the opened door. */

@@ -107,6 +107,13 @@
   .spec p{margin:0 0 12px;font-size:11px;line-height:1.85;color:var(--paper2);min-height:4.6em}
   .thr{display:flex;gap:3px;align-items:center;font-size:9px;letter-spacing:.2em;color:var(--dim)} .thr i{width:16px;height:4px;background:#2a251b} .thr i.on{background:var(--hl)} .thr i.on.r{background:var(--red)}
   .thr span{margin-right:8px}
+  .rk{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+  .rk th{font-size:10px;letter-spacing:.24em;color:var(--dim);text-align:left;padding:8px 12px;border-bottom:1px solid var(--line);font-weight:500}
+  .rk td,.rk td:first-child{width:auto;background:transparent;border:0;border-bottom:1px solid var(--line);font-size:16px;font-weight:700;color:var(--paper);padding:13px 12px;letter-spacing:.08em}
+  .rk th:nth-child(3),.rk th:nth-child(4),.rk td:nth-child(3),.rk td:nth-child(4){text-align:right}
+  .rk td:nth-child(4){color:var(--hl);font-size:20px}
+  .rk tr:nth-child(-n+3) td:first-child{color:var(--red);font-size:20px}
+  .rk i{font-style:normal;font-size:9px;letter-spacing:.2em;color:var(--dim);border:1px solid var(--line);border-radius:4px;padding:1px 5px;margin-left:10px;vertical-align:2px}
   .more{margin-top:18px;font-size:10px;letter-spacing:.24em;color:var(--dim);text-align:right}
   .cmp td:first-child{width:auto;background:transparent}.cmp tr:first-child td{color:var(--dim);background:#0d0b08;letter-spacing:.2em;font-size:10px}.cmp tr:last-child td:last-child{color:var(--red)}
   .final{text-align:center;padding:150px 6vw 130px;background:radial-gradient(ellipse at 50% 110%,rgba(228,233,138,.14),transparent 60%),#090806}
@@ -143,11 +150,17 @@
   </div>
   <div class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> MOVE &nbsp; <kbd>MOUSE</kbd> AIM &nbsp; <kbd>CLICK</kbd> FIRE</div>
   <div class="readout"><span>RUNTIME</span><b>BROWSER / THREE.JS</b><span>INSTALL</span><b>NONE</b><span>PRICE</span><b>FREE</b></div>
-  <a class="down" href="#archive"><i></i>ARCHIVE</a>
+  <a class="down" href="#archive"><i></i>RANKING / ARCHIVE</a>
 </header>
 
 <section id="archive">
   <div class="wrap">
+    <div id="ranking" hidden style="margin-bottom:70px">
+      <div class="sh"><h2 class="serif">Ranking</h2><span>生還者ランキング // <b id="rkCount"></b></span></div>
+      <table class="rk"><thead><tr><th>RANK</th><th>NAME</th><th>LEVEL</th><th>POINTS</th></tr></thead><tbody id="rkBody"></tbody></table>
+      <div class="more">ゲームの開始画面で名前を登録すると載ります。速いクリアと隠し部屋の発見は加点。NPC は乗員記録の架空の名前です。</div>
+    </div>
+
     <div class="sh rv"><h2 class="serif">Brief</h2><span>調査概要 // MISSION BRIEFING</span></div>
     <div class="brief rv">
       <div>
@@ -201,6 +214,20 @@
 } }
 </script>
 <script type="module" src="./main.js"></script>
+<script>
+fetch('/api/ranking').then(r => r.ok ? r.json() : null).then(d => {
+  if (!d || !d.rows.length) return;
+  const el = (tag, text) => { const e = document.createElement(tag); e.textContent = text; return e; };
+  document.getElementById('rkBody').replaceChildren(...d.rows.map((r, i) => {
+    const tr = document.createElement('tr'), name = el('td', r.name);   // names are written by players: text only, never HTML
+    if (r.npc) name.appendChild(el('i', 'NPC'));
+    tr.append(el('td', String(i + 1)), name, el('td', 'LV ' + Math.max(1, r.deck)), el('td', r.score.toLocaleString('en-US')));
+    return tr;
+  }));
+  document.getElementById('rkCount').textContent = d.players ? d.players + ' PLAYERS' : 'BE THE FIRST';
+  document.getElementById('ranking').hidden = false;
+}).catch(() => {});
+</script>
 <script>
 (() => {
   const S = [
