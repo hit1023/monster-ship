@@ -1370,7 +1370,7 @@ function buildDressing() {
 }
 
 /* ----------------------------------------------------------- per frame */
-const seenCells = new Uint8Array(MW * MH);
+const trail = [];   // where the player has walked, in world metres (null = a break in the line)
 const _best = [];
 function updateWorld(dt, t) {
   // fixtures: colour + flicker, and drive a small pool of real lights from the nearest ones
@@ -1404,32 +1404,21 @@ function updateWorld(dt, t) {
   const a = dust.pos; for (let i = 0; i < a.length; i += 3) { a[i] += Math.sin(t * 0.4 + i) * dt * 0.05; a[i + 1] += dt * 0.03; if (a[i + 1] > WH) a[i + 1] = 0; }
   dust.pts.position.set(Math.round(cam.x / 22) * 22, 0, Math.round(cam.z / 22) * 22);
   flow.__t = (flow.__t || 0) - dt; if (flow.__t <= 0) { flow.__t = 0.2; bfs(Math.floor(player.pos.x / CS), Math.floor(player.pos.z / CS), flow); }
-  const pcx = Math.floor(player.pos.x / CS), pcz = Math.floor(player.pos.z / CS);
-  for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) if (pcx + dx >= 0 && pcz + dz >= 0 && pcx + dx < MW && pcz + dz < MH && Math.abs(dx) + Math.abs(dz) <= 3) seenCells[(pcz + dz) * MW + pcx + dx] = 1;
+  const last = trail[trail.length - 1], step = last ? Math.hypot(player.pos.x - last[0], player.pos.z - last[1]) : 9;
+  if (step > 0.6) { if (last && step > 6) trail.push(null); trail.push([player.pos.x, player.pos.z]); }
 }
 const _col = new THREE.Color();
 
-/* ---------------------------------------------------------------- hud map */
+/* ---------------------------------------------------------------- hud map: no walls, no dots - only the line you have walked, and which way you face */
 const mapC = document.getElementById('map'), mapX = mapC.getContext('2d');
-function drawMap(t) {
-  const S = 7, W2 = MW * S, H2 = MH * S; if (mapC.width !== W2 || mapC.height !== H2) { mapC.width = W2; mapC.height = H2; } mapX.clearRect(0, 0, W2, H2);
-  mapX.fillStyle = 'rgba(12,9,14,.72)'; mapX.fillRect(0, 0, W2, H2);
-  for (let z = 0; z < MH; z++) for (let x = 0; x < MW; x++) if (seenCells[z * MW + x]) { const v = grid[z * MW + x]; mapX.fillStyle = v === 0 ? '#3b3243' : v === 2 && !secretAt.has(z * MW + x) ? '#ff3a2a' : '#17121b'; mapX.fillRect(x * S, z * S, S, S); }
-  const sw = ROUTE && gStage === 'mid' && nextSwitch();
-  const tgt = sw ? cellCenter(sw.cx, sw.cz) : gStage === 'mid' ? bossHome() : cellCenter(CX, 3), pr = 6 + Math.sin(t * 4) * 2;
-  mapX.strokeStyle = sw ? '#ffc040' : '#ff3a2a'; mapX.lineWidth = 1.5; mapX.beginPath(); mapX.arc(tgt.x / CS * S, tgt.z / CS * S, pr, 0, 6.3); mapX.stroke();
-  mapX.fillStyle = '#ff4a3a';
-  const blip = (x, z) => { if (Math.hypot(x - player.pos.x, z - player.pos.z) < 30) { mapX.beginPath(); mapX.arc(x / CS * S, z / CS * S, 2, 0, 6.3); mapX.fill(); } };
-  for (const e of infected) if (!e.dead) blip(e.pos.x, e.pos.z);
-  for (const s of skitters) blip(s.pos.x, s.pos.z);
-  for (const s of huggers) blip(s.pos.x, s.pos.z);
-  for (const s of sloughs) blip(s.pos.x, s.pos.z);
-  for (const o of oddities) blip(o.pos.x, o.pos.z);
-  for (const s of shellbacks) blip(s.pos.x, s.pos.z);
-  if (!brute.asleep && !brute.dead && gStage === 'mid') blip(brute.pos.x, brute.pos.z);
-  if (ROUTE) { mapX.fillStyle = '#e0884a'; mapX.fillRect(W2 - 3, H2 * 0.2, 3, H2 * 0.6); mapX.save(); mapX.translate(W2 - 7, H2 / 2); mapX.rotate(Math.PI / 2); mapX.font = '9px monospace'; mapX.textAlign = 'center'; mapX.fillText('PLANET', 0, 3); mapX.restore();
-    for (const w of switches) if (seenCells[w.cz * MW + w.cx]) { mapX.fillStyle = w.done ? '#30ff70' : '#ffc040'; mapX.fillRect(w.cx * S + 1, w.cz * S + 1, S - 2, S - 2); } }
-  mapX.save(); mapX.translate(player.pos.x / CS * S, player.pos.z / CS * S); mapX.rotate(-player.yaw); mapX.fillStyle = '#fff'; mapX.beginPath(); mapX.moveTo(0, -5); mapX.lineTo(3.5, 4); mapX.lineTo(-3.5, 4); mapX.closePath(); mapX.fill(); mapX.restore();
+function drawMap() {
+  const S = 6, W2 = MW * S, H2 = MH * S, k = S / CS; if (mapC.width !== W2 || mapC.height !== H2) { mapC.width = W2; mapC.height = H2; } mapX.clearRect(0, 0, W2, H2);
+  mapX.lineJoin = mapX.lineCap = 'round'; mapX.strokeStyle = '#8fe8ff'; mapX.shadowColor = '#2ab8ff'; mapX.shadowBlur = 6; mapX.lineWidth = 1.6; mapX.globalAlpha = 0.85;
+  mapX.beginPath(); let pen = false;
+  for (const p of trail) { if (!p) { pen = false; continue; } if (pen) mapX.lineTo(p[0] * k, p[1] * k); else mapX.moveTo(p[0] * k, p[1] * k); pen = true; }
+  if (pen) mapX.lineTo(player.pos.x * k, player.pos.z * k);
+  mapX.stroke(); mapX.globalAlpha = 1;
+  mapX.save(); mapX.translate(player.pos.x * k, player.pos.z * k); mapX.rotate(-player.yaw); mapX.fillStyle = '#fff'; mapX.beginPath(); mapX.moveTo(0, -5); mapX.lineTo(3.5, 4); mapX.lineTo(-3.5, 4); mapX.closePath(); mapX.fill(); mapX.restore();
 }
 
 /* ---------------------------------------------------------------- ambience */
@@ -3224,7 +3213,7 @@ function hitDir(sx, sz) {   /* red wedge on the screen edge pointing at whatever
   el.style.transform = `rotate(${Math.atan2(dx * rx + dz * rz, dx * fx + dz * fz)}rad)`; el.style.transition = 'none'; el.style.opacity = 1; void el.offsetWidth; el.style.transition = 'opacity 1.1s ease-out'; el.style.opacity = 0;
 }
 function hurtPlayer(n, sx, sz) {
-  if (player.hp <= 0 || state !== 'play' || cineT > 0 || exitT > 0) return; hitDir(sx, sz);
+  if (player.hp <= 0 || state !== 'play' || cineT > 0 || exitT > 0) return; hitDir(sx, sz); hurtFace(sx, sz);
   let d = Math.max(1, Math.round(n * DIFFS[diffKey].dmg));
   if (player.armor > 0) { const soak = Math.min(player.armor, Math.round(d * 0.6)); player.armor -= soak; d -= soak; if (player.armor <= 0) toast('ARMOR BROKEN', 1200); }   // armor takes 60% of every blow until it is gone
   player.hp = Math.max(0, player.hp - d); dmgA = 1; sfx.hurt();
@@ -3721,6 +3710,50 @@ function updateWeapons(dt, t) {
     $('wMag').textContent = mag; $('wRes').textContent = sub; $('wAmmo').classList.toggle('low', (W.id === 'rifle' ? wst.mag <= 6 : res <= 2));
     $('wList').innerHTML = ORDER.map(o => `<span class="${wst.owned[o] ? '' : 'lock'} ${(wst.pend || wst.cur) === o ? 'on' : ''}">${WEAPONS[o].slot}</span>`).join('');
   }
+}
+/* ---------------- the status bar, with the trooper's face in the middle. faces.webp holds six portraits side by side:
+   clean, scarred, bleeding, drenched, glowing eyes (damage booster), dead. The face gets worse as health drops and jolts away from a hit */
+const face = { key: '', hp: 100, hurtT: 0, side: 0, fireT: 0, ammo: '' };
+const FACE_W = 163, FACE_H = 332, EYES = [[48, 116, 162], [47, 112, 162], [49, 113, 162], [53, 117, 165]];   // left x, right x, y of each portrait's eyes
+const faceSheet = new Image(); faceSheet.onload = () => { face.key = ''; }; faceSheet.src = 'faces.webp';
+function hurtFace(sx, sz) { const s = (sx - player.pos.x) * Math.cos(player.yaw) - (sz - player.pos.z) * Math.sin(player.yaw); face.side = s > 1 ? 1 : s < -1 ? -1 : 0; face.hurtT = 0.4; }   // (damage with no source gives NaN: no jolt to a side)
+function drawFace(frame, dx, dy, glow, red) {
+  const c = $('sbFace').getContext('2d');
+  c.clearRect(0, 0, FACE_W, FACE_H); if (!faceSheet.complete || !faceSheet.naturalWidth) return;
+  c.drawImage(faceSheet, frame * FACE_W, 0, FACE_W, FACE_H, dx, dy, FACE_W, FACE_H);
+  c.save();
+  if (red > 0) { c.globalCompositeOperation = 'source-atop'; c.fillStyle = `rgba(255,20,10,${red})`; c.fillRect(0, 0, FACE_W, FACE_H); }
+  if (glow > 0 && frame < 5) {                                   // the eyes burn through whatever is on the face
+    const eyes = EYES[frame] || [45, 115, 168];
+    c.globalCompositeOperation = 'lighter';
+    for (const ex of [eyes[0], eyes[1]]) {
+      const x = ex + dx, y = eyes[2] + dy, g = c.createRadialGradient(x, y, 1, x, y, 30);
+      g.addColorStop(0, `rgba(255,240,170,${glow})`); g.addColorStop(0.2, `rgba(255,70,20,${glow * 0.9})`); g.addColorStop(0.55, `rgba(255,20,70,${glow * 0.35})`); g.addColorStop(1, 'rgba(255,0,60,0)');
+      c.fillStyle = g; c.fillRect(x - 30, y - 30, 60, 60);
+    }
+  }
+  c.restore();
+}
+function statusBar(dt) {
+  const hp = Math.max(0, Math.ceil(player.hp)), armor = Math.ceil(player.armor || 0), W = WEAPONS[wst.pend || wst.cur];
+  const ammo = W.id === 'rifle' ? String(wst.mag) : W.ammo ? String(wst.ammo[W.ammo]) : '-', boost = Math.ceil(player.boost || 0), stamp = W.id + ':' + ammo;
+  if (face.ammo.split(':')[0] === W.id && +ammo < +face.ammo.split(':')[1]) face.fireT = 0.15;
+  face.hp = hp; face.ammo = stamp; face.hurtT -= dt; face.fireT -= dt;
+  const hurt = face.hurtT > 0 && hp > 0;
+  const frame = hp <= 0 ? 5 : boost > 0 && hp >= 80 ? 4 : hp >= 80 ? 0 : hp >= 60 ? 1 : hp >= 30 ? 2 : 3;
+  const dx = hurt ? Math.round(-face.side * 9 * face.hurtT / 0.4) : 0, dy = hurt ? 5 : face.fireT > 0 ? 2 : 0;
+  const glow = boost > 0 && hp > 0 ? Math.round((frame === 4 ? 0.25 : 0.85) * (0.8 + 0.2 * Math.sin(performance.now() / 110)) * 20) / 20 : 0;
+  const red = hurt ? Math.round(face.hurtT * 10) / 10 : 0;
+  const key = [frame, dx, dy, glow, red].join();
+  if (key !== face.key) { face.key = key; drawFace(frame, dx, dy, glow, red); }
+  const set = (id, v) => { const e = $(id); if (e.textContent !== v) e.textContent = v; };
+  set('sbAmmo', ammo); set('sbHp', hp + '%'); set('sbArmor', armor + '%'); set('sbWName', wst.reloadT > 0 ? 'RELOAD' : 'ARMS'); set('sbBoost', boost > 0 ? 'x2  ' + Math.floor(boost / 60) + ':' + String(boost % 60).padStart(2, '0') : '');
+  $('sbHpBox').classList.toggle('low', hp < 30); $('sbAmmoBox').classList.toggle('low', W.id === 'rifle' ? wst.mag <= 6 : W.ammo ? wst.ammo[W.ammo] <= 2 : false);
+  const arms = ORDER.slice().sort((a, b) => WEAPONS[a].slot - WEAPONS[b].slot).map(o => `<i class="${wst.owned[o] ? 'own' : ''} ${(wst.pend || wst.cur) === o ? 'on' : ''}">${WEAPONS[o].slot}</i>`).join('');
+  if ($('sbArms')._h !== arms) $('sbArms').innerHTML = $('sbArms')._h = arms;
+  const stock = [['BULL', 'bullets'], ['SHEL', 'shells'], ['CELL', 'cells'], ['NAIL', 'nails'], ['RCKT', 'rockets'], ['GREN', 'grenades']].map(([n, k]) => `${n} <em>${String(wst.ammo[k]).padStart(3)}</em> / <u>${String(AMMO_MAX[k]).padStart(3)}</u>`).join('\n');
+  if ($('sbStock')._h !== stock) $('sbStock').innerHTML = $('sbStock')._h = stock;
+  const z = Math.min(1, innerWidth / 860).toFixed(3), bar = $('sbar'); if (bar._z !== z) { bar._z = z; bar.style.transform = `translateX(-50%) scale(${z})`; }
 }
 function resetWeapons() {
   Object.assign(wst, { cur: 'rifle', last: 'rifle', pend: null, owned: { rifle: true, shotgun: false, plasma: false, twin: false, rocket: false, nail: false, rail: false, grenade: false, axe: true }, mag: MAG, reloadT: 0, swT: 0, pumpT: 0 }); wst.ammo = { bullets: 90, shells: 0, cells: 0, rockets: 0, nails: 0, grenades: 0 }; axeT = 0; railT = 0; for (const f of railFx) f.t = f.life; updateRailFx(0);
@@ -6242,6 +6275,7 @@ function step() {
   }
 
   /* ---- HUD */
+  statusBar(raw);
   dmgA = Math.max(0, dmgA - raw * 1.6);
   $('dmg').style.opacity = Math.min(1, dmgA + (player.hp < 30 && player.hp > 0 ? 0.25 + 0.1 * Math.sin(t * 6) : 0));
   const cur = gStage === 'mid' ? brute : boss;
@@ -6252,7 +6286,7 @@ function step() {
   infPulse(t); musicTick(); $('statTxt').textContent = `STAGE ${STAGE}  /  SCORE ${score}${combo > 1 ? '  x' + (1 + Math.min(combo - 1, 5) * 0.2).toFixed(1) : ''}  /  HOSTILES ${aliveInfected() + skitters.length + huggers.length + sloughs.length + shellbacks.length + oddities.length}  /  KILLS ${kills}`;
   $('boss').style.opacity = (gStage === 'mid' ? !brute.asleep : !boss.dormant) ? 1 : 0;
 
-  updateWorld(dt, t); drawMap(t); updateObjective();
+  updateWorld(dt, t); drawMap(); updateObjective();
   if (!BOT || (_botFrame++ % 45) === 0) composer.render();
 }
 glueInit();
@@ -6291,7 +6325,7 @@ function resetWorld() {
   bossDrops.length = 0; for (const q of goreMarks.splice(0)) { scene.remove(q.m); q.m.material.dispose(); }
   placeLoot(); for (let i = pickups.length - 1; i >= 0; i--) { pickups[i].fly = null; if (pickups[i].drop) { scene.remove(pickups[i].g); pickups.splice(i, 1); } else { pickups[i].alive = true; pickups[i].g.visible = true; } }
   resetWeapons();
-  seenCells.fill(0);
+  trail.length = 0;
   for (const e of infected) scene.remove(e.g); infected.length = 0;
   bfs(Math.floor(player.pos.x / CS), Math.floor(player.pos.z / CS), flow);
   const cells = spawnCells.slice().sort(() => Math.random() - 0.5);

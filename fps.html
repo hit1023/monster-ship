@@ -74,10 +74,33 @@
   #wList span{width:22px;height:22px;border:1px solid var(--line);border-radius:6px;font-size:10px;display:grid;place-items:center;color:var(--ink)}
   #wList span.lock{color:#4a4147;border-style:dashed}
   #wList span.on{border-color:var(--red);color:var(--red);background:rgba(255,58,42,.08)}
-  #map{top:22px;right:24px;border:1px solid var(--line);border-radius:10px}
+  #map{top:22px;right:24px}
   #obj{left:50%;bottom:26px;transform:translateX(-50%);font-size:10px;letter-spacing:.28em;color:var(--dim);text-align:center}
   #toast{left:50%;top:38%;transform:translateX(-50%);font-size:15px;letter-spacing:.34em;color:var(--red);opacity:0;transition:opacity .4s;text-shadow:0 0 14px rgba(255,40,20,.55)}
   #toast.on{opacity:1}
+  /* status bar: ammo / health / arms / face / armor / stock */
+  #me,#wep{display:none}
+  #sbar{left:50%;bottom:0;transform:translateX(-50%);transform-origin:50% 100%;width:820px;height:92px;display:grid;grid-template-columns:128px 158px 122px 92px 158px 162px;
+    background:linear-gradient(#2a262d,#141216);border:1px solid #4a444f;border-bottom:0;border-radius:10px 10px 0 0;box-shadow:0 -6px 24px rgba(0,0,0,.55)}
+  #sbar>div:first-child{border-radius:9px 0 0 0} #sbar>div:last-child{border-radius:0 9px 0 0;border-right:0}
+  #sbar>div{position:relative;border-right:1px solid #07060a;box-shadow:inset 1px 1px 0 rgba(255,255,255,.07),inset -1px -1px 0 rgba(0,0,0,.5);display:flex;flex-direction:column;align-items:center;justify-content:center}
+  #sbar label{font-size:10px;letter-spacing:.3em;color:#a49aa4;font-weight:700;margin-top:4px;text-shadow:0 1px 0 #000}
+  #sbar b{font-size:40px;line-height:1;font-weight:800;color:#ff3b2a;letter-spacing:.02em;text-shadow:0 2px 0 #3a0603,0 0 12px rgba(255,60,40,.35);font-variant-numeric:tabular-nums}
+  #sbar .low b{animation:sbl .6s steps(2) infinite}
+  @keyframes sbl{50%{color:#ffd24a}}
+  #sbArms{display:grid;grid-template-columns:repeat(5,19px);gap:3px}
+  #sbArms i{font-style:normal;font-size:11px;font-weight:700;height:19px;display:grid;place-items:center;background:#0d0b10;color:#4a434d;border-radius:3px}
+  #sbArms i.own{color:#ffd24a}
+  #sbArms i.on{background:#ff3b2a;color:#160503}
+  #sbFace{position:absolute;left:50%;bottom:0;width:66px;height:134px;transform:translateX(-50%);filter:drop-shadow(0 0 8px rgba(0,0,0,.8))}
+  #sbBoost{position:absolute;z-index:1;left:0;right:0;bottom:1px;text-align:center;font-size:10px;font-weight:800;color:#ff3a6a;text-shadow:0 0 6px #000,0 0 8px #ff3a6a}
+  #sbStock{font-size:10px;letter-spacing:.14em;line-height:13.6px;color:#a49aa4;font-weight:700;white-space:pre}
+  #sbStock em{font-style:normal;color:#ffd24a}
+  #sbStock u{text-decoration:none;color:#fff}
+  #obj{bottom:144px}
+  #stat{left:24px;right:auto;top:22px;bottom:auto;text-align:left}
+  #charge{margin-bottom:40px}
+
   /* overlays */
   .ov{position:fixed;inset:0;z-index:7;display:none;align-items:center;justify-content:center;
     background:rgba(8,6,10,.72);backdrop-filter:blur(6px)}
@@ -127,6 +150,14 @@
 <div class="hud" id="toast"></div>
 <div class="hud" id="wep"><div id="wName">PULSE RIFLE</div><div id="wAmmo"><b id="wMag">30</b><span id="wRes">/ 90</span></div><div id="wList"></div></div>
 <div class="hud" id="stat"><span id="statTxt"></span></div>
+<div class="hud" id="sbar">
+  <div id="sbAmmoBox"><b id="sbAmmo">30</b><label>AMMO</label></div>
+  <div id="sbHpBox"><b id="sbHp">100%</b><label>HEALTH</label></div>
+  <div><div id="sbArms"></div><label id="sbWName">ARMS</label></div>
+  <div><canvas id="sbFace" width="163" height="332"></canvas><span id="sbBoost"></span></div>
+  <div><b id="sbArmor">0%</b><label>ARMOR</label></div>
+  <div><div id="sbStock"></div></div>
+</div>
 
 <div id="flash"></div>
 <div id="cineBars"><i></i><i></i></div>
