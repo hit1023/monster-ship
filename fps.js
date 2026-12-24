@@ -613,11 +613,69 @@ let mseed = 1337; const mr = () => { mseed = (mseed * 16807) % 2147483647; retur
 const deadEnds = [], spawnCells = [], openCells = [];
 const secrets = [], secretAt = new Set();   // hidden panels: a cracked wall slab that slides away when shot or blown up
 
+/* ROUTE DECKS: shut gates, the switches that open them, creatures waiting behind a gate, and an authored cracked panel. */
+const ROUTE = !!SD.layout.route, gates = [], switches = [], dens = [];
 function loadAscii() {   // a hand-authored map from stages.js
   const rows = SD.layout.rows;
-  for (let z = 0; z < MH; z++) for (let x = 0; x < MW; x++) { const c = rows[z][x]; grid[z * MW + x] = c === '#' ? 1 : c === 'D' ? 2 : 0; }
+  for (let z = 0; z < MH; z++) for (let x = 0; x < MW; x++) {
+    const c = rows[z][x]; grid[z * MW + x] = c === '#' ? 1 : c === 'D' ? 2 : 0;
+    if (!ROUTE) continue;
+    if (c === 'a' || c === 'b') gates.push({ cx: x, cz: z, key: c, mesh: null, lamp: null, t: 0 });
+    else if (c === 'A' || c === 'B') switches.push({ cx: x, cz: z, key: c.toLowerCase(), done: false, lamp: null });
+    else if (c === 'm') dens.push([x, z]);
+    else if (c === 'x') { const [dx, dz] = dirs4.find(([i, j]) => rows[z + j] && rows[z + j][x + i] === 'h') || [1, 0]; secretAt.add(z * MW + x); secrets.push({ cx: x, cz: z, px: x + dx, pz: z + dz, dx, dz, hp: 5, open: false, t: 0, mesh: null }); }
+  }
+}
+/* after the spots are picked with everything open: shut the gates and the cracked panel */
+function shutRoute() {
+  if (!ROUTE) return;
+  for (const g of gates) grid[g.cz * MW + g.cx] = 2;
+  for (const sc of secrets) grid[sc.cz * MW + sc.cx] = 2;
+  const taken = new Set([...dens, ...gates.map(g => [g.cx, g.cz]), ...switches.map(w => [w.cx, w.cz]), ...secrets.map(q => [q.px, q.pz])].map(([x, z]) => z * MW + x));
+  for (const arr of [spawnCells, openCells, deadEnds]) for (let i = arr.length - 1; i >= 0; i--) { const k = arr[i][1] * MW + arr[i][0]; if (taken.has(k) || grid[k] !== 0) arr.splice(i, 1); }
+}
+const nextSwitch = () => switches.find(w => !w.done);
+function buildRoute() {
+  if (!ROUTE) return;
+  const slabM = new THREE.MeshStandardMaterial({ color: 0x34343c, metalness: 0.85, roughness: 0.4 }), hazM = new THREE.MeshStandardMaterial({ color: 0xa88410, roughness: 0.6 }), bodyM = new THREE.MeshStandardMaterial({ color: 0x2b282f, metalness: 0.8, roughness: 0.45 });
+  for (const g of gates) {
+    const m = new THREE.Group(); m.position.copy(cellCenter(g.cx, g.cz));
+    if (G(g.cx - 1, g.cz) !== 1 && G(g.cx + 1, g.cz) !== 1) m.rotation.y = Math.PI / 2;   // the passage runs east-west
+    // a barred gate: you see where you are going to be long before you can go there
+    g.lamp = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xff1408, emissiveIntensity: 3 });
+    for (let x = -CS / 2 + 0.22; x < CS / 2; x += 0.44) { const bar = box(0.09, WH, 0.09, slabM); bar.position.set(x, WH / 2, 0); m.add(bar); }
+    for (const y of [0.12, 1.15, WH - 0.12]) { const rail = box(CS - 0.02, 0.2, 0.2, y < 0.5 ? hazM : slabM); rail.position.y = y; m.add(rail); }
+    for (const s of [-1, 1]) { const l = box(0.7, 0.07, 0.24, g.lamp); l.position.set(s * 0.8, 1.15, 0); l.castShadow = false; m.add(l); }
+    scene.add(m); g.mesh = m;
+  }
+  for (const w of switches) {
+    const c = cellCenter(w.cx, w.cz), [dx, dz] = dirs4.find(([i, j]) => G(w.cx + i, w.cz + j) === 1) || [0, -1];
+    const m = new THREE.Group(); m.position.set(c.x + dx * (CS / 2 - 0.35), 0, c.z + dz * (CS / 2 - 0.35)); m.rotation.y = Math.atan2(-dx, -dz);
+    const post = box(0.8, 1.15, 0.45, bodyM); post.position.y = 0.58; m.add(post);
+    w.lamp = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffb020, emissiveIntensity: 3 });
+    const pad = box(0.55, 0.3, 0.08, w.lamp); pad.position.set(0, 1.28, 0.1); pad.castShadow = false; m.add(pad);
+    const sign = box(0.9, 0.12, 0.06, w.lamp); sign.position.set(0, 2.4, -0.05); sign.castShadow = false; m.add(sign);
+    addProp(m.position.x, m.position.z, 0.35); scene.add(m);
+    w.glow = new THREE.PointLight(0xffa018, 22, 15, 1.4); w.glow.position.set(c.x, WH - 0.7, c.z); scene.add(w.glow);   // a landmark: the warm room is the one to reach
+  }
+}
+function pressSwitch(w) {
+  w.done = true; w.lamp.emissive.setHex(0x30ff70); w.glow.color.setHex(0x30ff70); sfx.swap(); sfx.thud(); camShake = Math.max(camShake, 0.45); addScore(300);
+  for (const g of gates) if (g.key === w.key) { grid[g.cz * MW + g.cx] = 0; g.t = 0.001; g.lamp.emissive.setHex(0x30ff70); }
+  toast('SWITCH PULLED // A SEALED DOOR IS OPEN', 2800);
+}
+function updateRoute(dt) {
+  if (!ROUTE) return;
+  for (const g of gates) if (g.t > 0 && g.mesh.visible) { g.t += dt; g.mesh.position.y = Math.min(WH, g.t * 2.2); if (g.t > 1.6) g.mesh.visible = false; }
+  if (state === 'play') for (const w of switches) if (!w.done && Math.hypot((w.cx + 0.5) * CS - player.pos.x, (w.cz + 0.5) * CS - player.pos.z) < 2.1) pressSwitch(w);
+}
+function resetRoute() {
+  if (!ROUTE) return;
+  for (const g of gates) { grid[g.cz * MW + g.cx] = 2; g.t = 0; g.mesh.visible = true; g.mesh.position.y = 0; g.lamp.emissive.setHex(0xff1408); }
+  for (const w of switches) { w.done = false; w.lamp.emissive.setHex(0xffb020); w.glow.color.setHex(0xffa018); }
 }
 function placeSecrets() {
+  if (ROUTE) return;   // authored in the map
   secrets.length = 0; secretAt.clear(); const b0 = new Int16Array(MW * MH); bfs(CX, SZ, b0);
   const near = (r, x, z, m) => x >= r.x0 - m && x <= r.x1 + m && z >= r.z0 - m && z <= r.z1 + m, cand = [];
   const reach = () => { const seen = new Uint8Array(MW * MH), q = [CX + SZ * MW]; seen[q[0]] = 1; let n = 0; while (q.length) { const k = q.pop(); n++; const x = k % MW, z = (k / MW) | 0; for (const [dx, dz] of dirs4) { const nx = x + dx, nz = z + dz; if (nx < 0 || nz < 0 || nx >= MW || nz >= MH) continue; const kk = nz * MW + nx; if (!seen[kk] && grid[kk] === 0) { seen[kk] = 1; q.push(kk); } } } return n; };
@@ -690,6 +748,7 @@ function buildMaze() {
     if (bf[z * MW + x] >= 9 && bf[z * MW + x] < 9999 && !inR(REACT, x, z) && !inR(SPAWN, x, z)) spawnCells.push([x, z]);
   }
   if (deadEnds.length < 10) { const extra = openCells.filter(([x, z]) => { if (inR(REACT, x, z) || inR(SPAWN, x, z) || inR(HALL, x, z)) return false; let n = 0; for (const [dx, dz] of dirs4) if (G(x + dx, z + dz) === 0) n++; return n <= 2 && !deadEnds.some(d => d[0] === x && d[1] === z); }); while (deadEnds.length < 10 && extra.length) deadEnds.push(extra.splice((mr() * extra.length) | 0, 1)[0]); }   // open mazes have few dead ends: add item spots
+  shutRoute();
 }
 const flow = new Int16Array(MW * MH);
 function bfs(cx, cz, out) {
@@ -937,7 +996,66 @@ function buildShip() {
     const m = new THREE.Mesh(g, mat); m.receiveShadow = false; scene.add(m); return m;
   };
   mkMesh(W, wallMatS); mkMesh(F, floorMatS); mkMesh(C, ceilMatS);
-  buildExit();
+  buildExit(); buildWindows();
+}
+
+/* WINDOWS ON THE HULL (route decks): outer walls look out into space, and what is out there is fixed to the ship, so it tells where you are facing:
+   the planet lies to the east, the sun to the west, a nebula ahead to the north, the drive glow astern to the south. */
+const winFaces = new Set(), winMats = [];
+function buildWindows() {
+  if (!ROUTE) return;
+  const faces = [];
+  for (let z = 0; z < MH; z++) for (let x = 0; x < MW; x++) {
+    if (G(x, z) !== 0 || inRectW(cellCenter(x, z), REACT) || (x + z) % 2) continue;
+    for (const [dx, dz] of dirs4) {
+      let k = 1; while (G(x + dx * k, z + dz * k) === 1 && x + dx * k >= 0 && z + dz * k >= 0 && x + dx * k < MW && z + dz * k < MH) k++;
+      if (k > 1 && (x + dx * k < 0 || z + dz * k < 0 || x + dx * k >= MW || z + dz * k >= MH)) { faces.push([x, z, dx, dz]); winFaces.add(x + ',' + z + ',' + dx + ',' + dz); }
+    }
+  }
+  const look = [[[0.42, 0.16, 0.09], [0.86, 0.5, 0.26]], [[0.45, 0.33, 0.17], [0.93, 0.78, 0.48]], [[0.16, 0.14, 0.36], [0.55, 0.62, 0.86]]][(STAGE - 1) % 3];
+  const mat = new THREE.ShaderMaterial({
+    toneMapped: false, fog: false, uniforms: { uT: { value: 0 }, uLow: { value: new THREE.Vector3(...look[0]) }, uHigh: { value: new THREE.Vector3(...look[1]) } },
+    vertexShader: 'varying vec3 vW; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+    fragmentShader: `
+      uniform float uT; uniform vec3 uLow, uHigh; varying vec3 vW;
+      float h(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+      float noise(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(mix(h(i), h(i + vec3(1,0,0)), f.x), mix(h(i + vec3(0,1,0)), h(i + vec3(1,1,0)), f.x), f.y),
+                   mix(mix(h(i + vec3(0,0,1)), h(i + vec3(1,0,1)), f.x), mix(h(i + vec3(0,1,1)), h(i + vec3(1,1,1)), f.x), f.y), f.z); }
+      float fbm(vec3 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 5; i++) { s += a * noise(p); p *= 2.13; a *= 0.5; } return s; }
+      void main() {
+        vec3 d = normalize(vW - cameraPosition);
+        vec3 col = vec3(0.004, 0.006, 0.016);
+        vec3 g = floor(d * 190.0); float st = h(g); col += vec3(step(0.9965, st)) * (0.35 + 0.65 * h(g + 7.0));
+        vec3 sun = normalize(vec3(-1.0, 0.1, 0.15));
+        float s = max(dot(d, sun), 0.0); col += vec3(1.0, 0.86, 0.6) * (smoothstep(0.9975, 0.999, s) + pow(s, 60.0) * 0.55);
+        float neb = max(dot(d, vec3(0.0, 0.1, -0.995)), 0.0); col += vec3(0.32, 0.1, 0.42) * pow(neb, 3.0) * smoothstep(0.35, 0.8, fbm(d * 5.0)) * 1.5;
+        float aft = max(dot(d, vec3(0.0, -0.1, 0.995)), 0.0); col += vec3(0.1, 0.45, 0.9) * pow(aft, 14.0) * (0.55 + 0.1 * sin(uT * 7.0));
+        vec3 P = normalize(vec3(1.0, -0.78, 0.0)); float R = 0.8;
+        float b = dot(d, P), q = b * b - (1.0 - R * R);
+        float limb = sqrt(max(0.0, 1.0 - b * b)) - R;                       // how far the sight line passes outside the planet
+        if (b > 0.0 && q > 0.0) {
+          vec3 n = normalize(d * (b - sqrt(q)) - P);
+          float a = uT * 0.004; vec3 m = vec3(n.x, n.y * cos(a) - n.z * sin(a), n.y * sin(a) + n.z * cos(a));
+          float land = fbm(m * 5.0), fine = fbm(m * 23.0), ridge = 1.0 - abs(fbm(m * 9.0 + 4.0) * 2.0 - 1.0);
+          vec3 c = mix(uLow, uHigh, smoothstep(0.34, 0.66, land)) * (0.7 + 0.6 * fine) - 0.12 * smoothstep(0.86, 0.98, ridge);
+          c = mix(c, vec3(0.9, 0.9, 0.93), smoothstep(0.58, 0.8, fbm(m * 7.0 + vec3(uT * 0.006, 0.0, 0.0))) * 0.55);
+          float light = 0.2 + 0.95 * max(dot(n, normalize(vec3(-0.75, 0.55, 0.2))), 0.0);
+          col = c * light; col += uHigh * pow(1.0 - max(dot(n, -d), 0.0), 3.0) * 0.8;
+        } else if (b > 0.0) col += (uHigh * 0.6 + vec3(0.15, 0.25, 0.45)) * exp(-max(limb, 0.0) * 34.0);
+        gl_FragColor = vec4(col, 1.0);
+      }`
+  });
+  winMats.push(mat);
+  const frameM = new THREE.MeshStandardMaterial({ color: 0x3a3740, metalness: 0.75, roughness: 0.45 }), W2 = 2.7, H2 = 1.55, Y = 1.72;
+  const pane = new THREE.PlaneGeometry(W2, H2), hor = new THREE.BoxGeometry(W2 + 0.3, 0.16, 0.14), ver = new THREE.BoxGeometry(0.16, H2 + 0.1, 0.14), bar = new THREE.BoxGeometry(0.06, H2, 0.06);
+  for (const [x, z, dx, dz] of faces) {
+    const c = cellCenter(x, z), g = new THREE.Group(); g.position.set(c.x + dx * (CS / 2 - 0.02), Y, c.z + dz * (CS / 2 - 0.02)); g.rotation.y = Math.atan2(-dx, -dz);
+    const add = (geo, m, px, py, pz) => { const o = new THREE.Mesh(geo, m); o.position.set(px, py, pz); g.add(o); };
+    add(pane, mat, 0, 0, 0.01); add(hor, frameM, 0, H2 / 2 + 0.06, 0.05); add(hor, frameM, 0, -H2 / 2 - 0.06, 0.05);
+    add(ver, frameM, -W2 / 2 - 0.07, 0, 0.05); add(ver, frameM, W2 / 2 + 0.07, 0, 0.05); add(bar, frameM, 0, 0, 0.04);
+    scene.add(g);
+  }
 }
 
 /* ----------------------------------------------------- lights, dressing */
@@ -956,7 +1074,7 @@ function wallSides(cx, cz) {
   if (G(cx - 1, cz) === 1) out.push({ n: V3(1, 0, 0), p: V3(x0, 0, z0 + mr() * CS), ax: 'z' });
   if (G(cx, cz + 1) === 1) out.push({ n: V3(0, 0, -1), p: V3(x0 + mr() * CS, 0, z0 + CS), ax: 'x' });
   if (G(cx, cz - 1) === 1) out.push({ n: V3(0, 0, 1), p: V3(x0 + mr() * CS, 0, z0), ax: 'x' });
-  return out;
+  return winFaces.size ? out.filter(s => !winFaces.has(cx + ',' + cz + ',' + -Math.round(s.n.x) + ',' + -Math.round(s.n.z))) : out;
 }
 function bloodTex() {
   return canvasTex(256, 256, (x) => {
@@ -1202,9 +1320,9 @@ function buildDressing() {
   for (let i = 0; i < 0; i++) { const [cx, cz] = openCells[(rr() * openCells.length) | 0]; const d = new THREE.Mesh(bg, bm); d.rotation.x = -Math.PI / 2; d.rotation.z = rr() * 6; const sc = 0.8 + rr() * 2.2; d.scale.set(sc, sc, 1); d.position.set((cx + rr()) * CS, 0.012, (cz + rr()) * CS); scene.add(d); }
 
   /* the reactor: a huge pulsing hive core */
-  const core = blob(2.6, 3.0, 1.6, fleshMat, { amp: 0.14, freq: 1.4, ws: 48, hs: 32 }); core.position.set((11.5) * CS, 1.7, 1.55 * CS);
+  const core = blob(2.6, 3.0, 1.6, fleshMat, { amp: 0.14, freq: 1.4, ws: 48, hs: 32 }); core.position.set((CX + 0.5) * CS, 1.7, 1.55 * CS);
   const hive = SD.bossless || SD.boss === 0; if (hive) scene.add(core);   // the hive is CREATURE-01's nest; other big bosses get an empty floor
-  const coreLight = new THREE.PointLight(0xff2418, 14, 16, 1.5); coreLight.position.set(11.5 * CS, 1.8, 1.55 * CS + 2); scene.add(coreLight); dust.coreLight = coreLight; if (!hive) scene.remove(coreLight);
+  const coreLight = new THREE.PointLight(0xff2418, 14, 16, 1.5); coreLight.position.set((CX + 0.5) * CS, 1.8, 1.55 * CS + 2); scene.add(coreLight); dust.coreLight = coreLight; if (!hive) scene.remove(coreLight);
   for (let i = 0; i < (hive ? 8 : 0); i++) { const a = (i / 8) * 6.28; const t = taperTube([V3(Math.cos(a) * 1.2, 3.2, Math.sin(a) * 0.8), V3(Math.cos(a) * 2.4, 2.2, Math.sin(a) * 1.4), V3(Math.cos(a) * 3.2, 0.6, Math.sin(a) * 1.8)], 0.13, 0.05, tentMat, { seg: 20, rad: 8 }); t.position.copy(core.position).setY(0); scene.add(t); }
 
   /* the sealed reactor door */
@@ -1219,7 +1337,7 @@ function buildDressing() {
   { const inR = (x, z, r, m) => x >= r.x0 - m && x <= r.x1 + m && z >= r.z0 - m && z <= r.z1 + m, taken = new Set();
     const frameM = new THREE.MeshStandardMaterial({ color: 0x2b282f, metalness: 0.8, roughness: 0.5 }), leafM = new THREE.MeshStandardMaterial({ color: 0x3a3a40, metalness: 0.85, roughness: 0.42 }), hazM = new THREE.MeshStandardMaterial({ color: 0xa88410, roughness: 0.6 });
     for (let z = 2; z < MH - 2; z++) for (let x = 2; x < MW - 2; x++) {
-      if (grid[z * MW + x] !== 0 || ((x * 7 + z * 13 + STAGE) % 6) !== 0) continue;
+      if (grid[z * MW + x] !== 0 || ((x * 7 + z * 13 + STAGE) % 6) !== 0 || [...switches, ...gates].some(o => Math.abs(o.cx - x) + Math.abs(o.cz - z) < 2)) continue;
       if (inR(x, z, HALL, 1) || inR(x, z, SPAWN, 1) || inR(x, z, REACT, 2) || (x === DOOR.cx && z <= DOOR.cz + 4)) continue;
       const alongX = G(x - 1, z) === 0 && G(x + 1, z) === 0 && G(x, z - 1) === 1 && G(x, z + 1) === 1, alongZ = G(x, z - 1) === 0 && G(x, z + 1) === 0 && G(x - 1, z) === 1 && G(x + 1, z) === 1;
       if (!alongX && !alongZ) continue;
@@ -1281,6 +1399,7 @@ function updateWorld(dt, t) {
   // pickups
   for (const p of pickups) if (p.alive && !p.fly) { p.g.rotation.y += dt * 1.6; p.g.position.y = 0.7 + Math.sin(t * 2 + p.x) * 0.08; }
   updateHell(dt, t);
+  for (const m of winMats) m.uniforms.uT.value = t;
   // dust
   const a = dust.pos; for (let i = 0; i < a.length; i += 3) { a[i] += Math.sin(t * 0.4 + i) * dt * 0.05; a[i + 1] += dt * 0.03; if (a[i + 1] > WH) a[i + 1] = 0; }
   dust.pts.position.set(Math.round(cam.x / 22) * 22, 0, Math.round(cam.z / 22) * 22);
@@ -1296,8 +1415,9 @@ function drawMap(t) {
   const S = 7, W2 = MW * S, H2 = MH * S; if (mapC.width !== W2 || mapC.height !== H2) { mapC.width = W2; mapC.height = H2; } mapX.clearRect(0, 0, W2, H2);
   mapX.fillStyle = 'rgba(12,9,14,.72)'; mapX.fillRect(0, 0, W2, H2);
   for (let z = 0; z < MH; z++) for (let x = 0; x < MW; x++) if (seenCells[z * MW + x]) { const v = grid[z * MW + x]; mapX.fillStyle = v === 0 ? '#3b3243' : v === 2 && !secretAt.has(z * MW + x) ? '#ff3a2a' : '#17121b'; mapX.fillRect(x * S, z * S, S, S); }
-  const tgt = gStage === 'mid' ? bossHome() : cellCenter(CX, 3), pr = 6 + Math.sin(t * 4) * 2;
-  mapX.strokeStyle = '#ff3a2a'; mapX.lineWidth = 1.5; mapX.beginPath(); mapX.arc(tgt.x / CS * S, tgt.z / CS * S, pr, 0, 6.3); mapX.stroke();
+  const sw = ROUTE && gStage === 'mid' && nextSwitch();
+  const tgt = sw ? cellCenter(sw.cx, sw.cz) : gStage === 'mid' ? bossHome() : cellCenter(CX, 3), pr = 6 + Math.sin(t * 4) * 2;
+  mapX.strokeStyle = sw ? '#ffc040' : '#ff3a2a'; mapX.lineWidth = 1.5; mapX.beginPath(); mapX.arc(tgt.x / CS * S, tgt.z / CS * S, pr, 0, 6.3); mapX.stroke();
   mapX.fillStyle = '#ff4a3a';
   const blip = (x, z) => { if (Math.hypot(x - player.pos.x, z - player.pos.z) < 30) { mapX.beginPath(); mapX.arc(x / CS * S, z / CS * S, 2, 0, 6.3); mapX.fill(); } };
   for (const e of infected) if (!e.dead) blip(e.pos.x, e.pos.z);
@@ -1307,6 +1427,8 @@ function drawMap(t) {
   for (const o of oddities) blip(o.pos.x, o.pos.z);
   for (const s of shellbacks) blip(s.pos.x, s.pos.z);
   if (!brute.asleep && !brute.dead && gStage === 'mid') blip(brute.pos.x, brute.pos.z);
+  if (ROUTE) { mapX.fillStyle = '#e0884a'; mapX.fillRect(W2 - 3, H2 * 0.2, 3, H2 * 0.6); mapX.save(); mapX.translate(W2 - 7, H2 / 2); mapX.rotate(Math.PI / 2); mapX.font = '9px monospace'; mapX.textAlign = 'center'; mapX.fillText('PLANET', 0, 3); mapX.restore();
+    for (const w of switches) if (seenCells[w.cz * MW + w.cx]) { mapX.fillStyle = w.done ? '#30ff70' : '#ffc040'; mapX.fillRect(w.cx * S + 1, w.cz * S + 1, S - 2, S - 2); } }
   mapX.save(); mapX.translate(player.pos.x / CS * S, player.pos.z / CS * S); mapX.rotate(-player.yaw); mapX.fillStyle = '#fff'; mapX.beginPath(); mapX.moveTo(0, -5); mapX.lineTo(3.5, 4); mapX.lineTo(-3.5, 4); mapX.closePath(); mapX.fill(); mapX.restore();
 }
 
@@ -1356,7 +1478,7 @@ function initWorld() {
   scene.remove(ground); scene.remove(shadowCatcher);
   key.castShadow = false; key.intensity = 0; rimR.intensity = 0; rimB.intensity = 0; underGlow.intensity = 0; underGlow.visible = false;
   { const T = SD.theme, bg = new THREE.Color(T.bg).lerp(new THREE.Color(IP.fog), INFQ * 0.8); scene.fog = new THREE.FogExp2(bg, T.dens * (1 + INFQ * 0.25)); scene.background = bg; scene.environmentIntensity = 0.05; hemi.color.set(T.hemi[0]).lerp(new THREE.Color(IP.hemi), INFQ * 0.75); hemi.groundColor.set(T.hemi[1]).lerp(new THREE.Color(IP.ground), INFQ * 0.75); hemi.intensity = T.hemi[2] * (1 + INFQ * 0.9); }
-  buildMaze(); placeSecrets(); buildShip(); buildInfestation(); buildSecretSlabs(); buildDressing(); buildCrew(); buildHell();
+  buildMaze(); placeSecrets(); buildShip(); buildInfestation(); buildSecretSlabs(); buildRoute(); buildDressing(); buildCrew(); buildHell();
   const fl = new THREE.SpotLight(new THREE.Color(0xdfe8ff).lerp(new THREE.Color(INFBLOOD ? 0xffc8b8 : 0xe8f4b8), INFQ * 0.7), 48, 36, 0.5, 0.85, 1.3); fl.position.set(0.12, -0.02, 1.3); fl.target.position.set(0, 0, -6); camera.add(fl); camera.add(fl.target);
   const bf = new THREE.PointLight(0xaab8ff, 7, 11, 1.6); bf.position.set(0, 2.6, 1.4); root.add(bf);
   const bf2 = new THREE.PointLight(0xc8b4ff, 6, 10, 1.6); bf2.position.set(0, 2.4, 0.8); bRoot.add(bf2);
@@ -4033,6 +4155,7 @@ const brute = { asleep: true, hp: Math.round(420 * SM * [1, 1.6, 0.9, 1.2, 1.1][
 let _bossHome = null;
 function bossHome() {
   if (_bossHome) return _bossHome;
+  if (ROUTE) return (_bossHome = cellCenter(CX, HZ));
   const f = new Int16Array(MW * MH); bfs(CX, SZ, f); const open8 = (x, z) => { let n = 0; for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) if (G(x + dx, z + dz) === 0) n++; return n; };
   let mx = 0; for (const [x, z] of openCells) { const d = f[z * MW + x]; if (d < 9999 && d > mx) mx = d; }
   const fd = new Int16Array(MW * MH); bfs(DOOR.cx, DOOR.cz + 1, fd);   // the guard stands between the start and the last door
@@ -6072,7 +6195,7 @@ function step() {
   if (playing) {
     if (cineT <= 0) { if (BOT) botThink(dt); updatePlayer(dt); }
     else { player.yaw = lerpAngle(player.yaw, Math.atan2(-(boss.pos.x - player.pos.x), -(boss.pos.z - player.pos.z)), 1 - Math.exp(-dt * 3)); player.pitch = lerp(player.pitch, isWorm ? (cineT < 1.6 ? -0.32 : 0.32) : isMany ? 0.26 : 0.12, 1 - Math.exp(-dt * 3)); }
-    updateSecrets(dt); if (cineT <= 0) popT -= dt; if (!boss.dead && popT <= 0) popManager();
+    updateSecrets(dt); updateRoute(dt); if (cineT <= 0) popT -= dt; if (!boss.dead && popT <= 0) popManager();
   }
   if (sim) { if (player.boost > 0 && cineT <= 0) { player.boost -= dt; if (player.boost <= 0) { player.boost = 0; toast('DOUBLE DAMAGE ENDED', 1400); } } updateDrops(dt); updateStains(dt); roarTick(dt); updateBoss(dt); updateBrute(dt); updateFog(dt); updateInfected(dt, t); updateSkitters(dt, t); updateHuggers(dt, t); updateSloughs(dt, t); updateOddities(dt, t); updateShellbacks(dt, t); updateProjectilesGame(dt); }
   if (playing && exitT <= 0) keepInside();
@@ -6163,7 +6286,7 @@ const RETIRE = { infected: [7, 13], skitter: [9, 15], cube: [12, 20], slough: [1
 const stillAround = kind => { const r = RETIRE[kind]; return r ? Math.max(0, Math.min(1, (r[1] - STAGE) / (r[1] - r[0]))) : 1; };
 const SUCCESSORS = [['angler', 3], ['drowned', 4], ['mirror', 3], ['gutsnake', 3], ['eggmother', 3], ['hatch', 9], ['tumor', 4], ['wire', 4], ['sandleech', 4], ['rockmaw', 4], ['herd', 9], ['tick', 4], ['swarm', 4], ['dripper', 4], ['lasher', 5], ['stitch', 3], ['rotten', 5], ['splitter', 4], ['crawler', 5], ['bird', 4], ['blister', 4], ['nurse', 6], ['stalker', 6], ['turret', 4], ['crab', 5], ['shellback', 7], ['maw', 5], ['eye', 4], ['fairy', 5], ['hugger', 8], ['slough', 6]];   // newest first
 function resetWorld() {
-  resetExit(); grid[DOOR.cz * MW + DOOR.cx] = 2; doorState.open = false; lastDoor = false; doorState.t = 0; doorState.mesh.visible = true; doorState.mesh.position.y = 0;
+  resetExit(); resetRoute(); grid[DOOR.cz * MW + DOOR.cx] = 2; doorState.open = false; lastDoor = false; doorState.t = 0; doorState.mesh.visible = true; doorState.mesh.position.y = 0;
   for (const b of barrels) if (!b.alive) { b.alive = true; b.hp = 30; b.g.visible = true; addProp(b.x, b.z, 0.4); }
   bossDrops.length = 0; for (const q of goreMarks.splice(0)) { scene.remove(q.m); q.m.material.dispose(); }
   placeLoot(); for (let i = pickups.length - 1; i >= 0; i--) { pickups[i].fly = null; if (pickups[i].drop) { scene.remove(pickups[i].g); pickups.splice(i, 1); } else { pickups[i].alive = true; pickups[i].g.visible = true; } }
@@ -6200,6 +6323,7 @@ function resetWorld() {
   place(cnt.slough, c => { spawnSlough(c); });
   place(cnt.shellback, c => { spawnShellback(c); });
   for (const kind in ODD_FROM) place(cnt[kind], c => spawnOdd(kind, c));   // spawnOdd says null where a MAW has no wall
+  dens.forEach(([x, z], i) => spawnInfected(i % 2 ? 'walker' : 'runner', cellCenter(x, z)));   // waiting behind the gates
   popT = 14;
 }
 function updateObjective() {
@@ -6208,6 +6332,7 @@ function updateObjective() {
   else if (doorState.open) t = SD.bossless ? 'THE LAST DOOR IS OPEN // GO NORTH' : 'REACTOR DOOR UNLOCKED // GO NORTH';
   else if (brute.dead && !fogDone()) t = 'KILL THE FOG // IT STILL GUARDS THE DOOR';
   else if (brute.dead) t = 'THE PATH IS CLEAR';
+  else if (ROUTE && brute.asleep && nextSwitch()) t = 'THE WAY IS SHUT // FIND THE SWITCH';
   else if (TWIN) t = (brute.asleep ? 'REACH THE LAST DOOR // ' : 'KILL BOTH // ') + MIDNAME + ' AND THE FOG GUARD IT';
   else if (brute.asleep) t = 'REACH THE LAST DOOR // ' + MIDNAME + ' GUARDS IT';
   else t = 'KILL THE ' + MIDNAME + ' // IT GUARDS THE DOOR';
@@ -6218,7 +6343,7 @@ function glueInit() {}
 window.addEventListener('error', e => { try { toast('ERROR: ' + String(e.message).slice(0, 90), 8000); } catch (_) {} });
 renderer.debug.onShaderError = (gl, prog, vs, fs) => { try { toast('SHADER ERROR (see console)', 10000); } catch (_) {} };
 
-window.__fps = { hellfx, dust, lv, exit: () => ({ EXIT, exitT }), oddities, spawnOdd, wd, ch, mid, brute, dg, fog, damageFog,  secrets, openSecret, bRoot, get gStage() { return gStage; }, hatches, ma, worm, updateWorm, get cineT() { return cineT; }, set cineT(v) { cineT = v; }, get barrels() { return barrels; }, explodeBarrel, renderer, losClear, solidAt, summonCeiling, fireNova, get score() { return score; }, addScore, DIFFS, setDiff, endGame, wst, WEAPONS, switchTo, tryFire, giveAll() { wst.owned.shotgun = wst.owned.plasma = true; wst.ammo.shells = 20; wst.ammo.cells = 60; hudKey = ''; }, bolts, makeLoot, pickups, damageBrute, brute, infected, spawnInfected, killInfected, grid, flow, doorState, pickups, wakeBrute, startMain, resetWorld, get gStage() { return gStage; }, boss, player, skitters, huggers, spawnHugger, INF, sloughs, spawnSlough, shellbacks, spawnShellback, hc, get hugOn() { return hugOn; }, shootPlayer, spawnSkitter, begin, damageBoss, hurtPlayer, get state() { return state; }, camera, scene, CS, MW, MH, cellCenter, HALL, REACT };
+window.__fps = { gates, switches, hellfx, dust, lv, exit: () => ({ EXIT, exitT }), oddities, spawnOdd, wd, ch, mid, brute, dg, fog, damageFog,  secrets, openSecret, bRoot, get gStage() { return gStage; }, hatches, ma, worm, updateWorm, get cineT() { return cineT; }, set cineT(v) { cineT = v; }, get barrels() { return barrels; }, explodeBarrel, renderer, losClear, solidAt, summonCeiling, fireNova, get score() { return score; }, addScore, DIFFS, setDiff, endGame, wst, WEAPONS, switchTo, tryFire, giveAll() { wst.owned.shotgun = wst.owned.plasma = true; wst.ammo.shells = 20; wst.ammo.cells = 60; hudKey = ''; }, bolts, makeLoot, pickups, damageBrute, brute, infected, spawnInfected, killInfected, grid, flow, doorState, pickups, wakeBrute, startMain, resetWorld, get gStage() { return gStage; }, boss, player, skitters, huggers, spawnHugger, INF, sloughs, spawnSlough, shellbacks, spawnShellback, hc, get hugOn() { return hugOn; }, shootPlayer, spawnSkitter, begin, damageBoss, hurtPlayer, get state() { return state; }, camera, scene, CS, MW, MH, cellCenter, HALL, REACT };
 
 /* =========================================================================
    SPRITE BAKE  (open fps.html?bake)  -- renders the 3D creatures into 8-direction sprite atlases for the 2D version

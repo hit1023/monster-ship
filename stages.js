@@ -119,15 +119,57 @@ const LAST_STAGE = { id: 'hold', mid: 0, title: "THE DRAGON'S HOLD", sub: 'Nothi
 
 function baseStageDef(n) {
   if (n === FINAL_STAGE) return { ...LAST_STAGE, n, boss: 7, bossless: false, twin: true, layout: { type: 'ascii', rows: dragonHold(), braid: 0.9 }, size: { w: NEST_MAP.w, h: NEST_MAP.h }, rects: { hall: { ...NEST_MAP.hall }, react: { ...NEST_MAP.react }, spawn: { ...NEST_MAP.spawn } } };
-  const boss = bossFor(n);
+  const boss = bossFor(n), road = ROUTES[n];
   let idx = (n - 1) % STAGES.length;
   if (boss === 1 || boss === 8) idx = STAGES.findIndex(s => s.id === 'hull');   // the worm needs the open yard whatever lap it comes on
   const base = STAGES[idx], lap = Math.floor((n - 1) / STAGES.length);
   const react = base.react === 'wide' ? WIDE_REACT : SMALL_REACT;
   const layout = base.layout.type === 'maze' ? { ...base.layout, seed: base.layout.seed + lap * 7919, braid: Math.max(0.5, base.layout.braid - lap * 0.05) } : base.layout;
   const m = base.size, mid = ((base.mid || 0) + lap) % 5;
-  return { ...base, n, mid, boss: boss < 0 ? 0 : boss, bossless: boss < 0, twin: boss < 0 && n % 10 === 0, layout, size: m ? { w: m.w, h: m.h } : { w: N, h: N }, rects: m ? { hall: { ...m.hall }, react: { ...m.react }, spawn: { ...m.spawn } } : { hall: { ...HALL }, react: { ...react }, spawn: { ...SPAWN } } };
+  return { ...base, n, mid, boss: boss < 0 ? 0 : boss, bossless: boss < 0, twin: boss < 0 && n % 10 === 0, layout, size: m ? { w: m.w, h: m.h } : { w: N, h: N }, rects: m ? { hall: { ...m.hall }, react: { ...m.react }, spawn: { ...m.spawn } } : { hall: { ...HALL }, react: { ...react }, spawn: { ...SPAWN } },
+    ...(road ? { layout: road.layout, size: { ...road.size }, rects: { hall: { ...road.rects.hall }, react: { ...road.rects.react }, spawn: { ...road.rects.spawn } } } : {}) };
 }
+
+/* ROUTE DECKS (stages 1-3): not a maze. One road that uses every floor cell: where the way is shut, a side road leads to a switch, and the switch opens the shut door
+   and a new way back, so the player returns over fresh floor and goes on.  Extra marks in the rows: 'a' 'b' shut gates, 'A' 'B' the switch that opens them,
+   'm' a creature waiting behind a gate, 'x' a cracked panel and 'h' the hidden floor behind it (the optional secret).  The start and the last door share one column. */
+function route(w, h, rects, draw) {
+  const m = Array.from({ length: h }, () => Array(w).fill('#'));
+  const room = r => carve(m, r.x0, r.z0, r.x1, r.z1);
+  const line = (...p) => { for (let i = 1; i < p.length; i++) { const [a, b] = p[i - 1], [c, d] = p[i]; carve(m, Math.min(a, c), Math.min(b, d), Math.max(a, c), Math.max(b, d)); } };
+  const mark = (c, ...cells) => { for (const [x, z] of cells) m[z][x] = c; };
+  room(rects.hall); room(rects.react); room(rects.spawn);
+  draw({ room, line, mark, box: (x0, z0, x1, z1) => carve(m, x0, z0, x1, z1) });
+  mark('D', [(rects.spawn.x0 + rects.spawn.x1) >> 1, rects.react.z1 + 1]);
+  return { layout: { type: 'ascii', route: true, braid: 0.9, rows: m.map(r => r.join('')) }, size: { w, h }, rects };
+}
+export const ROUTES = {
+  /* 1: one big loop. West, under the start, up the east side to the switch; then straight back and north through the opened door. */
+  1: route(25, 31, { react: { x0: 8, z0: 1, x1: 16, z1: 4 }, hall: { x0: 9, z0: 6, x1: 15, z1: 10 }, spawn: { x0: 10, z0: 20, x1: 14, z1: 22 } }, ({ line, box, mark }) => {
+    line([12, 20], [12, 11]);                                   // start -> crossroads (12,17) -> north to the guard
+    line([12, 17], [3, 17], [3, 26], [21, 26], [21, 11]);       // the loop
+    line([21, 17], [13, 17]);                                   // the short way back
+    box(1, 21, 5, 23); box(9, 25, 15, 28); box(18, 8, 22, 11);
+    line([11, 13], [9, 13]); mark('a', [12, 15], [13, 17], [11, 13]); mark('A', [20, 8]); mark('m', [10, 13], [9, 13]);
+    mark('x', [6, 22]); mark('h', [7, 21], [7, 22], [7, 23], [8, 21], [8, 22], [8, 23]);
+  }),
+  /* 2: two wings. The door ahead is shut: go out to the east for its switch, come back through it; then the same to the west. */
+  2: route(29, 33, { react: { x0: 10, z0: 1, x1: 18, z1: 4 }, hall: { x0: 11, z0: 6, x1: 17, z1: 10 }, spawn: { x0: 12, z0: 27, x1: 16, z1: 29 } }, ({ line, box, mark }) => {
+    line([14, 27], [14, 11]);
+    line([14, 24], [24, 24], [24, 19]); box(22, 16, 26, 19); box(18, 23, 20, 25);
+    line([14, 17], [4, 17], [4, 11]); box(2, 8, 6, 11); box(8, 16, 10, 18);
+    box(20, 21, 21, 22); mark('a', [14, 21], [20, 23]); mark('A', [26, 16]); mark('m', [20, 21], [21, 21]);
+    box(7, 14, 8, 15); mark('b', [14, 14], [7, 16]); mark('B', [2, 8]); mark('m', [7, 14], [8, 14]);
+  }),
+  /* 3: a loop to the west that comes home from below, then a wing to the east, and the first great beast behind the door */
+  3: route(33, 37, { react: { x0: 9, z0: 1, x1: 23, z1: 7 }, hall: { x0: 13, z0: 9, x1: 19, z1: 13 }, spawn: { x0: 14, z0: 24, x1: 18, z1: 26 } }, ({ line, box, mark }) => {
+    line([16, 24], [16, 14]);
+    line([16, 22], [27, 22], [27, 32], [5, 32], [5, 16]); line([5, 22], [15, 22]); box(3, 13, 7, 16); box(25, 26, 29, 28); box(14, 31, 18, 34);
+    line([16, 18], [27, 18], [27, 12]); box(25, 9, 29, 12);
+    mark('a', [16, 20], [15, 22]); mark('A', [3, 13]);
+    mark('b', [16, 15], [23, 17]); mark('B', [29, 9]); box(23, 16, 24, 16); mark('m', [23, 16], [24, 16]);
+  }),
+};
 
 /* MAPS MADE IN THE EDITOR (/admin/editor.html).
    A map is data like any other stage: ascii rows, the three key rooms, and a look / mid-boss / boss that may be "auto" (theme -1, mid -1, boss -2: whatever the stage number would have had).
