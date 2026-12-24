@@ -743,6 +743,21 @@ function resolve(pos, rad) {                                  // push a circle o
   }
   return hit;
 }
+/* Whatever moved the player this frame (walking, a swipe, a charge, a body pushing back), walk that path again in short steps:
+   knockback that lands deep inside a wall would otherwise be pushed out of the far side, and off the map. */
+let safeAt = null;
+function keepInside() {
+  const p = player.pos;
+  if (safeAt) {
+    const dx = p.x - safeAt.x, dz = p.z - safeAt.z, d = Math.hypot(dx, dz);
+    if (d > 0.3 && d < 8) {   // further than that in one frame is a deliberate move to a new place
+      const n = Math.ceil(d / 0.3); p.x = safeAt.x; p.z = safeAt.z;
+      for (let i = 0; i < n; i++) { p.x += dx / n; p.z += dz / n; resolve(p, 0.4); }
+    } else resolve(p, 0.4);
+    if (solidAt(p.x, p.z)) { p.x = safeAt.x; p.z = safeAt.z; }
+  }
+  if (!solidAt(p.x, p.z)) safeAt = { x: p.x, z: p.z };
+}
 function steerDir(pos, out) {                                  // direction toward the player through the maze
   const px = player.pos.x, pz = player.pos.z;
   if (losClear(pos.x, pos.z, px, pz)) { out.set(px - pos.x, 0, pz - pos.z).normalize(); return true; }
@@ -3812,7 +3827,7 @@ function updateProjectilesGame(dt) {
 function show(id, on) { $(id).classList.toggle('show', on); }
 function resetGame() {
   boss.hp = boss.max; boss.dead = false; boss.deathT = 0; boss.deadTime = 0; boss.thud = false; { const rc = cellCenter(CX, REACT.z1 > 5 ? 4 : 3); boss.pos.set(rc.x, 0, rc.z + 2); } boss.yaw = 0; boss.attackT = 3; boss.burstLeft = 0; boss.charging = false; boss.hit = 0; boss.p2 = false; boss.nova = 0; boss.stagger = 0; boss.roarOv = 0; boss.fin = false; cineT = 0; flashA = 0; novaRing.visible = false;
-  { const sc = cellCenter(CX, SZ); player.pos.set(sc.x, 0, sc.z); } player.yaw = 0; player.pitch = 0; player.hp = 100; player.armor = 0; player.boost = 0;
+  { const sc = cellCenter(CX, SZ); player.pos.set(sc.x, 0, sc.z); safeAt = null; } player.yaw = 0; player.pitch = 0; player.hp = 100; player.armor = 0; player.boost = 0;
   for (const p of projectiles) scene.remove(p.m); projectiles.length = 0;
   for (const s of [...skitters]) killSkitter(s, true);
   for (const s of [...huggers]) killHugger(s, true); hugOn = null; hugCover = 0;
@@ -6054,6 +6069,7 @@ function step() {
     updateSecrets(dt); if (cineT <= 0) popT -= dt; if (!boss.dead && popT <= 0) popManager();
   }
   if (sim) { if (player.boost > 0 && cineT <= 0) { player.boost -= dt; if (player.boost <= 0) { player.boost = 0; toast('DOUBLE DAMAGE ENDED', 1400); } } updateDrops(dt); updateStains(dt); roarTick(dt); updateBoss(dt); updateBrute(dt); updateFog(dt); updateInfected(dt, t); updateSkitters(dt, t); updateHuggers(dt, t); updateSloughs(dt, t); updateOddities(dt, t); updateShellbacks(dt, t); updateProjectilesGame(dt); }
+  if (playing && exitT <= 0) keepInside();
   if (state === 'play' && player.hp <= 0) { overT -= raw; if (overT <= 0) endGame(false); }
   if (state === 'play' && boss.dead && boss.deadTime > 1.0) {
     if (!lastDoor && EXIT) { lastDoor = true; openExit(); }
