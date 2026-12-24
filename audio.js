@@ -166,6 +166,7 @@ export const sfx = {
   drip(v = 1) { try { const f = 1400 + Math.random() * 900; osc(f, f * 0.45, 0.09, 0.1 * v, 'sine', { rev: 0.7 }); osc(f * 1.5, f * 0.7, 0.06, 0.04 * v, 'sine', { at: 0.01, rev: 0.7 }); } catch (e) {} },
   squelch(v = 1) { try { nz(0.22, 1300, 260, 0.2 * v, { type: 'bandpass', q: 5, rev: 0.3 }); osc(160, 70, 0.2, 0.16 * v, 'sawtooth', { vib: 22, vibd: 60, lp: 600 }); } catch (e) {} },
   creak(v = 1) { try { osc(180 + Math.random() * 80, 90, 0.9, 0.09 * v, 'sawtooth', { vib: 14, vibd: 40, lp: 700, rev: 0.6 }); nz(0.8, 900, 300, 0.05 * v, { type: 'bandpass', q: 8, rev: 0.6 }); } catch (e) {} },
+  steam(v = 1) { try { nz(1.7, 8200, 2800, 0.24 * v, { type: 'highpass', rev: 0.25 }); nz(1.3, 2600, 900, 0.12 * v, { type: 'bandpass', q: 0.8 }); osc(120, 60, 0.18, 0.12 * v, 'square', { lp: 700 }); } catch (e) {} },
   vent(v = 1) { try { nz(1.1, 3200, 700, 0.1 * v, { type: 'bandpass', q: 1.4, rev: 0.5 }); osc(55, 50, 1.1, 0.05 * v, 'sine'); } catch (e) {} },
   spark(v = 1) { try { nz(0.12, 8000, 2500, 0.18 * v, { type: 'highpass', rev: 0.3 }); osc(2400, 600, 0.08, 0.06 * v, 'square', { lp: 3000 }); } catch (e) {} },
   whisper(v = 1) { try { nz(0.9, 4200, 2600, 0.06 * v, { type: 'bandpass', q: 6, rev: 0.9 }); nz(0.7, 3000, 1800, 0.05 * v, { type: 'bandpass', q: 7, at: 0.2, rev: 0.9 }); } catch (e) {} },

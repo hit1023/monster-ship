@@ -1268,6 +1268,7 @@ function buildDressing() {
     const pos = V3(s.p.x + s.n.x * off, y, s.p.z + s.n.z * off); const along = s.ax === 'z' ? V3(0, 0, 1) : V3(1, 0, 0);
     if (s.ax === 'z') pos.z = (cz + 0.5) * CS; else pos.x = (cx + 0.5) * CS;
     pm.push(new THREE.Matrix4().compose(pos, new THREE.Quaternion().setFromUnitVectors(UP, along), V3(r, CS, r)));
+    steam.leaks.push({ x: pos.x, y, z: pos.z, nx: s.n.x, nz: s.n.z });
   }
   instanced(pg, metal2, pm);
 
@@ -1369,6 +1370,41 @@ function buildDressing() {
   dust.pts = new THREE.Points(dg, new THREE.PointsMaterial({ color: 0xaab4c8, size: 0.035, transparent: true, opacity: 0.45, depthWrite: false })); dust.pts.frustumCulled = false; scene.add(dust.pts); dust.pos = pos;
 }
 
+/* ---- steam: now and then a joint on one of the ceiling pipes blows, with a hiss; the one picked is near and preferably in view */
+const steam = { leaks: [], puffs: [], cur: null, t: 0, left: 0, wait: 4, acc: 0, n: 0 };
+function steamTex() {
+  const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
+  for (let i = 0; i < 9; i++) { const px = 32 + Math.sin(i * 2.4) * 11, py = 32 + Math.cos(i * 3.7) * 11, g = x.createRadialGradient(px, py, 0, px, py, 19); g.addColorStop(0, 'rgba(255,255,255,.42)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); }
+  return new THREE.CanvasTexture(c);
+}
+function steamBurst(leak) {
+  if (!steam.puffs.length) { const map = steamTex(); for (let i = 0; i < 72; i++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map, color: 0xaeb9c2, transparent: true, depthWrite: false, opacity: 0 })); sp.visible = false; scene.add(sp); steam.puffs.push({ sp, age: 9, life: 1, v: new THREE.Vector3() }); } }
+  steam.cur = leak; steam.left = 1.1 + Math.random() * 1.2; steam.acc = 0;
+  const d = Math.hypot(leak.x - player.pos.x, leak.z - player.pos.z); sfx.steam(Math.max(0.15, 1 - d / 18));
+}
+function updateSteam(dt) {
+  steam.wait -= dt;
+  if (steam.wait <= 0) {
+    steam.wait = 4 + Math.random() * 7;
+    const fx = -Math.sin(camera.rotation.y), fz = -Math.cos(camera.rotation.y), near = [], ahead = [];
+    for (const l of steam.leaks) { const dx = l.x - camera.position.x, dz = l.z - camera.position.z, d = Math.hypot(dx, dz); if (d < 2.5 || d > 15) continue; near.push(l); if ((dx * fx + dz * fz) / d > 0.75) ahead.push(l); }
+    const from = ahead.length && Math.random() < 0.8 ? ahead : near; if (from.length) steamBurst(from[Math.random() * from.length | 0]);
+  }
+  if (steam.left > 0) {
+    steam.left -= dt; const l = steam.cur;
+    for (steam.acc += dt * 46; steam.acc >= 1; steam.acc--) {
+      const p = steam.puffs[steam.n++ % steam.puffs.length], sp = 4.6 + Math.random() * 2.4;
+      p.age = 0; p.life = 0.8 + Math.random() * 0.7; p.sp.visible = true; p.sp.position.set(l.x + l.nx * 0.08, l.y - 0.05, l.z + l.nz * 0.08);
+      p.v.set(l.nx * sp * 0.75 + (Math.random() - 0.5) * 0.45, -sp * 0.6 + (Math.random() - 0.5) * 0.35, l.nz * sp * 0.75 + (Math.random() - 0.5) * 0.45);
+    }
+  }
+  for (const p of steam.puffs) {
+    if (!p.sp.visible) continue; p.age += dt; const k = p.age / p.life; if (k >= 1) { p.sp.visible = false; continue; }
+    p.v.multiplyScalar(1 - Math.min(0.5, dt * 2.4)); p.v.y += dt * 1.3; p.sp.position.addScaledVector(p.v, dt); p.sp.position.y = Math.max(0.15, p.sp.position.y);
+    const size = 0.07 + k * k * 0.5 + k * 0.6; p.sp.scale.set(size, size, 1); p.sp.material.opacity = 0.34 * Math.min(1, k * 9) * (1 - k) ** 1.3; p.sp.material.rotation += dt * 0.7;
+  }
+}
+
 /* ----------------------------------------------------------- per frame */
 const trail = [];   // where the player has walked, in world metres (null = a break in the line)
 const _best = [];
@@ -1399,6 +1435,7 @@ function updateWorld(dt, t) {
   // pickups
   for (const p of pickups) if (p.alive && !p.fly) { p.g.rotation.y += dt * 1.6; p.g.position.y = 0.7 + Math.sin(t * 2 + p.x) * 0.08; }
   updateHell(dt, t);
+  updateSteam(dt);
   for (const m of winMats) m.uniforms.uT.value = t;
   // dust
   const a = dust.pos; for (let i = 0; i < a.length; i += 3) { a[i] += Math.sin(t * 0.4 + i) * dt * 0.05; a[i + 1] += dt * 0.03; if (a[i + 1] > WH) a[i + 1] = 0; }
@@ -6570,7 +6607,7 @@ function glueInit() {}
 window.addEventListener('error', e => { try { toast('ERROR: ' + String(e.message).slice(0, 90), 8000); } catch (_) {} });
 renderer.debug.onShaderError = (gl, prog, vs, fs) => { try { toast('SHADER ERROR (see console)', 10000); } catch (_) {} };
 
-window.__fps = { gates, switches, hellfx, dust, lv, exit: () => ({ EXIT, exitT }), oddities, spawnOdd, wd, ch, mid, brute, dg, fog, damageFog,  secrets, openSecret, bRoot, get gStage() { return gStage; }, hatches, ma, worm, updateWorm, get cineT() { return cineT; }, set cineT(v) { cineT = v; }, get barrels() { return barrels; }, explodeBarrel, renderer, losClear, solidAt, summonCeiling, fireNova, get score() { return score; }, addScore, DIFFS, setDiff, endGame, wst, WEAPONS, switchTo, tryFire, giveAll() { wst.owned.shotgun = wst.owned.plasma = true; wst.ammo.shells = 20; wst.ammo.cells = 60; hudKey = ''; }, bolts, makeLoot, pickups, damageBrute, brute, infected, spawnInfected, killInfected, grid, flow, doorState, pickups, wakeBrute, startMain, resetWorld, get gStage() { return gStage; }, boss, player, skitters, huggers, spawnHugger, INF, sloughs, spawnSlough, shellbacks, spawnShellback, hc, get hugOn() { return hugOn; }, shootPlayer, spawnSkitter, begin, damageBoss, hurtPlayer, get state() { return state; }, camera, scene, CS, MW, MH, cellCenter, HALL, REACT };
+window.__fps = { steam, steamBurst, gates, switches, hellfx, dust, lv, exit: () => ({ EXIT, exitT }), oddities, spawnOdd, wd, ch, mid, brute, dg, fog, damageFog,  secrets, openSecret, bRoot, get gStage() { return gStage; }, hatches, ma, worm, updateWorm, get cineT() { return cineT; }, set cineT(v) { cineT = v; }, get barrels() { return barrels; }, explodeBarrel, renderer, losClear, solidAt, summonCeiling, fireNova, get score() { return score; }, addScore, DIFFS, setDiff, endGame, wst, WEAPONS, switchTo, tryFire, giveAll() { wst.owned.shotgun = wst.owned.plasma = true; wst.ammo.shells = 20; wst.ammo.cells = 60; hudKey = ''; }, bolts, makeLoot, pickups, damageBrute, brute, infected, spawnInfected, killInfected, grid, flow, doorState, pickups, wakeBrute, startMain, resetWorld, get gStage() { return gStage; }, boss, player, skitters, huggers, spawnHugger, INF, sloughs, spawnSlough, shellbacks, spawnShellback, hc, get hugOn() { return hugOn; }, shootPlayer, spawnSkitter, begin, damageBoss, hurtPlayer, get state() { return state; }, camera, scene, CS, MW, MH, cellCenter, HALL, REACT };
 
 /* =========================================================================
    SPRITE BAKE  (open fps.html?bake)  -- renders the 3D creatures into 8-direction sprite atlases for the 2D version
