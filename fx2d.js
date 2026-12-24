@@ -7,7 +7,7 @@ const glow = col => { const c = document.createElement('canvas'); c.width = c.he
 const EMBER = [glow('#ffb030'), glow('#ff5a18'), glow('#ff2008')];
 let embers = [], sparks = [], drops = [], rings = [], W = 0, H = 0, running = false, last = 0;
 const rnd = (a, b) => a + Math.random() * (b - a);
-const screen = () => document.querySelector('#start.show, #end.show');
+const screen = () => document.body.classList.contains('fxon') ? document.querySelector('#start.show, #end.show') : null;
 const ember = y => ({ x: rnd(0, W), y: y ?? H + 10, vx: rnd(-14, 14), vy: -rnd(30, 130), s: rnd(4, 15), t: rnd(0, 9), c: EMBER[Math.random() * 3 | 0] });
 
 function size() { W = innerWidth; H = innerHeight; for (const c of [back, front]) { c.width = W; c.height = H; } }

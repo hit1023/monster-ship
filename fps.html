@@ -230,6 +230,8 @@
   @media (max-height:860px){ #bRestart{min-width:260px} #endWho{margin-top:8px} #endWho input{font-size:18px;padding:4px 8px} #endWho span{font-size:19px} #bShare{margin-top:8px} }
   @media (max-height:860px){ #end:not(.dead) .big{font-size:clamp(52px,9vw,82px);line-height:.95} #end .rank{font-size:56px;line-height:1} #bCard{margin-top:6px} }
   @media (max-height:720px){ #end .card{padding:8px 26px 10px} #end:not(.dead) .big{font-size:58px} #end .sub{display:none} .tl span{font-size:17px} .tl b{font-size:23px} .tl.score b{font-size:32px} #end .rank{font-size:40px} .tl-best{font-size:15px;min-height:18px} #bRestart{font-size:20px;padding:8px 20px} #endWho em{display:none} #bShare{font-size:14px;padding:5px 16px} #bCard{font-size:12px} }
+  /* nothing moves until the game has loaded: animating while it builds the ship slows the start badly on weak machines */
+  body:not(.fxon) .ov,body:not(.fxon) .ov *,body:not(.fxon) .ov::before{animation:none!important}
 </style>
 </head>
 <body>

@@ -6754,3 +6754,4 @@ if (SD.bossless) { const sm = $('startMsg'); if (sm && STAGE === 1) sm.textConte
 window.__bot = { step, think: botThink, goal: botGoal, S: botS, cfg: botCfg, get on() { return BOT; } };
 
 if (/credits/.test(location.hash) && !CUSTOM) runCredits({});
+setTimeout(() => document.body.classList.add('fxon'), 500);   // the flashy screens start moving once everything is built
