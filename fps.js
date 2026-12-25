@@ -3146,6 +3146,7 @@ function updateOddities(dt, t) {
     const D = ODD[o.kind], lx = o.pos.x + (D.still === 'wall' ? Math.sin(o.yaw) * 0.45 : 0), lz = o.pos.z + (D.still === 'wall' ? Math.cos(o.yaw) * 0.45 : 0);
     const dx = player.pos.x - o.pos.x, dz = player.pos.z - o.pos.z, dist = Math.hypot(dx, dz) || 1e-3, los = play && dist < 26 && losClear(lx, lz, player.pos.x, player.pos.z);
     if (los && dist < 19) o.awake = true;
+    if (o.kind === 'fairy' && !o.shown && los && dist < 12) { o.shown = true; playMovie('fairy'); }
     if (o.awake && !o.cried && D.cry && los && dist < 15) { o.cried = true; sfx.cry(D.cry, Math.max(0.35, 1 - dist / 18)); }
     let mv = 0, vx = 0, vz = 0, want = o.yaw;
     if (o.awake && play) {
@@ -4362,20 +4363,24 @@ function begin() {
   state = 'play'; show('start', false); show('end', false); track('start', { mode: '3d', stage: STAGE, diff: diffKey });
   grabMouse(); if (fresh && ROBO) playMovie('scrap');
 }
-/* In-game movies for the machines. Each plays once per browser tab, so dying and retrying goes straight back to the fight.
+/* In-game entrance movies. Each plays once per browser tab, so dying and retrying goes straight back to the fight.
    Click, SPACE or ENTER skips. Anything that stops the video (no codec, a missing file, a stall) just ends it. */
-const MOVIE_SRC = name => 'sprites/movies/' + name + '.mp4', movieCache = {};
+const MOVIE_SRC = name => 'sprites/movies/' + name + '.mp4', movieCache = {}, movieQueue = [];
+const BOSS_MOVIE = { titan: 'titan', choir: 'choir', warden: 'warden', hellcat: 'hellcat', dragon: 'dragon', levi: 'leviathan' };   // by BK
+const MID_MOVIE = { 4: 'butterfly', 5: 'walker' };   // by MK
 function movieSeen(name) { try { return !!sessionStorage.getItem('c3d.mv.' + name); } catch (e) { return false; } }
 function loadMovie(name) { if (!movieCache[name]) { const v = document.createElement('video'); v.preload = 'auto'; v.playsInline = true; v.src = MOVIE_SRC(name); movieCache[name] = v; } return movieCache[name]; }
 function playMovie(name) {
-  if (BOT || movie || movieSeen(name)) return;
+  if (!name || BOT || movieSeen(name)) return;
+  if (movie) { if (movie.name !== name && !movieQueue.includes(name)) movieQueue.push(name); return; }   // two can wake at once
   try { sessionStorage.setItem('c3d.mv.' + name, '1'); } catch (e) {}
-  const v = loadMovie(name), box = $('movie'), born = performance.now(); box.prepend(v); box.className = 'on'; mouseDown = false; duck(true);
+  const v = loadMovie(name), box = $('movie'), born = performance.now(); box.querySelectorAll('video').forEach(o => o.remove()); box.prepend(v); box.className = 'on'; mouseDown = false; duck(true);
   const end = () => {
     if (!movie || movie.v !== v) return; clearTimeout(movie.timer); movie = null; v.pause(); v.onended = v.onerror = null; duck(false); mouseDown = false;
+    if (movieQueue.length) { playMovie(movieQueue.shift()); if (movie) return; }
     box.className = 'on out'; setTimeout(() => { if (!movie) { box.className = ''; v.remove(); } }, 320);
   };
-  movie = { v, born, end, timer: setTimeout(end, 14000) };
+  movie = { name, v, born, end, timer: setTimeout(end, 14000) };
   v.onended = v.onerror = end; v.muted = isMuted(); v.currentTime = 0;
   v.play().catch(() => { v.muted = true; return v.play(); }).catch(end);
 }
@@ -5315,7 +5320,7 @@ function resetFog() {
 }
 function damageFog(n) {
   if (fog.dead || !fog.active) return;
-  if (fog.st === 'sleep') { fog.st = 'creep'; fog.t = 0; toast('THE FOG', 1400); bellow(0.55, false); }
+  if (fog.st === 'sleep') { fog.st = 'creep'; fog.t = 0; toast('THE FOG', 1400); bellow(0.55, false); playMovie('fog'); }
   if (fog.st === 'melt') n *= 0.25;
   fog.hp = Math.max(0, fog.hp - n); fog.hit = 1;
   if (fog.hp <= 0) { fog.dead = true; fog.deathT = 0; bossDrop(fog.pos, false); sfx.die(); camShake = 0.5; addScore(1500); }
@@ -5839,7 +5844,7 @@ function startMain() {
   if (isWarden) toast('WARDEN IS HUNTING YOU // USE THE WHOLE DECK', 2600);   // a gunfight with another marine: the door stays open and the maze is the battlefield
   else { grid[DOOR.cz * MW + DOOR.cx] = 2; doorState.open = false; doorState.t = 0; doorState.mesh.visible = true; doorState.mesh.position.y = 0; toast('DOOR SEALED // NO ESCAPE', 2200); }   // seal the arena so nobody can snipe from the corridor
   boss.dormant = false; root.visible = !(isWorm || isMany || isWidow || isChoir || isWarden || isHellcat || isDragon || isLevi || isBaron || isTitan); if (isTitan) titanInit(); if (isBaron) baronInit(); if (isDragon) dragonInit(); if (isWorm) wormInit(); if (isMany) manyInit(); if (isWidow) widowInit(); if (isChoir) choirInit(); if (isWarden) wardenInit(); if (isHellcat) hellcatInit(); { const rc = cellCenter(CX, REACT.z1 > 5 ? 4 : 3); boss.pos.set(rc.x, 0, rc.z + 2); } boss.yaw = isDragon ? 0 : Math.PI; if (isLevi) lvInit(); popT = 5; boss.attackT = 3.5; boss.hp = boss.max; cineT = 0.001; cin.r1 = cin.r2 = false; boss.p2 = false; boss.nova = 0; boss.stagger = 0; boss.roarOv = 0; boss.boomT = 0; boss.fin = false; mouseDown = false;
-  if (isTitan) playMovie('titan');
+  playMovie(BOSS_MOVIE[BK]);
   walkBlend = 0; camShake = 1; sfx.boss(); $('bossName').textContent = BNAME; $('bcName').textContent = BINTRO.name; $('bcSub').textContent = BINTRO.sub;
 }
 
@@ -6947,7 +6952,7 @@ function roarTick(dt) {
   roarT -= dt; if (roarT > 0) return;
   if (bossUp) { bellow(BOSS_VOICE[BK] || 1, true); if (isDragon) dg.roarT = 1.8; if (isLevi) lv.roarT = 1.6; } else if (midUp) midCry(false); else bellow(0.55, false);
 }
-function wakeBrute() { const B = brute; if (!B.asleep) return; B.asleep = false; setBruteState('roar', 1.0); midCry(true); toast('SOMETHING WOKE UP'); if (MK === 5) playMovie('walker'); }
+function wakeBrute() { const B = brute; if (!B.asleep) return; B.asleep = false; setBruteState('roar', 1.0); midCry(true); toast('SOMETHING WOKE UP'); playMovie(MID_MOVIE[MK]); }
 function popManager() {
   return;   // finite enemy count: nothing respawns
   const main = gStage === 'main', cap = Math.round((main ? 14 : 11) * DIFFS[diffKey].cap), skCap = Math.round((main ? 7 : 4) * DIFFS[diffKey].cap); popT = main ? 9 : 13;
@@ -7204,5 +7209,5 @@ if (ROBO) { const sm = $('startMsg'); if (sm) sm.textContent = 'MACHINE DECK. Th
 window.__bot = { step, think: botThink, goal: botGoal, S: botS, cfg: botCfg, get on() { return BOT; } };
 
 if (/credits/.test(location.hash) && !CUSTOM) runCredits({});
-if (ROBO && !BOT) for (const n of ['scrap', MK === 5 && 'walker', isTitan && 'titan']) if (n && !movieSeen(n)) loadMovie(n);
+if (!BOT) for (const n of [ROBO && 'scrap', MID_MOVIE[MK], BOSS_MOVIE[BK], TWIN && 'fog', STAGE >= ODD_FROM.fairy && !ROBO && 'fairy']) if (n && !movieSeen(n)) loadMovie(n);
 setTimeout(() => document.body.classList.add('fxon'), 500);   // the flashy screens start moving once everything is built
