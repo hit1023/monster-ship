@@ -14,6 +14,7 @@ export function ac() {
 }
 export function setMuted(m) { muted = m; localStorage.setItem('c3d.mute', m ? '1' : '0'); if (master) master.gain.value = m ? 0 : 0.9; }
 export const isMuted = () => muted;
+export function duck(on) { if (master) master.gain.value = on || muted ? 0 : 0.9; }   // silence the game under a movie
 
 const curve = k => { const n = 1024, c = new Float32Array(n); for (let i = 0; i < n; i++) { const x = i / (n / 2) - 1; c[i] = Math.tanh(x * k); } return c; };
 let DIST = null;

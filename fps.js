@@ -2111,7 +2111,7 @@ function poseHuman(e, t, dt) {
 }
 
 /* ------------------------------------------------------------------ audio (shared synth in audio.js) */
-import { sfx, ac, music, setMuted, isMuted } from './audio.js';
+import { sfx, ac, music, setMuted, isMuted, duck } from './audio.js';
 import * as net from './players.js';
 import * as fx2d from './fx2d.js';
 const VK = { walker: 'brood', runner: 'hound', spitter: 'spore' };
@@ -2214,6 +2214,7 @@ function recoilKick(p, r) { kickP += p; kickR += (Math.random() < 0.5 ? -1 : 1) 
 const boss = { dormant: true, hp: Math.round(800 * SM), max: Math.round(800 * SM), dead: false, deathT: 0, pos: V3(0, 0, -11), yaw: 0, attackT: 3, burstLeft: 0, charging: false, moving: false, hit: 0, deadTime: 0 };
 const player = { pos: V3(0, 0, 11), yaw: 0, pitch: 0, hp: 100, armor: 0, boost: 0, cd: 0, bob: 0 };
 const keys = new Set();
+let movie = null;   // the in-game movie on screen, if any: the game holds still under it
 let state = 'menu', locked = false, softLock = false, beginT = 0, mouseDown = false, started = false;
 const DIFFS = { easy: { dmg: 0.6, cap: 0.7, drop: 0.6, mult: 0.7 }, normal: { dmg: 1, cap: 1, drop: 0.42, mult: 1 }, hard: { dmg: 1.5, cap: 1.3, drop: 0.3, mult: 1.5 } };
 let diffKey = localStorage.getItem('c3d.diff') || 'normal'; if (!DIFFS[diffKey]) diffKey = 'normal';
@@ -4356,10 +4357,35 @@ function resetGame() {
 }
 function begin() {
   tallyRun++; ac(); startAmbience(); beginT = performance.now(); sfx.sting('start'); if (state !== 'play' && (!started || state === 'over')) sfx.slam(0.8);
-  if (!started || state === 'over') { resetGame(); started = true; }
+  const fresh = !started || state === 'over';
+  if (fresh) { resetGame(); started = true; }
   state = 'play'; show('start', false); show('end', false); track('start', { mode: '3d', stage: STAGE, diff: diffKey });
-  grabMouse();
+  grabMouse(); if (fresh && ROBO) playMovie('scrap');
 }
+/* In-game movies for the machines. Each plays once per browser tab, so dying and retrying goes straight back to the fight.
+   Click, SPACE or ENTER skips. Anything that stops the video (no codec, a missing file, a stall) just ends it. */
+const MOVIE_SRC = name => 'sprites/movies/' + name + '.mp4', movieCache = {};
+function movieSeen(name) { try { return !!sessionStorage.getItem('c3d.mv.' + name); } catch (e) { return false; } }
+function loadMovie(name) { if (!movieCache[name]) { const v = document.createElement('video'); v.preload = 'auto'; v.playsInline = true; v.src = MOVIE_SRC(name); movieCache[name] = v; } return movieCache[name]; }
+function playMovie(name) {
+  if (BOT || movie || movieSeen(name)) return;
+  try { sessionStorage.setItem('c3d.mv.' + name, '1'); } catch (e) {}
+  const v = loadMovie(name), box = $('movie'), born = performance.now(); box.prepend(v); box.className = 'on'; mouseDown = false; duck(true);
+  const end = () => {
+    if (!movie || movie.v !== v) return; clearTimeout(movie.timer); movie = null; v.pause(); v.onended = v.onerror = null; duck(false); mouseDown = false;
+    box.className = 'on out'; setTimeout(() => { if (!movie) { box.className = ''; v.remove(); } }, 320);
+  };
+  movie = { v, born, end, timer: setTimeout(end, 14000) };
+  v.onended = v.onerror = end; v.muted = isMuted(); v.currentTime = 0;
+  v.play().catch(() => { v.muted = true; return v.play(); }).catch(end);
+}
+function skipMovie(e) {
+  if (!movie || (e.type === 'keydown' && e.code !== 'Space' && e.code !== 'Enter')) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  if (performance.now() - movie.born > 700) movie.end();   // a shot already on its way must not skip it
+}
+addEventListener('mousedown', skipMovie, true); addEventListener('keydown', skipMovie, true);
+
 /* The right-drag fallback is only for browsers that can never lock the mouse. Once it has locked, a refusal is temporary
    (Chrome refuses right after ESC): stay paused and let the next click try again. */
 let everLocked = false;
@@ -5813,6 +5839,7 @@ function startMain() {
   if (isWarden) toast('WARDEN IS HUNTING YOU // USE THE WHOLE DECK', 2600);   // a gunfight with another marine: the door stays open and the maze is the battlefield
   else { grid[DOOR.cz * MW + DOOR.cx] = 2; doorState.open = false; doorState.t = 0; doorState.mesh.visible = true; doorState.mesh.position.y = 0; toast('DOOR SEALED // NO ESCAPE', 2200); }   // seal the arena so nobody can snipe from the corridor
   boss.dormant = false; root.visible = !(isWorm || isMany || isWidow || isChoir || isWarden || isHellcat || isDragon || isLevi || isBaron || isTitan); if (isTitan) titanInit(); if (isBaron) baronInit(); if (isDragon) dragonInit(); if (isWorm) wormInit(); if (isMany) manyInit(); if (isWidow) widowInit(); if (isChoir) choirInit(); if (isWarden) wardenInit(); if (isHellcat) hellcatInit(); { const rc = cellCenter(CX, REACT.z1 > 5 ? 4 : 3); boss.pos.set(rc.x, 0, rc.z + 2); } boss.yaw = isDragon ? 0 : Math.PI; if (isLevi) lvInit(); popT = 5; boss.attackT = 3.5; boss.hp = boss.max; cineT = 0.001; cin.r1 = cin.r2 = false; boss.p2 = false; boss.nova = 0; boss.stagger = 0; boss.roarOv = 0; boss.boomT = 0; boss.fin = false; mouseDown = false;
+  if (isTitan) playMovie('titan');
   walkBlend = 0; camShake = 1; sfx.boss(); $('bossName').textContent = BNAME; $('bcName').textContent = BINTRO.name; $('bcSub').textContent = BINTRO.sub;
 }
 
@@ -6817,8 +6844,8 @@ function step() {
   if (BAKE) return;
   const raw = BOT ? BOT_DT : Math.min(clock.getDelta(), 0.05), t = BOT ? (_botT += BOT_DT) : clock.elapsedTime, now = performance.now();
   timeU.value = t;
-  const playing = state === 'play' && (BOT || locked || softLock || now - beginT < 700);
-  if (state === 'play' && !playing) {            // paused (pointer lock released)
+  const playing = !movie && state === 'play' && (BOT || locked || softLock || now - beginT < 700);
+  if (state === 'play' && !playing && !movie) {            // paused (pointer lock released)
     $('startTitle').textContent = 'PAUSED'; $('startMsg').textContent = 'Click to resume.'; $('bStart').textContent = 'RESUME'; show('start', true); mouseDown = false; railT = 0;
   }
   const sim = playing || state === 'over';
@@ -6920,7 +6947,7 @@ function roarTick(dt) {
   roarT -= dt; if (roarT > 0) return;
   if (bossUp) { bellow(BOSS_VOICE[BK] || 1, true); if (isDragon) dg.roarT = 1.8; if (isLevi) lv.roarT = 1.6; } else if (midUp) midCry(false); else bellow(0.55, false);
 }
-function wakeBrute() { const B = brute; if (!B.asleep) return; B.asleep = false; setBruteState('roar', 1.0); midCry(true); toast('SOMETHING WOKE UP'); }
+function wakeBrute() { const B = brute; if (!B.asleep) return; B.asleep = false; setBruteState('roar', 1.0); midCry(true); toast('SOMETHING WOKE UP'); if (MK === 5) playMovie('walker'); }
 function popManager() {
   return;   // finite enemy count: nothing respawns
   const main = gStage === 'main', cap = Math.round((main ? 14 : 11) * DIFFS[diffKey].cap), skCap = Math.round((main ? 7 : 4) * DIFFS[diffKey].cap); popT = main ? 9 : 13;
@@ -7177,4 +7204,5 @@ if (ROBO) { const sm = $('startMsg'); if (sm) sm.textContent = 'MACHINE DECK. Th
 window.__bot = { step, think: botThink, goal: botGoal, S: botS, cfg: botCfg, get on() { return BOT; } };
 
 if (/credits/.test(location.hash) && !CUSTOM) runCredits({});
+if (ROBO && !BOT) for (const n of ['scrap', MK === 5 && 'walker', isTitan && 'titan']) if (n && !movieSeen(n)) loadMovie(n);
 setTimeout(() => document.body.classList.add('fxon'), 500);   // the flashy screens start moving once everything is built

@@ -18,7 +18,7 @@ for (const stage of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 15, 18, 21, 24, 33, 
   await run('3D stage ' + stage, async (page) => {
     await page.addInitScript((n) => localStorage.setItem('c3d.stage', String(n)), stage);
     await page.goto(BASE + '/fps.html'); await page.waitForFunction(() => window.__fps, null, { timeout: 30000 });
-    await page.click('#bStart'); await sleep(1200);
+    await page.click('#bStart'); await sleep(900); await page.keyboard.press('Space'); await sleep(300);   // skips the machine deck movie
     await page.evaluate(() => { const F = window.__fps; F.player.hp = 99999; F.brute.asleep = false; });
     for (const st of ['approach', 'windup', 'swipe', 'roar', 'charge', 'stun', 'recover']) { await page.evaluate((s) => { const B = window.__fps.brute; B.state = s; B.t = 0; B.dur = 0.6; B.blend = 1; }, st); await sleep(350); }
     await page.evaluate(() => { const F = window.__fps; F.brute.dead = true; F.brute.deathT = 0; }); await sleep(1500);

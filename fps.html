@@ -166,6 +166,14 @@
   #bossCard.on #bcName{letter-spacing:.9em}
   #bcSub{margin-top:10px;font-size:11px;letter-spacing:.4em;color:var(--red)}
   #flash{position:fixed;inset:0;pointer-events:none;opacity:0;z-index:4}
+  #movie{position:fixed;inset:0;z-index:20;display:none;background:#000}
+  #movie.on{display:block}
+  #movie video{width:100%;height:100%;object-fit:contain;animation:mvIn .35s ease-out}
+  #movie span{position:absolute;right:22px;bottom:18px;font-size:11px;letter-spacing:.28em;color:rgba(255,255,255,.55);text-shadow:0 0 6px #000}
+  #movie.out{animation:mvOut .32s steps(6) forwards;pointer-events:none}
+  #movie.out::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(255,60,40,.22) 0 2px,transparent 2px 5px)}
+  @keyframes mvIn{from{opacity:0;filter:brightness(2.4) contrast(1.6)}to{opacity:1;filter:none}}
+  @keyframes mvOut{from{opacity:1}to{opacity:0}}
   .hud{transition:opacity .4s}
   .cine .hud:not(#boss){opacity:0 !important}
   @media (max-height:860px){
@@ -260,6 +268,7 @@
 </div>
 
 <div id="flash"></div>
+<div id="movie"><span>CLICK / SPACE TO SKIP</span></div>
 <div id="cineBars"><i></i><i></i></div>
 <div id="bossCard"><div id="bcName">CREATURE-01</div><div id="bcSub">// REACTOR HIVE</div></div>
 <div class="ov show" id="start">
