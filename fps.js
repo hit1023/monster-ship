@@ -8,6 +8,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { stageDef, customMap, customDef, FINAL_STAGE } from './stages.js';
 import { runCredits } from './credits.js';
 import { makeBeasts } from './monsters2.js';
+import { scrapBuild, scrapPose, tankBuild, titanBuild } from './robots.js';
 
 /* ------------------------------------------------------------------ utils */
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -587,7 +588,8 @@ const CUSTOM = customMap();   // a map from the editor (address ends in #custom)
 const STAGE = CUSTOM ? Math.max(1, CUSTOM.level | 0 || 1) : Math.max(1, (+localStorage.getItem('c3d.stage') || 1) | 0), SD = CUSTOM ? customDef(CUSTOM) : stageDef(STAGE);
 /* INFESTATION: the ship is clean at first and is taken over by the creatures as the stages go on.  0 up to stage 4, full at stage 36 and after.
    The whole scene is rebuilt on every stage (the page reloads), so this one number decides the wall/floor textures, the tints, the fog and the growths. */
-const INF = Math.max(0, Math.min(1, (STAGE - 4) / 44)), INFQ = INF * INF * (3 - 2 * INF);
+const ROBO = !!SD.robot;   // a machine deck: only robots, and none of the rot
+const INF = ROBO ? 0 : Math.max(0, Math.min(1, (STAGE - 4) / 44)), INFQ = INF * INF * (3 - 2 * INF);
 /* Two ways the ship is taken: BLOOD (odd stages) and deep green MOSS (even stages).  Nothing white or silver is left once it has set in. */
 const INFBLOOD = STAGE % 2 === 1 || SD.id === 'hold';        // the last hold is lit red-brown so the dragon keeps its own colours
 const IP = INFBLOOD
@@ -607,7 +609,7 @@ const G = (x, z) => (x < 0 || z < 0 || x >= MW || z >= MH) ? 1 : grid[z * MW + x
 const cellCenter = (cx, cz) => V3((cx + 0.5) * CS, 0, (cz + 0.5) * CS);
 const solidAt = (x, z) => G(Math.floor(x / CS), Math.floor(z / CS)) !== 0;
 const inRectW = (p, r) => { const cx = Math.floor(p.x / CS), cz = Math.floor(p.z / CS); return cx >= r.x0 && cx <= r.x1 && cz >= r.z0 && cz <= r.z1; };
-const MK = SD.mid || 0, MIDNAME = ['BRUTE', 'GORGER', 'PALE THING', 'SKIN-WALKER', 'BUTTERFLY'][MK];   // which mid-boss this stage has
+const MK = SD.mid || 0, MIDNAME = ['BRUTE', 'GORGER', 'PALE THING', 'SKIN-WALKER', 'BUTTERFLY', 'MB-07 WALKER'][MK];   // which mid-boss this stage has
 const SM = 1 + 0.18 * (STAGE - 1), BRAID = SD.layout.braid || 0.9;   // stage 1 is almost open; later stages grow more mazelike and tougher
 let mseed = 1337; const mr = () => { mseed = (mseed * 16807) % 2147483647; return (mseed - 1) / 2147483646; };
 const deadEnds = [], spawnCells = [], openCells = [];
@@ -1333,7 +1335,7 @@ function buildCrew() {
 }
 /* HELL: past stage 18 the infested ship turns into a charnel pit, one layer at a time, full at stage 45:
    blood and drag trails -> bone heaps and things hanging from the ceiling -> burning wreckage and embers -> the deck splitting open over something red. Scenery only. */
-const HELL = Math.max(0, Math.min(1, (STAGE - 18) / 27));
+const HELL = ROBO ? 0 : Math.max(0, Math.min(1, (STAGE - 18) / 27));
 const hellfx = { fires: [], heaps: [], lights: [], embers: null, crackM: null, cells: 0 };
 function mergePN(list) {
   const pos = [], nor = [];
@@ -1986,7 +1988,7 @@ function flinching(o, dt, g, voice, { tilt = 0.28, dur = 0.3, cd = 0.9, min = 5,
   if (lost > 0 && o.flAcc >= min && o.flCd <= 0 && o.hp > 0) {
     o.stun = o.flDur = dur; o.flCd = cd; o.flAcc = 0;
     if (g) { o.flQ = g.quaternion.clone(); o.flP = g.position.clone(); }
-    sfx.voice(voice, 'hurt', Math.max(0.55, vdist3(o.pos)) * (sum ? 1.4 : 1));
+    if (voice === 'metal') { sfx.ricochet(); spark(V3(o.pos.x, 0.9, o.pos.z), 0.7, 0xffc060); } else sfx.voice(voice, 'hurt', Math.max(0.55, vdist3(o.pos)) * (sum ? 1.4 : 1));
   }
   if (!(o.stun > 0)) return false;
   o.stun -= dt;
@@ -2552,7 +2554,7 @@ function updateHuggers(dt, t) {
 const SLOUGH_FROM = 5;                  // first stage that has them
 const sloughs = [];
 /* ---------- ORBIT EYE, CRYSTAL CRAB, GELATIN CUBE : the three odd ones ---------- */
-const oddities = [], ODD_FROM = { cube: 4, fairy: 6, eye: 8, maw: 9, stalker: 11, nurse: 12, crab: 13, turret: 14, blister: 16, crawler: 14, splitter: 17, bird: 18, rotten: 20, stitch: 24, drowned: 29, bell: 32, angler: 33, firstborn: 36, throne: 40, tumor: 17, hatch: 26, eggmother: 27, gutsnake: 28, mirror: 31, queen: 34, lasher: 15, dripper: 16, swarm: 18, tick: 19, herd: 21, rockmaw: 22, sandleech: 23, wire: 25 };
+const oddities = [], ODD_FROM = { cube: 4, fairy: 6, eye: 8, maw: 9, stalker: 11, nurse: 12, crab: 13, turret: 14, blister: 16, crawler: 14, splitter: 17, bird: 18, rotten: 20, stitch: 24, drowned: 29, bell: 32, angler: 33, firstborn: 36, throne: 40, tumor: 17, hatch: 26, eggmother: 27, gutsnake: 28, mirror: 31, queen: 34, lasher: 15, dripper: 16, swarm: 18, tick: 19, herd: 21, rockmaw: 22, sandleech: 23, wire: 25, scrap: 6 };
 const oddM = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.4, metalness: 0.05, ...o });
 const scleraTex = canvasTex(512, 256, (x, w, h) => {
   x.fillStyle = '#d8d2c4'; x.fillRect(0, 0, w, h);
@@ -3055,7 +3057,32 @@ const MUSE = makeBeasts({ THREE, V3, mesh, sphere, lump, taper, thorn, warts, ha
   rally: (o, r, dt) => { for (const q of oddities) if (q !== o && q.kind !== 'throne' && Math.hypot(q.pos.x - o.pos.x, q.pos.z - o.pos.z) < r) { q.rally = 0.3; if (q.full) q.hp = Math.min(q.full, q.hp + dt * 4); } }, solidAt: (x, z) => solidAt(x, z), hurtKind: (o, n) => hurtOdd(o, n),
   blast: (o, r, n) => { for (const q of [...oddities]) if (q !== o && Math.hypot(q.pos.x - o.pos.x, q.pos.z - o.pos.z) < r) hurtOdd(q, n); },
   spawn: (kind, x, z) => spawnOdd(kind, { x, z }), get list() { return oddities; } });
-const ODD = { ...MUSE, ...BATCH1, fairy: { build: buildFairy, hp: 30, score: 160 }, eye: { build: buildEye, hp: 40, score: 180 }, crab: { build: buildCrab, hp: 95, score: 220 }, cube: { build: buildCube, hp: 70, score: 150 } };
+const fwdY = (o, d, y) => V3(o.pos.x + Math.sin(o.yaw) * d, y, o.pos.z + Math.cos(o.yaw) * d);
+const SCRAP = { build: scrapBuild, hp: 60, score: 170, rad: 0.38, col: 0xffa040, robot: true,
+  body: o => ({ c: V3(o.pos.x, 0.82, o.pos.z), r: 0.42 }), weak: o => ({ c: fwdY(o, 0.36, 1.24), r: 0.19, dmg: 34 }),
+  think(o, c) {
+    if (o.st === 'wind') { o.t -= c.dt; if (o.t <= 0) { o.st = 'lunge'; o.t = 0.3; o.struck = false; o.lx = c.dx / c.dist; o.lz = c.dz / c.dist; sfx.bite(); } }
+    else if (o.st === 'lunge') { o.t -= c.dt; c.vx = o.lx * 7; c.vz = o.lz * 7; if (!o.struck && c.dist < 1.25) { o.struck = true; hurtPlayer(12, o.pos.x, o.pos.z); sfx.ricochet(); camShake = Math.max(camShake, 0.3); } if (o.t <= 0) { o.st = 'walk'; o.cd = 1.1 + Math.random() * 0.6; } }
+    else if (c.los && c.dist < 3.2 && o.cd <= 0) { o.st = 'wind'; o.t = 0.38; sfx.servo(Math.max(0.3, 1 - c.dist / 14)); }
+    else if (c.dist > 1.2) { const sp = 2.4, z = c.los && c.dist < 8 ? Math.sin(o.ph * 1.8) * 0.45 * o.side : 0; c.vx = (c.tx - c.tz * z) * sp; c.vz = (c.tz + c.tx * z) * sp; }
+  },
+  pose: scrapPose,
+  die(o) {   // it sags and lies where it fell, throwing sparks
+    for (let k = 0; k < 9; k++) spark(V3(o.pos.x + (Math.random() - 0.5) * 0.9, 0.3 + Math.random() * 1.1, o.pos.z + (Math.random() - 0.5) * 0.9), 0.6 + Math.random() * 0.7, k % 3 ? 0xffa040 : 0xfff0c0);
+    sfx.boom(0.45); camShake = Math.max(camShake, 0.25); scene.add(o.g); wrecks.push({ o, t: 0, side: Math.random() < 0.5 ? -1 : 1 });
+  } };
+const wrecks = [];
+function clearWrecks() { for (const w of wrecks.splice(0)) scene.remove(w.o.g); }
+function updateWrecks(dt) {
+  for (let i = wrecks.length - 1; i >= 0; i--) {
+    const w = wrecks[i], o = w.o; w.t += dt; const k = Math.min(1, w.t / 0.55), q = k * k;
+    o.g.rotation.set(0, o.yaw, 0); o.g.rotateZ(w.side * q * 1.45); o.g.position.set(o.pos.x, q * 0.16, o.pos.z);
+    o.head.rotation.x = q * 0.7; o.armL.rotation.x = -q * 1.1; o.armR.rotation.x = q * 0.8;
+    if (w.t < 2.4 && Math.random() < dt * 5) spark(V3(o.pos.x + (Math.random() - 0.5) * 0.5, 0.3, o.pos.z + (Math.random() - 0.5) * 0.5), 0.3, 0xffc060);
+    if (w.t > 12) { scene.remove(o.g); wrecks.splice(i, 1); }
+  }
+}
+const ODD = { scrap: SCRAP, ...MUSE, ...BATCH1, fairy: { build: buildFairy, hp: 30, score: 160 }, eye: { build: buildEye, hp: 40, score: 180 }, crab: { build: buildCrab, hp: 95, score: 220 }, cube: { build: buildCube, hp: 70, score: 150 } };
 /* Every boil, thorn and drip used to be its own draw call. Weld the still parts of each joint that share a material;
    parts the model hands back by name (they are animated on their own) are left alone. */
 function bake(model) {
@@ -3099,7 +3126,7 @@ function killOdd(o, silent) {
   const i = oddities.indexOf(o); if (i < 0) return; oddities.splice(i, 1); scene.remove(o.g); if (silent) return;
   const b = oddBody(o), col = ODD[o.kind].col || (o.kind === 'fairy' ? 0xff5a6a : o.kind === 'eye' ? 0xd8c8a0 : o.kind === 'crab' ? 0xb090ff : 0xb8c94a);
   for (let k = 0; k < 8; k++) spark(b.c.clone().add(V3((Math.random() - 0.5) * 0.8, (Math.random() - 0.5) * 0.6, (Math.random() - 0.5) * 0.8)), 0.7, col);
-  kills++; addScore(ODD[o.kind].score); sfx.splat(o.kind === 'cube' && o.small ? 0.7 : 1); if (o.kind === 'crab') sfx.ricochet(); gore(o.pos, o.small ? 0.5 : 0.9); if (player.boost > 0) gib(o.pos, o.small ? 0.6 : 1.1); if (ODD[o.kind].die) ODD[o.kind].die(o);
+  kills++; addScore(ODD[o.kind].score); if (ODD[o.kind].robot) sfx.ricochet(); else { sfx.splat(o.kind === 'cube' && o.small ? 0.7 : 1); if (o.kind === 'crab') sfx.ricochet(); gore(o.pos, o.small ? 0.5 : 0.9); if (player.boost > 0) gib(o.pos, o.small ? 0.6 : 1.1); } if (ODD[o.kind].die) ODD[o.kind].die(o);
   if (o.kind === 'cube' && !o.small && !(player.boost > 0)) for (const s of [-1, 1]) {   // cut a big one down and it goes on as two
     const x = o.pos.x + Math.cos(o.yaw) * s * 0.55, z = o.pos.z - Math.sin(o.yaw) * s * 0.55; spawnOdd('cube', solidAt(x, z) ? o.pos : { x, z }, true).awake = true;
   }
@@ -3110,10 +3137,11 @@ function spitGaze(o) {
 }
 const gazeM = new THREE.MeshBasicMaterial({ toneMapped: false }); gazeM.color.setRGB(3.2, 0.9, 0.2);
 function updateOddities(dt, t) {
+  updateWrecks(dt);
   const play = player.hp > 0 && state === 'play';
   for (const o of oddities) {
     o.flash = Math.max(0, o.flash - dt * 6); o.cd -= dt; o.ph += dt;
-    if (flinching(o, dt, ODD[o.kind].still ? null : o.g, o.kind === 'fairy' ? 'runner' : o.kind === 'crab' ? 'brood' : 'walker')) continue;
+    if (flinching(o, dt, ODD[o.kind].still ? null : o.g, ODD[o.kind].robot ? 'metal' : o.kind === 'fairy' ? 'runner' : o.kind === 'crab' ? 'brood' : 'walker')) continue;
     const D = ODD[o.kind], lx = o.pos.x + (D.still === 'wall' ? Math.sin(o.yaw) * 0.45 : 0), lz = o.pos.z + (D.still === 'wall' ? Math.cos(o.yaw) * 0.45 : 0);
     const dx = player.pos.x - o.pos.x, dz = player.pos.z - o.pos.z, dist = Math.hypot(dx, dz) || 1e-3, los = play && dist < 26 && losClear(lx, lz, player.pos.x, player.pos.z);
     if (los && dist < 19) o.awake = true;
@@ -3540,7 +3568,7 @@ function hitmarker(head) {
 /* ---------------------------------------------------------- player shooting */
 const _o = V3(), _dd = V3(), _mpos = V3();
 function bossSpheres() {
-  if (isWorm) return wormSpheres(); if (isMany) return manySpheres(); if (isWidow) return widowSpheres(); if (isChoir) return choirSpheres(); if (isWarden) return wardenSpheres(); if (isHellcat) return hellcatSpheres(); if (isDragon) return dragonSpheres(); if (isLevi) return lvSpheres(); if (isBaron) return baronSpheres();
+  if (isWorm) return wormSpheres(); if (isMany) return manySpheres(); if (isWidow) return widowSpheres(); if (isChoir) return choirSpheres(); if (isWarden) return wardenSpheres(); if (isHellcat) return hellcatSpheres(); if (isDragon) return dragonSpheres(); if (isLevi) return lvSpheres(); if (isBaron) return baronSpheres(); if (isTitan) return titanSpheres();
   const out = [];
   const add = (obj, loc, r, dmg, hd = false) => { const c = V3(); if (loc) { c.copy(loc); obj.localToWorld(c); } else obj.getWorldPosition(c); out.push({ c, r, dmg, head: hd }); };
   add(head, V3(0, 0.05, 0.1), 0.5, 30, true); add(chest, null, 0.78, 12); add(pelvis, null, 0.58, 10);
@@ -3584,7 +3612,9 @@ function traceShot(spread, scale, o2, d2) {
   if (best.dmg) best.dmg *= scale;
   const hit = _o.clone().addScaledVector(_dd, best.t); if (best.kind === 'wall') secretShot(hit, _dd);
   vmMuzzle.getWorldPosition(_mpos); tracer(_mpos, hit);
-  if (best.kind && best.kind !== 'wall' && best.kind !== 'barrel' && !best.armor && !(best.od && ODD[best.od.kind].still)) bloodHit(hit, _dd, (best.dmg || 10) / 18, best.kind === 'slough' || best.kind === 'hug' ? 'green' : best.kind === 'fog' ? 'pale' : 'red');
+  const steel = (best.od && ODD[best.od.kind].robot) || (best.kind === 'brute' && MK === 5);
+  if (steel) { spark(hit, best.head ? 0.6 : 0.4, 0xffc860); if (Math.random() < 0.3) sfx.ricochet(); }
+  else if (best.kind && best.kind !== 'wall' && best.kind !== 'barrel' && !best.armor && !(best.od && ODD[best.od.kind].still)) bloodHit(hit, _dd, (best.dmg || 10) / 18, best.kind === 'slough' || best.kind === 'hug' ? 'green' : best.kind === 'fog' ? 'pale' : 'red');
   if (best.kind === 'boss') {
     if (isMany && best.arm >= 0) manyArmHit(best.arm, best.dmg); damageBoss(best.dmg, best.head); shotsH++; hitmarker(best.head); sfx.hit(best.head); spark(hit, best.head ? 0.7 : 0.45, 0xff4a30);
   } else if (best.kind === 'fog') {
@@ -4239,14 +4269,22 @@ function fireNova() {
   for (let i = 0; i < n0; i++) { if (i % 6 === 0) continue; const a = off + i / n0 * 6.28318, m = new THREE.Mesh(novaGeo, novaMat); m.position.set(boss.pos.x + Math.sin(a) * 1.4, 1.0, boss.pos.z + Math.cos(a) * 1.4); scene.add(m); projectiles.push({ m, v: V3(Math.sin(a) * 8.5, 0, Math.cos(a) * 8.5), life: 3.4, dmg: 12, col: 0xff7a20 }); }
 }
 function summonCeiling(n) {
+  if (ROBO) { callScrap(n, player.pos, 4, 7); return; }
   for (let k = 0; k < n; k++) for (let tr = 0; tr < 8; tr++) {
     const a = Math.random() * 6.28, d = 4 + Math.random() * 3, x = player.pos.x + Math.sin(a) * d, z = player.pos.z + Math.cos(a) * d; if (solidAt(x, z)) continue;
     const sk = spawnSkitter({ x, z }); if (sk) { sk.mode = 'ceil'; sk.h = WH; sk.cl = 1; sk.cdMode = 0.6; sk.scaleIn = 0.6; } break;
   }
 }
+function callScrap(n, at, near, far) {   // wakes fresh maintenance units on open floor round a point, never more than six at once
+  for (let k = 0; k < n; k++) for (let tr = 0; tr < 10; tr++) {
+    if (oddities.filter(o => o.kind === 'scrap' && o.awake).length >= 6) return;
+    const a = Math.random() * 6.28, d = near + Math.random() * (far - near), x = at.x + Math.sin(a) * d, z = at.z + Math.cos(a) * d; if (solidAt(x, z) || !losClear(at.x, at.z, x, z)) continue;
+    const o = spawnOdd('scrap', { x, z }); o.awake = true; spark(V3(x, 0.8, z), 1.4, 0xffc060); break;
+  }
+}
 function updateBoss(dt) {
   const b = boss; if (!b.dormant && !b.dead && cineT <= 0 && !b.charging && flinching(b, dt, null, 'boss', { dur: 0.22, cd: 3.5, min: b.max * 0.04, sum: true })) return;
-  if (isBaron) { updateBaron(dt); return; } if (isLevi) { updateLevi(dt); return; } if (isDragon) { updateDragon(dt); return; } if (isWorm) { updateWorm(dt); return; } if (isMany) { updateMany(dt); return; } if (isWidow) { updateWidow(dt); return; } if (isChoir) { updateChoir(dt); return; } if (isWarden) { updateWarden(dt); return; } if (isHellcat) { updateHellcat(dt); return; }
+  if (isTitan) { updateTitan(dt); return; } if (isBaron) { updateBaron(dt); return; } if (isLevi) { updateLevi(dt); return; } if (isDragon) { updateDragon(dt); return; } if (isWorm) { updateWorm(dt); return; } if (isMany) { updateMany(dt); return; } if (isWidow) { updateWidow(dt); return; } if (isChoir) { updateChoir(dt); return; } if (isWarden) { updateWarden(dt); return; } if (isHellcat) { updateHellcat(dt); return; }
   if (b.dormant) return;
   if (b.dead) {
     b.deathT = Math.min(1, b.deathT + dt / 4.2); b.moving = false; b.roarOv = 0; novaRing.visible = false;
@@ -4293,6 +4331,7 @@ function updateProjectilesGame(dt) {
     p.life -= dt; pos.addScaledVector(p.v, dt);
     if (pos.y < 0 || pos.y > WH || solidAt(pos.x, pos.z)) kill = true;
     if (!kill && player.hp > 0 && Math.hypot(pos.x - player.pos.x, pos.z - player.pos.z) < 0.55 && pos.y < 1.9 && pos.y > 0) { hurtPlayer(p.dmg || 14, player.pos.x - p.v.x, player.pos.z - p.v.z); if (p.web) { webT = 2.8; toast('STUCK IN WEB', 900); } kill = true; }
+    if (kill && p.splash) { spark(pos, 2.4, 0xff8030); sfx.boom(0.7); camShake = Math.max(camShake, 0.45); if (player.hp > 0 && Math.hypot(pos.x - player.pos.x, pos.z - player.pos.z) < 2.6 && losClear(pos.x - p.v.x * 0.03, pos.z - p.v.z * 0.03, player.pos.x, player.pos.z)) hurtPlayer(p.splash, pos.x, pos.z); }
     if (kill) { spark(pos, 0.6, p.col || 0xff3a24); scene.remove(p.m); projectiles.splice(i, 1); }
     else if (p.life <= 0) { scene.remove(p.m); projectiles.splice(i, 1); }
   }
@@ -4307,11 +4346,11 @@ function resetGame() {
   for (const s of [...skitters]) killSkitter(s, true);
   for (const s of [...huggers]) killHugger(s, true); hugOn = null; hugCover = 0;
   for (const s of [...sloughs]) killSlough(s, true);
-  for (const o of [...oddities]) killOdd(o, true);
+  for (const o of [...oddities]) killOdd(o, true); clearWrecks();
   for (const s of [...shellbacks]) killShellback(s, true);
   spawnT = 5; score = 0; combo = 0; comboT = 0; bossBonus = 0; kills = 0; shotsF = 0; shotsH = 0; playTime = 0; overT = 0; dmgA = 0;
   tentacles.forEach(t => { t.wave = t.wave0; });
-  resetBrute(); resetFog(); dragonClear(); dg.g.visible = false; gb.g.visible = false; gb.warn.visible = false; if (lv.g) { lv.g.visible = false; lv.ring.visible = false; } resetWorld();
+  resetBrute(); resetFog(); dragonClear(); dg.g.visible = false; gb.g.visible = false; gb.warn.visible = false; if (tn.m) tn.m.g.visible = false; if (lv.g) { lv.g.visible = false; lv.ring.visible = false; } resetWorld();
   carryIn = 0; const cy = (STAGE > 1 && !CUSTOM) ? JSON.parse(localStorage.getItem('c3d.carry') || 'null') : null;
   if (cy) { score = carryIn = cy.score; Object.assign(wst.owned, cy.owned); Object.assign(wst.ammo, cy.ammo); wst.mag = cy.mag; player.armor = cy.armor || 0; applyModel(); hudKey = ''; }
 }
@@ -4588,7 +4627,7 @@ const bLegs = [1, -1].map(s => {
 });
 
 /* ----------------------------------------------------------------- state */
-const brute = { asleep: true, hp: Math.round(420 * SM * [1, 1.6, 0.9, 1.2, 1.1][MK]), max: Math.round(420 * SM * [1, 1.6, 0.9, 1.2, 1.1][MK]), dead: false, deathT: 0, deadTime: 0, pos: V3(0, 0, -11), yaw: 0, state: 'approach', t: 0, dur: 1, armIdx: 0,
+const brute = { asleep: true, hp: Math.round(420 * SM * [1, 1.6, 0.9, 1.2, 1.1, 1.45][MK]), max: Math.round(420 * SM * [1, 1.6, 0.9, 1.2, 1.1, 1.45][MK]), dead: false, deathT: 0, deadTime: 0, pos: V3(0, 0, -11), yaw: 0, state: 'approach', t: 0, dur: 1, armIdx: 0,
                 swipeCd: 2.5, chargeCd: 7, dodgeCd: 1, leapCd: 2.5, spitCd: 2, air: 0, chargeDir: V3(), hitDone: false, blend: 0, phase: 0, tilt: BTILT, hip: 0.98, hit: 0, stunT: 0, lungeV: 0 };
 /* The mid-boss sleeps far from the start, in open floor and out of sight of it (never in front of the player at the start). */
 let _bossHome = null;
@@ -4617,7 +4656,7 @@ function damageBrute(n, head) {
   if (B.asleep) wakeBrute();
   if (B.state === 'stun') n *= 1.5;
   B.hp = Math.max(0, B.hp - n); B.hit = 1;
-  if (B.hp <= 0) { B.dead = true; B.deathT = 0; B.thud = false; sfx.roar(false, MID_VOICE[MK] || 1); camShake = 0.7; bossDrop(B.pos, false); for (const s of [...skitters]) killSkitter(s, true); }
+  if (B.hp <= 0) { B.dead = true; B.deathT = 0; B.thud = false; if (MK === 5) sfx.boom(1.3); else sfx.roar(false, MID_VOICE[MK] || 1); camShake = 0.7; bossDrop(B.pos, false); for (const s of [...skitters]) killSkitter(s, true); }
 }
 function bruteSpheres() {
   if (MK) return midSpheres();
@@ -4634,7 +4673,12 @@ function bruteSpheres() {
    3 SKIN-WALKER: looks almost like a person until the face splits.  Fast, charges often.
    ========================================================================= */
 const mid = { g: new THREE.Group(), P: {}, arms: [], legs: [], jaws: [] };
-if (MK) {
+const tank = MK === 5 ? tankBuild() : null;
+if (tank) {
+  bHips.visible = false; bRoot.add(tank.g); mid.spheres = () => tank.spheres(); bruteHalo.material.color.setHex(0xff6a30);
+  bArms.forEach(a => { a.up.g.visible = a.fo.g.visible = a.elbow.visible = a.hand.visible = false; }); bLegs.forEach(l => { l.th.g.visible = l.sh.g.visible = l.knee.visible = l.foot.visible = false; });
+}
+else if (MK) {
   bHips.visible = false; bRoot.add(mid.g);
   const M = (geo, mat, x, y, z, sx = 1, sy = 1, sz = 1) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.scale.set(sx, sy, sz); return m; };
   const emis = (c, i) => new THREE.MeshStandardMaterial({ color: 0x100004, emissive: c, emissiveIntensity: i, roughness: 0.5 });
@@ -5694,11 +5738,81 @@ function poseBaron(dt, t) {
   }
 }
 
+/* =========================================================================
+   WAR MACHINE  --  the boss of the machine decks.  Shells from the cannon arm (the mouth gapes while it charges: shoot into it),
+   a claw swipe, a stamp that shakes the floor, and a call that brings the maintenance units running.
+   ========================================================================= */
+function titanInit() {
+  tn.m.g.visible = true; Object.assign(tn, { st: 'walk', t: 0, cd: 1.6, spd: 0, kick: 9, shots: 0, done: false });
+  const c = cellCenter(CX, REACT.z1 > 5 ? 4 : 3); boss.pos.set(c.x, 0, c.z + 1); boss.p2 = false; boss.fin = false; boss.boomT = 0;
+}
+function titanSpheres() { if (boss.dormant || boss.dead) return []; return tn.m.spheres(); }
+const shellGeo = new THREE.SphereGeometry(0.2, 12, 9), shellM = new THREE.MeshBasicMaterial({ color: 0xff6028, toneMapped: false });
+function titanShell(yawOff) {
+  const from = tn.m.muzzle(), m = new THREE.Mesh(shellGeo, shellM); from.y = Math.min(from.y, WH - 0.6); m.position.copy(from);   // the raised cannon can reach past the ceiling, which would swallow the shell
+  const v = V3(player.pos.x - from.x, 1.0 - from.y, player.pos.z - from.z).normalize().applyAxisAngle(UP, yawOff);
+  scene.add(m); projectiles.push({ m, v: v.multiplyScalar(14), life: 3, dmg: 24, col: 0xff7030, splash: 11 });
+  spark(from, 2.0, 0xffb060); sfx.boom(0.9); camShake = Math.max(camShake, 0.5); tn.kick = 0;
+}
+function updateTitan(dt) {
+  const b = boss; if (b.dormant) return;
+  b.hit = Math.max(0, b.hit - dt * 6); tn.kick += dt;
+  if (b.dead) {
+    b.deathT = Math.min(1, b.deathT + dt / 4.4); b.moving = false; tn.spd = 0;
+    if (b.deathT < 0.9) { b.boomT -= dt; if (b.boomT <= 0) { b.boomT = 0.11 + Math.random() * 0.12; spark(V3(b.pos.x + (Math.random() - 0.5) * 1.8, 0.4 + Math.random() * 2.5, b.pos.z + (Math.random() - 0.5) * 1.8), 0.9 + Math.random(), Math.random() < 0.6 ? 0xffa040 : 0xd02818); if (Math.random() < 0.35) sfx.boom(0.4); } }
+    if (!b.thud && b.deathT > 0.72) { b.thud = true; sfx.thud(); camShake = 1; gore(b.pos, 2.2); }
+    if (b.deathT >= 1) { b.deadTime += dt; if (!b.fin) { b.fin = true; flashA = 0.7; flashRGB = '255,190,120'; sfx.boom(1.4); bigBlast(V3(b.pos.x, 0.9, b.pos.z)); } }
+    return;
+  }
+  const dx = player.pos.x - b.pos.x, dz = player.pos.z - b.pos.z, dist = Math.hypot(dx, dz) || 1e-3, los = losClear(b.pos.x, b.pos.z, player.pos.x, player.pos.z);
+  let want = Math.atan2(dx, dz), turn = 2.4, sp = 0;
+  if (cineT > 0) { b.yaw = lerpAngle(b.yaw, want, 1 - Math.exp(-dt * 3)); b.moving = false; tn.st = cineT > 1 && cineT < 2.6 ? 'call' : 'walk'; tn.t = Math.max(0, cineT - 1); return; }
+  if (player.hp <= 0) { b.moving = false; tn.spd = 0; return; }
+  const go = st => { tn.st = st; tn.t = 0; tn.done = false; tn.shots = 0; };
+  if (!b.p2 && b.hp < b.max * 0.5) { b.p2 = true; sfx.klaxon(); sfx.roar(true, 0.55); camShake = 1; flashA = 0.5; flashRGB = '220,60,30'; toast('WAR MACHINE // ALL SYSTEMS OVERDRIVEN', 2200); go('call'); callScrap(3, b.pos, 2.5, 6); tn.done = true; }
+  const p2 = b.p2; tn.t += dt; tn.cd -= dt;
+  if (tn.st === 'walk') {
+    if (!los) { steerDir(b.pos, _sd); want = Math.atan2(_sd.x, _sd.z); }
+    if (dist > 2.8 || !los) sp = p2 ? 2.7 : 1.8;
+    if (los && dist < 3.8 && tn.cd <= 0) { if (Math.random() < 0.65) { go('swipe'); sfx.servo(); } else { go('slam'); sfx.roar(false, 0.55); } }
+    else if (los && tn.cd <= 0) { if (Math.random() < 0.8) { go('aim'); sfx.charge(); toast('ITS MOUTH OPENS // SHOOT IT', 1300); } else { go('call'); sfx.klaxon(); } }
+  } else if (tn.st === 'aim') {
+    turn = 4; if (tn.t > (p2 ? 0.9 : 1.2)) go('fire');
+  } else if (tn.st === 'fire') {
+    turn = p2 ? 2.4 : 1.6;
+    const n = p2 ? 3 : 1;
+    while (tn.shots < n && tn.t >= tn.shots * 0.42) { titanShell(n > 1 ? (tn.shots - 1) * 0.08 : 0); tn.shots++; }
+    if (tn.t > (n - 1) * 0.42 + 0.7) { go('walk'); tn.cd = (p2 ? 0.8 : 1.5) + Math.random() * 0.6; }
+  } else if (tn.st === 'swipe') {
+    turn = tn.t < 0.55 ? 5 : 0;
+    if (tn.t > 0.55 && tn.t < 0.8 && dist > 2.2) sp = 3.5;   // steps into the blow
+    if (tn.t > 0.76 && !tn.done) { tn.done = true; sfx.boss(); let da = Math.atan2(dx, dz) - b.yaw; da = Math.atan2(Math.sin(da), Math.cos(da)); if (dist < 3.6 && Math.abs(da) < 1.1) { hurtPlayer(p2 ? 34 : 28, b.pos.x, b.pos.z); player.pos.x += dx / dist * 1.3; player.pos.z += dz / dist * 1.3; resolve(player.pos, 0.35); camShake = 0.8; } }
+    if (tn.t > 1.3) { go('walk'); tn.cd = p2 ? 0.6 : 1.2; }
+  } else if (tn.st === 'slam') {
+    turn = tn.t < 0.6 ? 4 : 0;
+    if (tn.t > 0.92 && !tn.done) { tn.done = true; sfx.thud(); sfx.boom(0.9); camShake = 1; for (let i = 0; i < 16; i++) spark(V3(b.pos.x + Math.sin(i * 0.3927) * 3, 0.2, b.pos.z + Math.cos(i * 0.3927) * 3), 1.2, 0xff8040); if (dist < 4.4 && los) hurtPlayer(p2 ? 26 : 20, b.pos.x, b.pos.z); }
+    if (tn.t > 1.8) { go('walk'); tn.cd = p2 ? 0.8 : 1.4; }
+  } else if (tn.st === 'call') {
+    turn = 2; if (tn.t > 0.7 && !tn.done) { tn.done = true; callScrap(p2 ? 3 : 2, b.pos, 2.5, 6); }
+    if (tn.t > 1.6) { go('walk'); tn.cd = 1.2; }
+  }
+  b.moving = sp > 0;
+  if (turn > 0) b.yaw = lerpAngle(b.yaw, want, 1 - Math.exp(-dt * turn));
+  tn.spd = lerp(tn.spd, sp, 1 - Math.exp(-dt * 6)); b.pos.x += Math.sin(b.yaw) * sp * dt; b.pos.z += Math.cos(b.yaw) * sp * dt;
+  resolve(b.pos, 1.0);
+}
+function poseTitan(dt, t) {
+  const b = boss, m = tn.m; m.g.visible = !b.dormant; if (b.dormant) return;
+  m.g.position.set(b.pos.x, 0, b.pos.z); m.g.rotation.set(0, b.yaw, 0);
+  const before = Math.sin(tn.walk); tn.walk += dt * tn.spd * 2.0; if (tn.spd > 0.6 && before * Math.sin(tn.walk) < 0) { sfx.thud(0.5); camShake = Math.max(camShake, 0.16); }
+  m.pose({ st: tn.st, t: tn.t, walk: tn.walk, mv: b.dead ? 0 : Math.min(1, tn.spd / 1.8), dead: b.dead ? b.deathT : 0, kick: tn.kick }, dt, t);
+}
+
 function startMain() {
   gStage = 'main'; lastDoor = false;
   if (isWarden) toast('WARDEN IS HUNTING YOU // USE THE WHOLE DECK', 2600);   // a gunfight with another marine: the door stays open and the maze is the battlefield
   else { grid[DOOR.cz * MW + DOOR.cx] = 2; doorState.open = false; doorState.t = 0; doorState.mesh.visible = true; doorState.mesh.position.y = 0; toast('DOOR SEALED // NO ESCAPE', 2200); }   // seal the arena so nobody can snipe from the corridor
-  boss.dormant = false; root.visible = !(isWorm || isMany || isWidow || isChoir || isWarden || isHellcat || isDragon || isLevi || isBaron); if (isBaron) baronInit(); if (isDragon) dragonInit(); if (isWorm) wormInit(); if (isMany) manyInit(); if (isWidow) widowInit(); if (isChoir) choirInit(); if (isWarden) wardenInit(); if (isHellcat) hellcatInit(); { const rc = cellCenter(CX, REACT.z1 > 5 ? 4 : 3); boss.pos.set(rc.x, 0, rc.z + 2); } boss.yaw = isDragon ? 0 : Math.PI; if (isLevi) lvInit(); popT = 5; boss.attackT = 3.5; boss.hp = boss.max; cineT = 0.001; cin.r1 = cin.r2 = false; boss.p2 = false; boss.nova = 0; boss.stagger = 0; boss.roarOv = 0; boss.boomT = 0; boss.fin = false; mouseDown = false;
+  boss.dormant = false; root.visible = !(isWorm || isMany || isWidow || isChoir || isWarden || isHellcat || isDragon || isLevi || isBaron || isTitan); if (isTitan) titanInit(); if (isBaron) baronInit(); if (isDragon) dragonInit(); if (isWorm) wormInit(); if (isMany) manyInit(); if (isWidow) widowInit(); if (isChoir) choirInit(); if (isWarden) wardenInit(); if (isHellcat) hellcatInit(); { const rc = cellCenter(CX, REACT.z1 > 5 ? 4 : 3); boss.pos.set(rc.x, 0, rc.z + 2); } boss.yaw = isDragon ? 0 : Math.PI; if (isLevi) lvInit(); popT = 5; boss.attackT = 3.5; boss.hp = boss.max; cineT = 0.001; cin.r1 = cin.r2 = false; boss.p2 = false; boss.nova = 0; boss.stagger = 0; boss.roarOv = 0; boss.boomT = 0; boss.fin = false; mouseDown = false;
   walkBlend = 0; camShake = 1; sfx.boss(); $('bossName').textContent = BNAME; $('bcName').textContent = BINTRO.name; $('bcSub').textContent = BINTRO.sub;
 }
 
@@ -5706,11 +5820,13 @@ function startMain() {
 /* =========================================================================
    DUNE WORM  --  final boss of even-numbered stages.  Tunnels under the reactor floor, telegraphs, erupts, then spits acid while exposed.
    ========================================================================= */
-const BINTRO = { baron: { name: 'GRAVE BARON', sub: '// THE SECOND MOUTH', f1: '150,170,255', f2: '60,70,170' }, levi: { name: 'LEVIATHAN', sub: '// ONLY ITS HEAD FITS INSIDE', f1: '190,200,110', f2: '90,100,30' }, creature: { name: 'CREATURE-01', sub: '// REACTOR HIVE', f1: '255,255,255', f2: '255,90,40' }, worm: { name: 'DUNE WORM', sub: '// THE SAND BENEATH', f1: '255,200,110', f2: '255,150,60' }, many: { name: 'MANY-ARM', sub: '// TOO MANY HANDS', f1: '255,60,70', f2: '150,20,40' }, widow: { name: 'WIDOW', sub: '// SHE SINGS TO THE WEB', f1: '225,225,255', f2: '120,60,170' }, choir: { name: 'CHOIR', sub: '// MANY MOUTHS, ONE SONG', f1: '255,255,255', f2: '200,60,80' }, warden: { name: 'WARDEN', sub: '// IT KNOWS HOW TO USE A RIFLE', f1: '255,255,255', f2: '255,70,50' }, hellcat: { name: 'HELLCAT', sub: '// IT WAS ONLY A KITTEN', f1: '255,255,255', f2: '255,150,40' }, dragon: { name: 'SPACE DRAGON', sub: '// THE LAST THING ABOARD', f1: '230,255,160', f2: '150,190,40' } }[['creature', 'worm', 'many', 'widow', 'choir', 'warden', 'hellcat', 'dragon', 'levi', 'baron'][SD.boss]];
+const BINTRO = { titan: { name: 'WAR MACHINE', sub: '// IT WAS BUILT OUT OF THE CREW', f1: '255,80,50', f2: '160,30,20' }, baron: { name: 'GRAVE BARON', sub: '// THE SECOND MOUTH', f1: '150,170,255', f2: '60,70,170' }, levi: { name: 'LEVIATHAN', sub: '// ONLY ITS HEAD FITS INSIDE', f1: '190,200,110', f2: '90,100,30' }, creature: { name: 'CREATURE-01', sub: '// REACTOR HIVE', f1: '255,255,255', f2: '255,90,40' }, worm: { name: 'DUNE WORM', sub: '// THE SAND BENEATH', f1: '255,200,110', f2: '255,150,60' }, many: { name: 'MANY-ARM', sub: '// TOO MANY HANDS', f1: '255,60,70', f2: '150,20,40' }, widow: { name: 'WIDOW', sub: '// SHE SINGS TO THE WEB', f1: '225,225,255', f2: '120,60,170' }, choir: { name: 'CHOIR', sub: '// MANY MOUTHS, ONE SONG', f1: '255,255,255', f2: '200,60,80' }, warden: { name: 'WARDEN', sub: '// IT KNOWS HOW TO USE A RIFLE', f1: '255,255,255', f2: '255,70,50' }, hellcat: { name: 'HELLCAT', sub: '// IT WAS ONLY A KITTEN', f1: '255,255,255', f2: '255,150,40' }, dragon: { name: 'SPACE DRAGON', sub: '// THE LAST THING ABOARD', f1: '230,255,160', f2: '150,190,40' } }[['creature', 'worm', 'many', 'widow', 'choir', 'warden', 'hellcat', 'dragon', 'levi', 'baron', 'titan'][SD.boss]];
 const BIDX = SD.boss;
-const BNAME = { creature: 'CREATURE-01', worm: 'DUNE WORM', many: 'MANY-ARM', widow: 'WIDOW', choir: 'CHOIR', warden: 'WARDEN', hellcat: 'HELLCAT', dragon: 'SPACE DRAGON', levi: 'LEVIATHAN', baron: 'GRAVE BARON' }[['creature', 'worm', 'many', 'widow', 'choir', 'warden', 'hellcat', 'dragon', 'levi', 'baron'][SD.boss]];
-const BK = ['creature', 'worm', 'many', 'widow', 'choir', 'warden', 'hellcat', 'dragon', 'levi', 'baron'][SD.boss], isBaron = BK === 'baron', isLevi = BK === 'levi', isDragon = BK === 'dragon', isWarden = BK === 'warden', isWorm = BK === 'worm', isMany = BK === 'many', isWidow = BK === 'widow', isChoir = BK === 'choir', isHellcat = BK === 'hellcat';
-boss.max = boss.hp = Math.round(800 * SM * (isWorm ? 1.7 : isMany ? 2.0 : isWidow ? 2.2 : isChoir ? 2.0 : isWarden ? 0.85 : isHellcat ? 1.8 : isDragon ? 1.5 : isLevi ? 1.6 : isBaron ? 1.6 : 1));   // the stage 2/3 bosses are huge and were dying too fast
+const BNAME = { creature: 'CREATURE-01', worm: 'DUNE WORM', many: 'MANY-ARM', widow: 'WIDOW', choir: 'CHOIR', warden: 'WARDEN', hellcat: 'HELLCAT', dragon: 'SPACE DRAGON', levi: 'LEVIATHAN', baron: 'GRAVE BARON', titan: 'WAR MACHINE' }[['creature', 'worm', 'many', 'widow', 'choir', 'warden', 'hellcat', 'dragon', 'levi', 'baron', 'titan'][SD.boss]];
+const BK = ['creature', 'worm', 'many', 'widow', 'choir', 'warden', 'hellcat', 'dragon', 'levi', 'baron', 'titan'][SD.boss], isBaron = BK === 'baron', isTitan = BK === 'titan', isLevi = BK === 'levi', isDragon = BK === 'dragon', isWarden = BK === 'warden', isWorm = BK === 'worm', isMany = BK === 'many', isWidow = BK === 'widow', isChoir = BK === 'choir', isHellcat = BK === 'hellcat';
+boss.max = boss.hp = Math.round(800 * SM * (isWorm ? 1.7 : isMany ? 2.0 : isWidow ? 2.2 : isChoir ? 2.0 : isWarden ? 0.85 : isHellcat ? 1.8 : isDragon ? 1.5 : isLevi ? 1.6 : isBaron ? 1.6 : isTitan ? 1.7 : 1));   // the stage 2/3 bosses are huge and were dying too fast
+const tn = { m: isTitan ? titanBuild() : null, st: 'walk', t: 0, cd: 2, walk: 0, spd: 0, kick: 9, shots: 0, done: false };
+if (tn.m) { scene.add(tn.m.g); tn.m.g.visible = false; const L = new THREE.PointLight(0xff4020, 3, 9, 1.6); L.position.set(0, 2.2, 1.9); tn.m.g.add(L); }
 const WN = 18, WSC = 0.55;   // WSC: the worm was too big and reached too far for the closed arena, so its whole body is scaled down
 const worm = { g: new THREE.Group(), segs: [], st: 'burrow', t: 0, emerge: 0, lean: 0, hx: 0, hz: 0, tx: 0, tz: 0, spitT: 0, biteCd: 0, cycle: 0, mx: 0, mz: 0, phase: 0 };
 scene.add(worm.g); worm.g.visible = false;
@@ -6339,6 +6455,7 @@ const MID_WAYS = [
   { weave: 0.9,  dodge: 1.8, leap: true,  spit: 0, circle: true },    // PALE THING (only while it can hear you)
   { weave: 1.05, dodge: 1.3, leap: true,  spit: 0, circle: true },    // SKIN-WALKER
   { weave: 0.9,  dodge: 1.6, leap: false, spit: 3, circle: true },    // BUTTERFLY
+  { weave: 0,    dodge: 0,   leap: false, spit: 0, circle: false },   // MB-07 WALKER: it stands off and hoses you with both cannons
 ];
 function midSpit(B, n, lead) {
   const tx = player.pos.x + (B.pvx || 0) * lead, tz = player.pos.z + (B.pvz || 0) * lead, base = Math.atan2(tx - B.pos.x, tz - B.pos.z);
@@ -6348,6 +6465,14 @@ function midSpit(B, n, lead) {
     scene.add(m); projectiles.push({ m, v: V3(Math.sin(a), -0.35 / d, Math.cos(a)).normalize().multiplyScalar(12), life: 2.6, dmg: 12, col: 0x40ff70, acid: true });
   }
   sfx.spit();
+}
+const gunTracerGeo = new THREE.CylinderGeometry(0.028, 0.028, 0.5, 6).rotateX(Math.PI / 2), gunTracerM = new THREE.MeshBasicMaterial({ color: 0xffc050, toneMapped: false });
+function walkerShot(from, yaw) {   // both guns converge on you, late by however far the body still has to turn
+  const lag = yaw - Math.atan2(player.pos.x - brute.pos.x, player.pos.z - brute.pos.z);
+  const d = Math.max(2, Math.hypot(player.pos.x - from.x, player.pos.z - from.z)), a = Math.atan2(player.pos.x - from.x, player.pos.z - from.z) + Math.atan2(Math.sin(lag), Math.cos(lag)) + (Math.random() - 0.5) * 0.09;
+  const v = V3(Math.sin(a), (1.1 - from.y) / d + (Math.random() - 0.5) * 0.04, Math.cos(a)).normalize(), m = new THREE.Mesh(gunTracerGeo, gunTracerM);
+  m.position.copy(from); m.lookAt(from.clone().add(v)); scene.add(m); projectiles.push({ m, v: v.multiplyScalar(21), life: 1.8, dmg: 4, col: 0xffa040 });
+  spark(from, 0.35, 0xffd080); sfx.minigun(0.9); camShake = Math.max(camShake, 0.08);
 }
 function midLeapTo(B) {   // where it can land: ahead of the player if that is open floor, else short of them
   for (const [lead, short] of [[0.55, 1.2], [0.2, 1.6], [0, 2.2]]) {
@@ -6360,9 +6485,9 @@ function midLeapTo(B) {   // where it can land: ahead of the player if that is o
 function updateBrute(dt) {
   const B = brute;
   B.hit = Math.max(0, B.hit - dt * 6);
-  if (B.dead) { B.deathT = Math.min(1, B.deathT + dt / 3.4); B.blend = 0; if (!B.thud && B.deathT > 0.62) { B.thud = true; sfx.thud(); camShake = 1; if (MK === 1) { spark(V3(B.pos.x, 1.0, B.pos.z), 2.4, 0x7aff40); toast('THE BELLY BURSTS', 1200); if (Math.hypot(player.pos.x - B.pos.x, player.pos.z - B.pos.z) < 3.8) hurtPlayer(14); } } if (B.deathT >= 1) B.deadTime += dt; return; }
+  if (B.dead) { B.deathT = Math.min(1, B.deathT + dt / 3.4); B.blend = 0; if (MK === 5 && B.deathT < 0.9 && dt > 0) { B.boomT = (B.boomT || 0) - dt; if (B.boomT <= 0) { B.boomT = 0.12 + Math.random() * 0.14; spark(V3(B.pos.x + (Math.random() - 0.5) * 2.2, 0.4 + Math.random() * 1.8, B.pos.z + (Math.random() - 0.5) * 2.2), 0.8 + Math.random(), Math.random() < 0.6 ? 0xffa040 : 0xffe8b0); if (Math.random() < 0.4) sfx.boom(0.35); } } if (!B.thud && B.deathT > 0.62) { B.thud = true; sfx.thud(); camShake = 1; if (MK === 1) { spark(V3(B.pos.x, 1.0, B.pos.z), 2.4, 0x7aff40); toast('THE BELLY BURSTS', 1200); if (Math.hypot(player.pos.x - B.pos.x, player.pos.z - B.pos.z) < 3.8) hurtPlayer(14); } } if (B.deathT >= 1) B.deadTime += dt; return; }
   if (gStage !== 'mid') return;
-  if (!B.asleep && flinching(B, dt, null, 'boss', { dur: 0.24, cd: 3, min: B.max * 0.05, sum: true })) return;
+  if (!B.asleep && flinching(B, dt, null, MK === 5 ? 'metal' : 'boss', { dur: 0.24, cd: 3, min: B.max * 0.05, sum: true })) return;
   if (B.asleep) { if ((Math.hypot(player.pos.x - B.pos.x, player.pos.z - B.pos.z) < 13 && losClear(player.pos.x, player.pos.z, B.pos.x, B.pos.z) && player.hp > 0) || B.hp < B.max) wakeBrute(); else { B.blend = 0; return; } }
   const dx = player.pos.x - B.pos.x, dz = player.pos.z - B.pos.z, dist = Math.hypot(dx, dz) || 1e-3, alive = player.hp > 0;
   let want = Math.atan2(dx, dz); const bLos = losClear(B.pos.x, B.pos.z, player.pos.x, player.pos.z);
@@ -6372,13 +6497,13 @@ function updateBrute(dt) {
   const W = MID_WAYS[MK], angry = B.hp < B.max * 0.5, ease = STAGE < 3 ? 1.5 : 1, quick = angry ? 0.65 : 1;   // the first decks give more breathing room
   if (dt > 0) { const k = 1 - Math.exp(-dt * 6); B.pvx = lerp(B.pvx || 0, B.lx === undefined ? 0 : clamp((player.pos.x - B.lx) / dt, -9, 9), k); B.pvz = lerp(B.pvz || 0, B.lz === undefined ? 0 : clamp((player.pos.z - B.lz) / dt, -9, 9), k); B.lx = player.pos.x; B.lz = player.pos.z; }
   B.dodgeCd -= dt; B.leapCd -= dt; B.spitCd -= dt;
-  if (angry && !B.raged && alive) { B.raged = true; toast(MIDNAME + ' IS ENRAGED', 1400); bellow(MID_VOICE[MK] || 1, true); camShake = 0.8; summonCeiling(3); }
+  if (angry && !B.raged && alive) { B.raged = true; toast(MIDNAME + ' IS ENRAGED', 1400); midCry(true); camShake = 0.8; summonCeiling(3); }
   const fired = shotsF !== B.ds; B.ds = shotsF;
   if (MK === 2) { if (shotsF !== B.ls) { B.ls = shotsF; B.noiseT = 2.4; } B.noiseT = Math.max(0, (B.noiseT || 0) - dt); if (!(B.noiseT > 0)) want = B.yaw + Math.sin(B.t * 0.7) * 0.5; }   // PALE THING is blind: it only follows noise
-  if (MK === 1 || MK === 2) B.chargeCd = 99;
+  if (MK === 1 || MK === 2 || MK === 5) B.chargeCd = 99;
   const st = B.state;
   if (st === 'approach') {
-    if (alive && dist > 2.8) move = MK === 1 ? 2.0 : MK === 2 ? (B.noiseT > 0 ? 7.0 : 1.1) : MK === 3 ? 4.3 : MK === 4 ? 4.0 : 3.4;
+    if (alive && dist > 2.8) move = MK === 1 ? 2.0 : MK === 2 ? (B.noiseT > 0 ? 7.0 : 1.1) : MK === 3 ? 4.3 : MK === 4 ? 4.0 : MK === 5 ? 2.3 : 3.4;
     if (angry) move *= 1.25;
     const hears = MK !== 2 || B.noiseT > 0;
     if (bLos && hears && dist > 3.5) { want += Math.sin(B.t * (angry ? 4.6 : 3.2) + B.phase * 0.2) * W.weave; turn = 6; }
@@ -6387,9 +6512,10 @@ function updateBrute(dt) {
     else if (alive && W.dodge && aimed && B.dodgeCd <= 0) {
       let side = Math.random() < 0.5 ? 1 : -1; const ox = -dz / dist, oz = dx / dist; if (solidAt(B.pos.x + ox * side * 2.4, B.pos.z + oz * side * 2.4)) side = -side;
       B.chargeDir.set(ox * side, 0, oz * side); setBruteState('dodge', 0.3); B.dodgeCd = W.dodge * ease * quick;
-    } else if (alive && hears && W.leap && B.leapCd <= 0 && dist > 4.5 && dist < 13 && bLos && midLeapTo(B)) { setBruteState('crouch', 0.42); bellow(MID_VOICE[MK] || 1, false); }
+    } else if (alive && hears && W.leap && B.leapCd <= 0 && dist > 4.5 && dist < 13 && bLos && midLeapTo(B)) { setBruteState('crouch', 0.42); midCry(false); }
     else if (alive && W.spit && B.spitCd <= 0 && dist > 4.5 && bLos) { setBruteState('spit', 0.6); }
-    else if (alive && B.chargeCd <= 0 && dist > 6 && bLos) { setBruteState('roar', angry ? 0.5 : 0.75); bellow(MID_VOICE[MK] || 1, false); }
+    else if (alive && MK === 5 && B.spitCd <= 0 && dist > 3.6 && bLos) { setBruteState('spinup', angry ? 0.65 : 0.95); sfx.charge(); toast('CANNONS SPINNING UP // FIND COVER', 900); }
+    else if (alive && B.chargeCd <= 0 && dist > 6 && bLos) { setBruteState('roar', angry ? 0.5 : 0.75); midCry(false); }
   } else if (st === 'windup') {
     turn = 6; if (B.t >= B.dur) setBruteState('swipe', 0.22);
   } else if (st === 'swipe') {
@@ -6397,7 +6523,8 @@ function updateBrute(dt) {
     if (!B.hitDone && B.t > 0.1) {
       B.hitDone = true; sfx.boss();
       let da = Math.atan2(dx, dz) - B.yaw; da = Math.atan2(Math.sin(da), Math.cos(da));
-      if (alive && dist < (MK === 1 ? 4.6 : 3.9) && Math.abs(da) < 1.0) { hurtPlayer(MK === 1 ? 32 : MK === 2 ? 18 : MK === 4 ? 20 : 22); player.pos.x += Math.sin(B.yaw) * 1.4; player.pos.z += Math.cos(B.yaw) * 1.4; camShake = 0.8; }
+      if (MK === 5) { sfx.thud(); camShake = Math.max(camShake, 0.7); spark(V3(B.pos.x + Math.sin(B.yaw) * 2.0, 0.2, B.pos.z + Math.cos(B.yaw) * 2.0), 1.8, 0xffb060); }
+      if (alive && dist < (MK === 1 ? 4.6 : 3.9) && Math.abs(da) < 1.0) { hurtPlayer(MK === 1 ? 32 : MK === 2 ? 18 : MK === 4 ? 20 : MK === 5 ? 24 : 22); player.pos.x += Math.sin(B.yaw) * 1.4; player.pos.z += Math.cos(B.yaw) * 1.4; camShake = 0.8; }
     }
     if (B.t >= B.dur) {
       B.swipeCd = angry ? 1.1 : 1.8;
@@ -6414,6 +6541,12 @@ function updateBrute(dt) {
   } else if (st === 'spit') {
     turn = 8; if (!B.hitDone && B.t > 0.45) { B.hitDone = true; midSpit(B, W.spit + (angry ? 2 : 0), 0.45); }
     if (B.t >= B.dur) { B.spitCd = (MK === 1 ? 3.2 : 4.2) * ease * quick; setBruteState('approach', 1); }
+  } else if (st === 'spinup') {
+    turn = 5; if (B.t >= B.dur) { setBruteState('fire', angry ? 2.2 : 1.7); B.shot = 0; }
+  } else if (st === 'fire') {   // it can only swing so fast: keep strafing and the stream trails behind you
+    turn = 1.5 * (angry ? 1.35 : 1);
+    while (B.shot * 0.085 < B.t && B.shot * 0.085 < B.dur) { const i = B.shot++ % 2; if (tank) walkerShot(tank.muzzle(i), B.yaw); }
+    if (B.t >= B.dur) { B.spitCd = 3.4 * ease * quick; setBruteState('recover', 0.6); }
   } else if (st === 'crouch') {
     turn = 9; if (B.t >= B.dur) {
       const to = midLeapTo(B);
@@ -6430,7 +6563,8 @@ function updateBrute(dt) {
   } else if (st === 'recover') { turn = 2; if (B.t >= B.dur) setBruteState('approach', 1); }
   else if (st === 'roar') {
     turn = 5; camShake = Math.max(camShake, 0.25);
-    if (B.t >= B.dur) { setBruteState('charge', 1.9); B.chargeDir.set(dx + (B.pvx || 0) * 0.4, 0, dz + (B.pvz || 0) * 0.4).normalize(); }   // aims where you are heading
+    if (B.t >= B.dur && MK === 5) { B.spitCd = 0.3; setBruteState('approach', 1); }   // the walker wakes and goes straight to its guns
+    else if (B.t >= B.dur) { setBruteState('charge', 1.9); B.chargeDir.set(dx + (B.pvx || 0) * 0.4, 0, dz + (B.pvz || 0) * 0.4).normalize(); }   // aims where you are heading
   } else if (st === 'charge') {
     turn = 0.9; move = 9.2;
     B.chargeDir.lerp(V3(dx / dist, 0, dz / dist), 1 - Math.exp(-dt * 1.2)).normalize();
@@ -6459,6 +6593,7 @@ function poseBrute(dt, t) {
   if (!bRoot.visible) return;
   { const dd = Math.hypot(B.pos.x - player.pos.x, B.pos.z - player.pos.z); bruteHalo.material.opacity = Math.max(0, Math.min(1, (dd - 6) / 8)) * (B.dead ? 0.3 : 1); bruteGlow.intensity = (B.dead ? 3 : 2.5 + 6.5 * Math.min(1, dd / 12)); }
   B.phase += dt * (st === 'charge' ? 12 : 4.8) * mv;
+  if (tank) { bRoot.position.y = 0; bRoot.rotation.set(0, B.yaw, 0); tank.pose(B, B.dead ? 'dead' : B.state, de, mv, dt, t, Math.hypot(B.pos.x - player.pos.x, B.pos.z - player.pos.z)); return; }
   if (MK) { poseMid(B, st, de, mv, dt, t); return; }
   let hip = 0.98, tilt = BTILT;
   if (st === 'charge') { hip = 0.82; tilt = 1.05; } else if (st === 'stun') { hip = 0.7; tilt = 1.3; }
@@ -6608,7 +6743,7 @@ function updatePlayer(dt) {
 
 function poseBoss(dt, t) {
   poseFog(dt, t); poseBrute(dt, t);   // the mid-boss exists on every stage; posing it here (before the worm/many early return) fixed an invisible BRUTE on stages 2+
-  if (isBaron) { root.visible = false; poseBaron(dt, t); return; } if (isLevi) { root.visible = false; poseLevi(dt, t); return; } if (isDragon) { root.visible = false; poseDragon(dt, t); return; } if (isWorm) { root.visible = false; poseWorm(dt, t); return; } if (isMany) { root.visible = false; poseMany(dt, t); return; } if (isWidow) { root.visible = false; poseWidow(dt, t); return; } if (isChoir) { root.visible = false; poseChoir(dt, t); return; } if (isWarden) { root.visible = false; poseWarden(dt, t); return; } if (isHellcat) { root.visible = false; poseHellcat(dt, t); return; }
+  if (isTitan) { root.visible = false; poseTitan(dt, t); return; } if (isBaron) { root.visible = false; poseBaron(dt, t); return; } if (isLevi) { root.visible = false; poseLevi(dt, t); return; } if (isDragon) { root.visible = false; poseDragon(dt, t); return; } if (isWorm) { root.visible = false; poseWorm(dt, t); return; } if (isMany) { root.visible = false; poseMany(dt, t); return; } if (isWidow) { root.visible = false; poseWidow(dt, t); return; } if (isChoir) { root.visible = false; poseChoir(dt, t); return; } if (isWarden) { root.visible = false; poseWarden(dt, t); return; } if (isHellcat) { root.visible = false; poseHellcat(dt, t); return; }
   const enr = boss.hp < boss.max * 0.5 && !boss.dead;
   walkBlend = lerp(walkBlend, boss.moving ? 1 : 0, 1 - Math.exp(-dt * 4));
   const W = enr ? 6.2 : 5.0, A = 0.42;
@@ -6773,7 +6908,8 @@ animate();
 let popT = 14;
 function toast(msg, ms = 2600) { const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('on'), ms); }
 /* every monster with a throat bellows: when it first sees you, and again and again while the fight lasts. The pitch is its size. */
-const BOSS_VOICE = { creature: 1, worm: 0.65, many: 0.9, widow: 1.7, choir: 1.3, warden: 1.2, hellcat: 1.4, dragon: 0.78, levi: 0.5, baron: 0.45 }, MID_VOICE = [0.95, 0.7, 1.45, 1.15, 1.9];
+const BOSS_VOICE = { creature: 1, worm: 0.65, many: 0.9, widow: 1.7, choir: 1.3, warden: 1.2, hellcat: 1.4, dragon: 0.78, levi: 0.5, baron: 0.45, titan: 0.55 }, MID_VOICE = [0.95, 0.7, 1.45, 1.15, 1.9, 0.6];
+function midCry(big) { if (MK !== 5) { bellow(MID_VOICE[MK] || 1, big); return; } if (big) sfx.klaxon(); else sfx.servo(); camShake = Math.max(camShake, big ? 0.7 : 0.35); }
 let roarT = 6;
 function bellow(p, big) { sfx.roar(big, p); camShake = Math.max(camShake, big ? 0.9 : 0.6); roarT = 9 + Math.random() * 6; }
 function roarTick(dt) {
@@ -6782,9 +6918,9 @@ function roarTick(dt) {
   const bossUp = gStage === 'main' && !boss.dormant && !boss.dead, midUp = gStage === 'mid' && !brute.dead && !brute.asleep, fogUp = gStage === 'mid' && fog.active && !fog.dead && fog.st !== 'sleep';
   if (!bossUp && !midUp && !fogUp) return;
   roarT -= dt; if (roarT > 0) return;
-  if (bossUp) { bellow(BOSS_VOICE[BK] || 1, true); if (isDragon) dg.roarT = 1.8; if (isLevi) lv.roarT = 1.6; } else if (midUp) bellow(MID_VOICE[MK] || 1, false); else bellow(0.55, false);
+  if (bossUp) { bellow(BOSS_VOICE[BK] || 1, true); if (isDragon) dg.roarT = 1.8; if (isLevi) lv.roarT = 1.6; } else if (midUp) midCry(false); else bellow(0.55, false);
 }
-function wakeBrute() { const B = brute; if (!B.asleep) return; B.asleep = false; setBruteState('roar', 1.0); bellow(MID_VOICE[MK] || 1, true); toast('SOMETHING WOKE UP'); }
+function wakeBrute() { const B = brute; if (!B.asleep) return; B.asleep = false; setBruteState('roar', 1.0); midCry(true); toast('SOMETHING WOKE UP'); }
 function popManager() {
   return;   // finite enemy count: nothing respawns
   const main = gStage === 'main', cap = Math.round((main ? 14 : 11) * DIFFS[diffKey].cap), skCap = Math.round((main ? 7 : 4) * DIFFS[diffKey].cap); popT = main ? 9 : 13;
@@ -6826,6 +6962,7 @@ function resetWorld() {
   const live = Object.keys(ODD_FROM).filter(k => cnt[k] > 0), newest = live.slice().sort((a, b) => ODD_FROM[b] - ODD_FROM[a]).slice(0, 2);
   let room2 = budget;
   for (const k of [...newest, ...live.filter(k => !newest.includes(k)).sort((a, b) => shuffle(a) - shuffle(b))]) { cnt[k] = Math.min(cnt[k], room2); room2 -= cnt[k]; }
+  if (ROBO) { for (const k in cnt) cnt[k] = 0; cnt.scrap = Math.min(16, 8 + Math.floor(STAGE / 3)); }
   let nx = 0;
   const place = (n, fn) => { for (let i = 0; i < n; i++) for (let tries = 0; tries < 12; tries++) { const c = cells[nx++]; if (!c) return; if (fn(cellCenter(c[0], c[1]), i) !== null) break; } };
   place(cnt.infected, (c, i) => { spawnInfected(kinds[i % kinds.length], c); });
@@ -6834,7 +6971,7 @@ function resetWorld() {
   place(cnt.slough, c => { spawnSlough(c); });
   place(cnt.shellback, c => { spawnShellback(c); });
   for (const kind in ODD_FROM) place(cnt[kind], c => spawnOdd(kind, c));   // spawnOdd says null where a MAW has no wall
-  dens.forEach(([x, z], i) => spawnInfected(i % 2 ? 'walker' : 'runner', cellCenter(x, z)));   // waiting behind the gates
+  dens.forEach(([x, z], i) => { if (ROBO) spawnOdd('scrap', cellCenter(x, z)); else spawnInfected(i % 2 ? 'walker' : 'runner', cellCenter(x, z)); });   // waiting behind the gates
   popT = 14;
 }
 function updateObjective() {
@@ -6854,7 +6991,7 @@ function glueInit() {}
 window.addEventListener('error', e => { try { toast('ERROR: ' + String(e.message).slice(0, 90), 8000); } catch (_) {} });
 renderer.debug.onShaderError = (gl, prog, vs, fs) => { try { toast('SHADER ERROR (see console)', 10000); } catch (_) {} };
 
-window.__fps = { lifts, secZone, zoneCols, steam, steamBurst, gates, switches, hellfx, dust, lv, exit: () => ({ EXIT, exitT }), oddities, spawnOdd, wd, ch, mid, brute, dg, fog, damageFog,  secrets, openSecret, bRoot, get gStage() { return gStage; }, hatches, ma, worm, updateWorm, get cineT() { return cineT; }, set cineT(v) { cineT = v; }, get barrels() { return barrels; }, explodeBarrel, renderer, losClear, solidAt, summonCeiling, fireNova, get score() { return score; }, addScore, DIFFS, setDiff, endGame, wst, WEAPONS, switchTo, tryFire, giveAll() { wst.owned.shotgun = wst.owned.plasma = true; wst.ammo.shells = 20; wst.ammo.cells = 60; hudKey = ''; }, bolts, makeLoot, pickups, damageBrute, brute, infected, spawnInfected, killInfected, grid, flow, doorState, pickups, wakeBrute, startMain, resetWorld, get gStage() { return gStage; }, boss, player, skitters, huggers, spawnHugger, INF, sloughs, spawnSlough, shellbacks, spawnShellback, hc, get hugOn() { return hugOn; }, shootPlayer, spawnSkitter, begin, damageBoss, hurtPlayer, get state() { return state; }, camera, scene, CS, MW, MH, cellCenter, HALL, REACT };
+window.__fps = { tn, tank, callScrap, wrecks, lifts, secZone, zoneCols, steam, steamBurst, gates, switches, hellfx, dust, lv, exit: () => ({ EXIT, exitT }), oddities, spawnOdd, wd, ch, mid, brute, dg, fog, damageFog,  secrets, openSecret, bRoot, get gStage() { return gStage; }, hatches, ma, worm, updateWorm, get cineT() { return cineT; }, set cineT(v) { cineT = v; }, get barrels() { return barrels; }, explodeBarrel, renderer, losClear, solidAt, summonCeiling, fireNova, get score() { return score; }, addScore, DIFFS, setDiff, endGame, wst, WEAPONS, switchTo, tryFire, giveAll() { wst.owned.shotgun = wst.owned.plasma = true; wst.ammo.shells = 20; wst.ammo.cells = 60; hudKey = ''; }, bolts, makeLoot, pickups, damageBrute, brute, infected, spawnInfected, killInfected, grid, flow, doorState, pickups, wakeBrute, startMain, resetWorld, get gStage() { return gStage; }, boss, player, skitters, huggers, spawnHugger, INF, sloughs, spawnSlough, shellbacks, spawnShellback, hc, get hugOn() { return hugOn; }, shootPlayer, spawnSkitter, begin, damageBoss, hurtPlayer, get state() { return state; }, camera, scene, CS, MW, MH, cellCenter, HALL, REACT };
 
 /* =========================================================================
    SPRITE BAKE  (open fps.html?bake)  -- renders the 3D creatures into 8-direction sprite atlases for the 2D version
@@ -7034,6 +7171,8 @@ if (BAKE) {
 
 if (MK) { const sm = $('startMsg'); if (sm) sm.textContent = sm.textContent.replace(/BRUTE/g, MIDNAME); }
 if (SD.bossless) { const sm = $('startMsg'); if (sm && STAGE === 1) sm.textContent = 'The ship is overrun. Find the last door. A ' + MIDNAME + ' guards it and the door stays shut until it falls. Medkits sit in dead ends. Head shots hurt more.'; else if (sm) sm.textContent = 'A new deck, a bigger crowd. Find the last door. A ' + MIDNAME + ' guards it. Your weapons and ammo carry over.'; }
+
+if (ROBO) { const sm = $('startMsg'); if (sm) sm.textContent = 'MACHINE DECK. The maintenance units have turned. ' + (SD.bossless ? 'A four-legged gun walker guards the last door: break line of sight when its cannons spin.' : 'A walker guards the door, and something far bigger waits behind it.'); }
 
 window.__bot = { step, think: botThink, goal: botGoal, S: botS, cfg: botCfg, get on() { return BOT; } };
 

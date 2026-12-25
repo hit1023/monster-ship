@@ -117,7 +117,14 @@ function dragonHold() {
 const LAST_STAGE = { id: 'hold', mid: 0, title: "THE DRAGON'S HOLD", sub: 'Nothing else is left alive down here.',
   theme: { bg: 0x080403, dens: 0.028, hemi: [0x807068, 0x160a08, 0.6], wall: 0xc0a898, floor: 0xb09888, ceil: 0x887468, exposure: 0.78 }, skin: { h: 0.04, s: 0.8, glow: 0xff5030 } };
 
-function baseStageDef(n) {
+/* MACHINE DECKS: every fifth stage is run by the machines alone (the three special last-boss stages excepted). */
+export const robotStage = n => n % 5 === 0 && n !== LEVI_STAGE && n !== BARON_STAGE && n !== FINAL_STAGE;
+const MACHINE_THEME = { bg: 0x0a0705, dens: 0.04, hemi: [0x8a7a68, 0x1a120a, 0.65], wall: 0xb8b0a4, floor: 0xa89c90, ceil: 0x8a8078, exposure: 0.9 };
+function machineDeck(d) {   // same ground plan, but nothing on it bleeds: the walker guards the door, or the war machine where a great boss would be
+  return { ...d, robot: true, mid: 5, twin: false, boss: d.bossless ? 0 : 10, theme: MACHINE_THEME, title: 'MACHINE DECK', sub: 'Maintenance units. Nothing here bleeds.' };
+}
+function baseStageDef(n) { const d = deckDef(n); return robotStage(n) ? machineDeck(d) : d; }
+function deckDef(n) {
   if (n === FINAL_STAGE) return { ...LAST_STAGE, n, boss: 7, bossless: false, twin: true, layout: { type: 'ascii', rows: dragonHold(), braid: 0.9 }, size: { w: NEST_MAP.w, h: NEST_MAP.h }, rects: { hall: { ...NEST_MAP.hall }, react: { ...NEST_MAP.react }, spawn: { ...NEST_MAP.spawn } } };
   const boss = bossFor(n);
   let idx = (n - 1) % STAGES.length;
@@ -312,8 +319,8 @@ export function customMap() {
 }
 export function customDef(c, n = Math.max(1, c.level | 0 || 1)) {
   const auto = baseStageDef(n), base = c.theme >= 0 ? STAGES[Math.min(STAGES.length - 1, c.theme | 0)] : auto;
-  const boss = c.boss === -2 || c.boss === undefined ? (auto.bossless ? -1 : auto.boss) : (c.boss >= 0 && c.boss <= 9 ? c.boss : -1);
-  return { ...base, n, id: 'custom', twin: false, title: String(c.name || 'CUSTOM MAP').toUpperCase().slice(0, 24), sub: 'A custom map.', mid: c.mid >= 0 ? Math.min(4, c.mid | 0) : auto.mid, boss: boss < 0 ? 0 : boss, bossless: boss < 0,
+  const boss = c.boss === -2 || c.boss === undefined ? (auto.bossless ? -1 : auto.boss) : (c.boss >= 0 && c.boss <= 10 ? c.boss : -1);
+  return { ...base, n, id: 'custom', twin: false, title: String(c.name || 'CUSTOM MAP').toUpperCase().slice(0, 24), sub: 'A custom map.', mid: c.mid >= 0 ? Math.min(5, c.mid | 0) : auto.mid, boss: boss < 0 ? 0 : boss, bossless: boss < 0,
     layout: { type: 'ascii', rows: c.rows, braid: 0.9 }, size: { w: c.w, h: c.h }, rects: { hall: { ...c.hall }, react: { ...c.react }, spawn: { ...c.spawn } }, custom: true };
 }
 const OFFICIAL = new Map();   // stage number -> published map
