@@ -158,7 +158,7 @@
     <div id="ranking" hidden style="margin-bottom:70px">
       <div class="sh"><h2 class="serif">Ranking</h2><span>生還者ランキング // <b id="rkCount"></b></span></div>
       <table class="rk"><thead><tr><th>RANK</th><th>NAME</th><th>LEVEL</th><th>POINTS</th></tr></thead><tbody id="rkBody"></tbody></table>
-      <div class="more">ゲームの開始画面で名前を登録すると載ります。速いクリアと隠し部屋の発見は加点。NPC は乗員記録の架空の名前です。</div>
+      <div class="more">ゲームの開始画面で名前を登録すると載ります。速いクリアと隠し部屋の発見は加点。</div>
     </div>
 
     <div class="sh rv"><h2 class="serif">Brief</h2><span>調査概要 // MISSION BRIEFING</span></div>
@@ -220,11 +220,10 @@ fetch('/api/ranking').then(r => r.ok ? r.json() : null).then(d => {
   const el = (tag, text) => { const e = document.createElement(tag); e.textContent = text; return e; };
   document.getElementById('rkBody').replaceChildren(...d.rows.map((r, i) => {
     const tr = document.createElement('tr'), name = el('td', r.name);   // names are written by players: text only, never HTML
-    if (r.npc) name.appendChild(el('i', 'NPC'));
     tr.append(el('td', String(i + 1)), name, el('td', 'LV ' + Math.max(1, r.deck)), el('td', r.score.toLocaleString('en-US')));
     return tr;
   }));
-  document.getElementById('rkCount').textContent = d.players ? d.players + ' PLAYERS' : 'BE THE FIRST';
+  document.getElementById('rkCount').textContent = d.players ? '' : 'BE THE FIRST';
   document.getElementById('ranking').hidden = false;
 }).catch(() => {});
 </script>

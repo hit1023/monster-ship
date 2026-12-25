@@ -149,45 +149,108 @@ function route(w, h, rects, draw) {
   mark('D', [(rects.spawn.x0 + rects.spawn.x1) >> 1, rects.react.z1 + 1]);
   return { layout: { type: 'ascii', route: true, braid: 0.9, rows: m.map(r => r.join('')) }, size: { w, h }, rects };
 }
-/* Every later deck is built the same way, from its stage number: a spine from the start to the guard, shut by one gate per section.  Each section is a ring off
-   one side: walk out along the bottom, up to a switch at the far corner, and home over the top and down fresh floor; the switch opens the shut gate on the way home,
-   the gate on the spine and a den of creatures.  Sides, sizes, kinks and rooms differ from stage to stage, so no two decks look alike. */
+/* Every later deck is built from its stage number: a spine from the start to the guard, shut by one gate per section.  Each section is a loop off one side:
+   out from the spine along the bottom, through the section to a switch near the top, and home over the top and down; the switch opens the shut gate on the way home,
+   the gate on the spine and a den of creatures.  What lies between the way out and the switch is one of SHAPES, never the same one twice in a deck,
+   and the spine widens into a hall here and there, so neither the plan nor the first view is the same from one stage to the next.
+   SHAPES get: s (side), X(d) = column d cells off the spine, zt / zb (top and bottom row), mid (the way-home column), D (the last column before the hull)
+   and dig tools; they return the column of the switch (on row zt). */
+export const SHAPES = {
+  /* a plain ring with a step in it and a chamber or two */
+  ring({ X, zt, zb, mid, D, r, rint, line, room }) {
+    const far = rint(mid + 5, D - 2), jz = rint(zt + 3, zb - 4), kink = rint(2, far - mid - 3);
+    if (r() < 0.6) line([X(mid), zb], [X(mid + kink), zb], [X(mid + kink), zb - 2], [X(far), zb - 2], [X(far), zt]);
+    else line([X(mid), zb], [X(far), zb], [X(far), jz], [X(far - 2), jz], [X(far - 2), zt]);
+    const fx = Math.abs(line.last - X(0));
+    room(fx, zt + 1, rint(2, 3), 2);
+    if (r() < 0.55) room(far, zb - 3, 2, 2);
+    return fx;
+  },
+  /* a broad horseshoe round the sealed reactor block */
+  core({ X, zt, zb, mid, D, line, rect, solid }) {
+    const E = Math.min(D, mid + 11);
+    line([X(mid), zb], [X(mid + 1), zb]);
+    rect(mid + 2, zt, E, zb);
+    solid(mid + 1, zt + 3, E - 4, zb - 3);
+    return mid + 3;
+  },
+  /* an observation dome: a wide oval under glass, nothing overhead but space */
+  dome({ X, zt, zb, mid, D, line, oval, sky, solid }) {
+    const E = Math.min(D, mid + 9), c = (mid + 2 + E) >> 1, m = (zt + zb) >> 1;
+    line([X(mid), zb], [X(c), zb]);
+    oval(mid + 2, zt, E, zb); sky(mid + 2, zt, E, zb);
+    solid(c - 1, m, c - 1, m);
+    return c + 1;
+  },
+  /* three cabins in a zigzag */
+  cabins({ X, zt, zb, mid, D, line, rect }) {
+    const m = (zt + zb) >> 1, E = Math.min(D, mid + 11);
+    rect(mid + 2, zb - 2, mid + 5, zb); rect(E - 3, m - 1, E, m + 1); rect(mid + 2, zt, mid + 5, zt + 2);
+    line([X(mid), zb], [X(mid + 2), zb]);
+    line([X(mid + 5), zb - 1], [X(E - 2), zb - 1], [X(E - 2), m]);
+    line([X(E - 2), m], [X(mid + 4), m], [X(mid + 4), zt + 2]);
+    return mid + 3;
+  },
+  /* a broad gallery out along the hull, windows all the way */
+  gallery({ X, zt, zb, mid, D, line, rect, solid }) {
+    line([X(mid), zb], [X(mid + 1), zb]);
+    rect(mid + 1, zb - 1, D, zb); rect(D - 1, zt, D, zb); rect(mid + 2, zt, D, zt + 1);
+    for (let d = mid + 4; d < D - 2; d += 4) solid(d, zb - 1, d, zb - 1);
+    return mid + 3;
+  },
+  /* a cross-shaped arena: arms to be ambushed from */
+  cross({ X, zt, zb, mid, D, line, rect, solid }) {
+    const E = Math.min(D, mid + 8), c = (mid + 2 + E) >> 1, m = (zt + zb) >> 1;
+    line([X(mid), zb], [X(c), zb]);
+    rect(c - 1, zt, c + 1, zb); rect(mid + 2, m - 2, E, m + 2);
+    solid(c, m, c, m);
+    return c;
+  },
+};
 export function deckFor(n, big) {
   let seed = (n * 92821 + 7) % 2147483647; const r = () => (seed = seed * 48271 % 2147483647) / 2147483647, rint = (a, b) => a + Math.floor(r() * (b - a + 1));
   const sections = n < 10 ? 2 : n < 22 ? 2 + (n % 3 === 1 ? 1 : 0) : 3;
   const W = 33 + 2 * rint(0, 2), cx = (W - 1) / 2, rw = big ? 9 : 4, rh = big ? 7 : 4;
   const hallZ = rh + 2, tops = []; let z = hallZ + 5;
-  const sizes = Array.from({ length: sections }, () => rint(11, 13));
+  const sizes = Array.from({ length: sections }, () => rint(12, 14));
   for (let i = sections - 1; i >= 0; i--) { tops[i] = z; z += sizes[i]; }
   const sz = z + 1, H = sz + 4;
   const rects = { react: { x0: cx - rw, z0: 1, x1: cx + rw, z1: rh }, hall: { x0: cx - 4, z0: hallZ, x1: cx + 4, z1: hallZ + 4 }, spawn: { x0: cx - 2, z0: sz, x1: cx + 2, z1: sz + 2 } };
   const first = r() < 0.5 ? -1 : 1;
-  return route(W, H, rects, ({ line, box, mark, oval, at }) => {
+  // the shapes come off one shuffled ring, so a deck never repeats one and neighbouring stages start on different ones
+  const names = Object.keys(SHAPES), turn = (n * 5) % names.length, order = names.map((_, i) => names[(i + turn) % names.length]);
+  const skies = new Set();
+  const deck = route(W, H, rects, ({ line, box, mark, oval, at }) => {
     const rings = [];
     line([cx, sz], [cx, hallZ + 5]);
     for (let i = 0; i < sections; i++) {
       const s = i % 2 ? -first : first, X = d => cx + s * d;               // d = distance from the spine, on this section's side
-      const zt = tops[i] + 2, zb = tops[i] + sizes[i] - 1, key = 'abc'[i];   // top and bottom row of the ring
-      const mid = rint(5, 7), far = rint(mid + 5, cx - 3), jz = rint(zt + 3, zb - 4), kink = rint(2, far - mid - 3);
-      line([cx, zb], [X(mid), zb]);                                                    // out of the spine
-      if (r() < 0.6) line([X(mid), zb], [X(mid + kink), zb], [X(mid + kink), zb - 2], [X(far), zb - 2], [X(far), zt]);   // a step in the bottom edge
-      else line([X(mid), zb], [X(far), zb], [X(far), jz], [X(far - 2), jz], [X(far - 2), zt]);                          // a step in the far wall
-      const fx = Math.abs(line.last - cx);
-      line([X(fx), zt], [X(mid), zt], [X(mid), zb]);                                   // home over the top and down
-      const room = (d, zz, rx, rz) => { const a = X(d), x0 = Math.max(1, a - rx), x1 = Math.min(W - 2, a + rx); if (r() < 0.6) oval(x0, zz - rz, x1, zz + rz); else box(x0, zz - rz + 1, x1, zz + rz - 1); };
-      room(fx, zt + 1, rint(2, 3), 2);                                                    // the switch chamber
-      if (r() < 0.55) room(rint(mid + 3, far - 2), zt + 1, 2, 2);
-      if (r() < 0.55) room(far, zb - 3, 2, 2);
+      const zt = tops[i] + 2, zb = tops[i] + sizes[i] - 1, key = 'abc'[i];   // top and bottom row of the section
+      const mid = rint(5, 6), D = cx - 1;
+      const span = (d0, d1) => [Math.min(X(d0), X(d1)), Math.max(X(d0), X(d1))];
+      const rect = (d0, z0, d1, z1) => { const [a, b] = span(d0, d1); box(a, z0, b, z1); };
+      const tools = { X, zt, zb, mid, D, r, rint, line, rect,
+        oval: (d0, z0, d1, z1) => { const [a, b] = span(d0, d1); oval(a, z0, b, z1); },
+        solid: (d0, z0, d1, z1) => { const [a, b] = span(d0, d1); for (let zz = z0; zz <= z1; zz++) for (let x = a; x <= b; x++) mark('#', [x, zz]); },
+        sky: (d0, z0, d1, z1) => { const [a, b] = span(d0, d1); for (let zz = z0; zz <= z1; zz++) for (let x = a; x <= b; x++) skies.add(x + ',' + zz); },
+        room: (d, zz, rx, rz) => { const a = X(d), x0 = Math.max(1, a - rx), x1 = Math.min(W - 2, a + rx); if (r() < 0.6) oval(x0, zz - rz, x1, zz + rz); else box(x0, zz - rz + 1, x1, zz + rz - 1); } };
+      const fx = SHAPES[order[i % order.length]](tools);
+      line([X(fx), zt], [X(mid), zt], [X(mid), zb], [cx, zb]);                             // home over the top, down, and back to the spine
+      // the spine opens into a hall where this section joins it: the first view of a stage changes with it
+      const lobby = (n + i * 2) % 4;
+      if (lobby === 1) box(cx - 3, zb - 1, cx + 3, zb + 1);
+      else if (lobby === 2) { box(cx - 3, zb - 1, cx + 3, zb + 1); box(cx - 2, zb - 2, cx + 2, zb + 2); }
+      else if (lobby === 3) { box(cx - 3, zb - 1, cx + 3, zb + 1); for (let zz = zb - 1; zz <= zb + 1; zz++) for (let x = cx - 3; x <= cx + 3; x++) skies.add(x + ',' + zz); }
       mark(key, [cx, zb - 3], [X(mid), zb - 2]);                                          // the shut spine, and the shut way home
       mark(key.toUpperCase(), [X(fx), zt]);
-      rings.push({ X, ds: [far, far - 2], z0: zt + 2, z1: zb - 3 });
+      rings.push({ X, z0: zt + 1, z1: zb - 2, mid });
       if (i < 2 || r() < 0.7) { box(Math.min(X(-1), X(-3)), zb - 5, Math.max(X(-1), X(-3)), zb - 5); mark(key, [X(-1), zb - 5]); mark('m', [X(-2), zb - 5], [X(-3), zb - 5]); }
     }
     let hidden = 0;   // up to two cracked panels per deck, each with a small hidden room behind it (optional: found by looking, worth points)
     for (const g of rings) {
       if (hidden >= 2) break;
       const spots = [];
-      for (const d of g.ds) for (let zz = g.z0; zz <= g.z1; zz++) {
+      for (let d = g.mid + 2; d <= cx - 3; d++) for (let zz = g.z0; zz <= g.z1; zz++) {
         const shut = [-1, 0, 1].every(j => [d + 1, d + 2, d + 3].every(e => at(g.X(e), zz + j) === '#'));
         if (at(g.X(d), zz) === '.' && shut) spots.push([d, zz]);
       }
@@ -198,6 +261,8 @@ export function deckFor(n, big) {
     mark('#', [cx - 2, hallZ + 1], [cx + 2, hallZ + 1], [cx - 2, hallZ + 3], [cx + 2, hallZ + 3]);   // cover in the guard room
     if (big) mark('#', [cx - 5, 3], [cx + 5, 3], [cx - 5, 5], [cx + 5, 5]);
   });
+  deck.layout.sky = [...skies];
+  return deck;
 }
 export const ROUTES = {
   /* 1: one big loop. West, under the start, up the east side to the switch; then straight back and north through the opened door. */

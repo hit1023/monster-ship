@@ -615,6 +615,7 @@ const secrets = [], secretAt = new Set();   // hidden panels: a cracked wall sla
 
 /* ROUTE DECKS: shut gates, the switches that open them, creatures waiting behind a gate, and an authored cracked panel. */
 const ROUTE = !!SD.layout.route, gates = [], switches = [], dens = [];
+const SKY = new Set(SD.layout.sky || []);   // cells with a glass roof
 function loadAscii() {   // a hand-authored map from stages.js
   const rows = SD.layout.rows;
   for (let z = 0; z < MH; z++) for (let x = 0; x < MW; x++) {
@@ -732,20 +733,51 @@ function buildLifts() {
     const wallM = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
     const walls = [-1, 1].map(s => { const w = new THREE.Mesh(new THREE.PlaneGeometry(CS, WH), wallM); w.position.set(s * (h - 0.04), WH / 2, 0); w.rotation.y = -s * Math.PI / 2; w.visible = false; grp.add(w); return w; });
     doors.forEach((d, n) => { for (const x of [-1.25, 1.25]) { const win = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 1.7), wallM); win.position.set(x, 0.15, n ? -0.06 : 0.06); win.rotation.y = n ? Math.PI : 0; d.add(win); } });   // slits: the shaft goes past them
+    const signM = new THREE.MeshBasicMaterial({ map: liftSign(), toneMapped: false });   // readable from far down the corridor
+    for (const n of [1, -1]) { const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.65), signM); sign.position.set(0, WH - 0.55, n * (h + 0.02)); sign.rotation.y = n > 0 ? 0 : Math.PI; grp.add(sign); }
     lifts.push({ cz, grp, doors, walls, tex, wallM, state: 'idle', t: 0, keep: null, key: g.key });
   }
 }
-let liftCard = null, liftBar = null;
-function liftSweep(on) {   // bands of light sliding down over everything: floors going past
-  if (!liftBar) {
-    if (!on) return; liftBar = document.createElement('div'); liftBar.style.cssText = 'position:fixed;inset:0;pointer-events:none;mix-blend-mode:screen;background:repeating-linear-gradient(180deg,transparent 0 240px,rgba(255,226,180,.3) 300px,transparent 330px 420px)'; renderer.domElement.after(liftBar);
-    liftBar.animate([{ backgroundPosition: '0 0' }, { backgroundPosition: '0 840px' }], { duration: 1100, iterations: Infinity });
-  }
-  liftBar.style.display = on ? 'block' : 'none';
+/* The ride covers the whole view: two steel doors meet in the middle, the deck number climbs and chevrons stream upward, then the doors part on the new deck.
+   There is no mistaking it for walking down a corridor. */
+let liftUI = null;
+function liftScreen() {
+  if (liftUI) return liftUI;
+  const css = document.createElement('style');
+  css.textContent = `
+  #liftUI{position:fixed;inset:0;z-index:6;pointer-events:none;overflow:hidden;display:none;font-family:Impact,'Arial Black',sans-serif}
+  #liftUI .leaf{position:absolute;top:0;bottom:0;width:50.5%;transition:transform .55s cubic-bezier(.6,0,.8,.4);
+    background:linear-gradient(90deg,rgba(255,255,255,.05),transparent 40%),repeating-linear-gradient(180deg,#272a31 0 46px,#3d424c 46px 50px,#1a1c21 50px 54px)}
+  #liftUI .leaf.l{left:0;transform:translateX(-102%);border-right:6px solid var(--c)} #liftUI .leaf.r{right:0;transform:translateX(102%);border-left:6px solid var(--c)}
+  #liftUI.shut .leaf{transform:none}
+  #liftUI .leaf::after{content:'';position:absolute;left:0;right:0;bottom:0;height:54px;background:repeating-linear-gradient(135deg,#c99a10 0 28px,#111 28px 56px)}
+  #liftUI .car{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);width:min(440px,86vw);padding:18px 0 22px;text-align:center;background:#07080a;border:4px solid var(--c);
+    box-shadow:0 0 60px var(--c),inset 0 0 40px #000;opacity:0;transition:opacity .25s .35s}
+  #liftUI.shut .car{opacity:1}
+  #liftUI .car b{display:block;font-weight:900;color:var(--c);font-size:30px;letter-spacing:.5em;text-indent:.5em}
+  #liftUI .num{font-size:min(112px,24vw);line-height:1.05;color:#fff;text-shadow:0 0 30px var(--c);letter-spacing:.04em}
+  #liftUI .arrows{height:96px;width:90px;margin:8px auto 0;background:var(--c);
+    -webkit-mask:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='90' height='48'><path d='M6 36 45 10 84 36 84 46 45 20 6 46Z'/></svg>") repeat-y 0 0/90px 48px;
+    mask:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='90' height='48'><path d='M6 36 45 10 84 36 84 46 45 20 6 46Z'/></svg>") repeat-y 0 0/90px 48px;animation:liftUp .5s linear infinite}
+  #liftUI .bar{height:8px;margin:16px 26px 0;background:#23262d} #liftUI .bar i{display:block;height:100%;width:0;background:var(--c)}
+  @keyframes liftUp{from{-webkit-mask-position:0 48px;mask-position:0 48px}to{-webkit-mask-position:0 0;mask-position:0 0}}`;
+  document.head.appendChild(css);
+  liftUI = document.createElement('div'); liftUI.id = 'liftUI';
+  liftUI.innerHTML = '<div class="leaf l"></div><div class="leaf r"></div><div class="car"><b>LIFT</b><div class="num"></div><div class="arrows"></div><div class="bar"><i></i></div></div>';
+  document.body.appendChild(liftUI);
+  return liftUI;
 }
-function liftText(msg) {
-  if (!liftCard) { liftCard = document.createElement('div'); liftCard.style.cssText = "position:fixed;left:0;right:0;top:20%;text-align:center;pointer-events:none;z-index:5;color:#ffd24a;font:900 44px Impact,'Arial Black',sans-serif;letter-spacing:.12em;text-shadow:0 0 18px #000,0 3px 0 #000"; document.body.appendChild(liftCard); }
-  liftCard.textContent = msg;
+function liftShow(colour, deck) {
+  const u = liftScreen(); u.style.setProperty('--c', colour); u.style.display = 'block'; u.querySelector('.num').textContent = 'DECK ' + deck; u.querySelector('.bar i').style.width = '0';
+  void u.offsetWidth; u.classList.add('shut');
+}
+function liftHide() { if (liftUI) { liftUI.classList.remove('shut'); liftUI.style.display = 'none'; } }
+function liftSign() {
+  return canvasTex(512, 128, (x) => {
+    x.fillStyle = '#0b0c0f'; x.fillRect(0, 0, 512, 128); x.strokeStyle = '#ffd24a'; x.lineWidth = 10; x.strokeRect(5, 5, 502, 118);
+    x.fillStyle = '#ffd24a'; x.font = "900 84px Impact, 'Arial Black', sans-serif"; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('LIFT', 256, 68);
+    for (const px of [84, 428]) { x.beginPath(); x.moveTo(px, 32); x.lineTo(px + 40, 90); x.lineTo(px - 40, 90); x.fill(); }
+  });
 }
 function updateLifts(dt) {
   if (state !== 'play') return;
@@ -755,28 +787,28 @@ function updateLifts(dt) {
     if (L.state === 'idle') {
       if (Math.abs(player.pos.x - c.x) < 1.2 && Math.abs(player.pos.z - c.z) < 0.7) {
         L.state = 'closing'; L.t = 0; L.keep = [(L.cz - 1) * MW + CX, (L.cz + 1) * MW + CX].map(k => [k, grid[k]]); for (const [k] of L.keep) grid[k] = 2;
-        for (const d of L.doors) { d.visible = true; d.position.y = WH * 1.5; } sfx.door(); toast('LIFT ENGAGED', 1200);
+        for (const d of L.doors) { d.visible = true; d.position.y = WH * 1.5; } const col = zoneCols[Math.min(i + 1, zoneCols.length - 1)], next = zoneCols[i + 1];
+        liftShow(next ? '#' + col.c.toString(16).padStart(6, '0') : '#dfe6f2', i + 1); sfx.door(); sfx.thud(); camShake = Math.max(camShake, 0.5);
       }
       continue;
     }
     L.t += dt;
     if (L.state === 'closing') {
       const k = Math.min(1, L.t / 0.55); for (const d of L.doors) d.position.y = WH * 1.5 - WH * k * k;
-      if (k >= 1) { L.state = 'ride'; L.t = 0; for (const w of L.walls) w.visible = true; const col = zoneCols[Math.min(i + 1, zoneCols.length - 1)]; L.wallM.color.set(col ? col.c : 0xffd090); liftSweep(true); sfx.thud(); sfx.vent(1); camShake = Math.max(camShake, 0.6); liftText('GOING UP // DECK ' + (i + 2)); }
+      if (k >= 1) { L.state = 'ride'; L.t = 0; for (const w of L.walls) w.visible = true; const col = zoneCols[Math.min(i + 1, zoneCols.length - 1)]; L.wallM.color.set(col ? col.c : 0xffd090); sfx.thud(); sfx.lift(3); camShake = Math.max(camShake, 0.8); }
     } else if (L.state === 'ride') {
-      const k = L.t / 3.2, speed = Math.min(1, k * 4, (1 - k) * 4 + 0.15); L.tex.offset.y += dt * 2.6 * speed; camShake = Math.max(camShake, 0.09);
-      if (Math.random() < dt * 2.2) sfx.creak(0.6);
-      if (k >= 1) { L.state = 'opening'; L.t = 0; for (const w of L.walls) w.visible = false; liftSweep(false); sfx.thud(); sfx.door(); camShake = Math.max(camShake, 0.7); }
+      const k = L.t / 3.2; L.tex.offset.y += dt * 2.6; camShake = Math.max(camShake, 0.16);
+      const u = liftScreen(); u.querySelector('.bar i').style.width = Math.min(100, k * 100) + '%'; u.querySelector('.num').textContent = 'DECK ' + (k < 0.6 ? i + 1 : i + 2);
+      if (k >= 1) { L.state = 'opening'; L.t = 0; for (const w of L.walls) w.visible = false; liftScreen().classList.remove('shut'); sfx.ding(); sfx.door(); camShake = Math.max(camShake, 0.9); }
     } else {
       const k = Math.min(1, L.t / 0.7); for (const d of L.doors) d.position.y = WH * 0.5 + WH * k;
-      if (k >= 1) { L.state = 'done'; for (const d of L.doors) d.visible = false; for (const [k2, v] of L.keep) grid[k2] = v; liftText(''); }
+      if (k >= 1) { L.state = 'done'; for (const d of L.doors) d.visible = false; for (const [k2, v] of L.keep) grid[k2] = v; liftHide(); toast('DECK ' + (i + 2), 1800); }
     }
   }
 }
 function resetLifts() {
   for (const L of lifts) { if (L.keep && L.state !== 'done' && L.state !== 'idle') for (const [k, v] of L.keep) grid[k] = v; L.state = 'idle'; L.keep = null; for (const d of L.doors) d.visible = false; for (const w of L.walls) w.visible = false; }
-  if (liftCard) liftCard.textContent = '';
-  liftSweep(false);
+  liftHide();
 }
 function pressSwitch(w) {
   w.done = true; w.lamp.emissive.setHex(0x30ff70); w.glow.color.setHex(0x30ff70); sfx.swap(); sfx.thud(); camShake = Math.max(camShake, 0.45); addScore(300);
@@ -1087,7 +1119,7 @@ function updateExit(dt) {
 function buildShip() {
   placeExit();
   const mk = () => ({ p: [], n: [], u: [] });
-  const W = mk(), F = mk(), C = mk();
+  const W = mk(), F = mk(), C = mk(), S = mk();   // S = cells under glass
   const quad = (o, a, b, c, d, n, uvs) => {
     for (const i of [0, 1, 2, 0, 2, 3]) { const v = [a, b, c, d][i]; o.p.push(v[0], v[1], v[2]); o.n.push(n[0], n[1], n[2]); o.u.push(uvs[i][0], uvs[i][1]); }
   };
@@ -1108,7 +1140,7 @@ function buildShip() {
       if (INF > 0) { if (INFF.length < 260 && Math.random() < INFQ * 0.16) INFF.push({ x: x0 + CS * (0.2 + Math.random() * 0.6), z: z0 + CS * (0.2 + Math.random() * 0.6) }); if (INFC.length < 320 && Math.random() < INFQ * 0.2) INFC.push({ x: x0 + CS * (0.15 + Math.random() * 0.7), z: z0 + CS * (0.15 + Math.random() * 0.7) }); }
       quad(F, [x0, 0, z1], [x1, 0, z1], [x1, 0, z0], [x0, 0, z0], [0, 1, 0], [[fo, 1], [fo + 0.25, 1], [fo + 0.25, 0], [fo, 0]]);
       const ck = (zone > 0 && mr() < 0.5) || (INF > 0 && mr() < INFQ * 0.75) ? 1 : 0, co = ck / 2;
-      quad(C, [x0, WH, z0], [x1, WH, z0], [x1, WH, z1], [x0, WH, z1], [0, -1, 0], [[co, 0], [co + 0.5, 0], [co + 0.5, 1], [co, 1]]);
+      quad(SKY.has(cx + ',' + cz) ? S : C, [x0, WH, z0], [x1, WH, z0], [x1, WH, z1], [x0, WH, z1], [0, -1, 0], [[co, 0], [co + 0.5, 0], [co + 0.5, 1], [co, 1]]);
     }
   }
   const mkMesh = (o, mat) => {
@@ -1118,6 +1150,17 @@ function buildShip() {
   };
   mkMesh(W, wallMatS); mkMesh(F, floorMatS); mkMesh(C, ceilMatS);
   buildExit(); buildWindows();
+  if (S.p.length && winMats.length) { mkMesh(S, winMats[0]); roofFrames(); }
+}
+/* the ribs that hold the glass up */
+function roofFrames() {
+  const cells = [...SKY].map(k => k.split(',').map(Number)).filter(([x, z]) => G(x, z) === 0), m = new THREE.MeshStandardMaterial({ color: 0x2c2e36, metalness: 0.85, roughness: 0.45 });
+  const im = new THREE.InstancedMesh(new THREE.BoxGeometry(CS, 0.12, 0.14), m, cells.length * 2), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), one = V3(1, 1, 1), up = V3(0, 1, 0);
+  cells.forEach(([x, z], i) => {
+    Q.setFromAxisAngle(up, 0); M.compose(V3((x + 0.5) * CS, WH - 0.05, z * CS), Q, one); im.setMatrixAt(i * 2, M);
+    Q.setFromAxisAngle(up, Math.PI / 2); M.compose(V3(x * CS, WH - 0.05, (z + 0.5) * CS), Q, one); im.setMatrixAt(i * 2 + 1, M);
+  });
+  im.frustumCulled = false; scene.add(im);
 }
 
 /* WINDOWS ON THE HULL (route decks): outer walls look out into space, and what is out there is fixed to the ship, so it tells where you are facing:
@@ -1135,7 +1178,7 @@ function buildWindows() {
   }
   const look = [[[0.42, 0.16, 0.09], [0.86, 0.5, 0.26]], [[0.45, 0.33, 0.17], [0.93, 0.78, 0.48]], [[0.16, 0.14, 0.36], [0.55, 0.62, 0.86]]][(STAGE - 1) % 3];
   const mat = new THREE.ShaderMaterial({
-    toneMapped: false, fog: false, uniforms: { uT: { value: 0 }, uLow: { value: new THREE.Vector3(...look[0]) }, uHigh: { value: new THREE.Vector3(...look[1]) } },
+    toneMapped: false, fog: false, side: THREE.DoubleSide, uniforms: { uT: { value: 0 }, uLow: { value: new THREE.Vector3(...look[0]) }, uHigh: { value: new THREE.Vector3(...look[1]) } },
     vertexShader: 'varying vec3 vW; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
     fragmentShader: `
       uniform float uT; uniform vec3 uLow, uHigh; varying vec3 vW;
@@ -1152,6 +1195,10 @@ function buildWindows() {
         float s = max(dot(d, sun), 0.0); col += vec3(1.0, 0.86, 0.6) * (smoothstep(0.9975, 0.999, s) + pow(s, 60.0) * 0.55);
         float neb = max(dot(d, vec3(0.0, 0.1, -0.995)), 0.0); col += vec3(0.32, 0.1, 0.42) * pow(neb, 3.0) * smoothstep(0.35, 0.8, fbm(d * 5.0)) * 1.5;
         float aft = max(dot(d, vec3(0.0, -0.1, 0.995)), 0.0); col += vec3(0.1, 0.45, 0.9) * pow(aft, 14.0) * (0.55 + 0.1 * sin(uT * 7.0));
+        { vec3 M = normalize(vec3(0.3, 0.82, -0.48)); float md = dot(d, M); float mr = 0.34, mq = md * md - (1.0 - mr * mr);       // a moon hanging over the bow
+          col += uHigh * pow(max(md, 0.0), 9.0) * 0.12;
+          if (md > 0.0 && mq > 0.0) { vec3 mn = normalize(d * (md - sqrt(mq)) - M); float rock = fbm(mn * 6.0), pit = smoothstep(0.55, 0.75, fbm(mn * 14.0)); float lit = max(dot(mn, normalize(vec3(-1.0, 0.25, 0.3))), 0.0);
+            col = mix(uLow, uHigh, rock) * (0.5 + 0.7 * rock - 0.25 * pit) * (0.08 + 1.1 * lit) * smoothstep(0.0, 0.012, mq); } }
         vec3 P = normalize(vec3(1.0, -0.78, 0.0)); float R = 0.8;
         float b = dot(d, P), q = b * b - (1.0 - R * R);
         float limb = sqrt(max(0.0, 1.0 - b * b)) - R;                       // how far the sight line passes outside the planet
@@ -1370,6 +1417,7 @@ function buildDressing() {
   /* fixtures */
   const list = [], colors = [];
   for (const [cx, cz] of openCells) {
+    if (SKY.has(cx + ',' + cz)) continue;
     const zone = zoneOf(cx, cz), key = (cx * 7 + cz * 13) % 3;
     if (!(zone > 0 ? key !== 1 : (cx + cz * 3) % 2 === 0)) continue;
     let r = rr(); if (INF > 0 && r < 0.5 && rr() < INFQ * 0.97) r = 0.6; const type = zone === 2 ? (r < 0.6 ? 'red' : r < 0.75 ? 'white' : 'dead') : (r < 0.5 ? 'white' : r < 0.72 ? 'dead' : 'red');
