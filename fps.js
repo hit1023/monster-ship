@@ -585,10 +585,18 @@ const pillars = [];
    DERELICT SHIP: maze, collision, line of sight, flow field, geometry, dressing
    ========================================================================= */
 const CS = 3.5; let WH = 3.3;
-const TRIAL = (/[?&#]set=(warehouse|ground|final)\b/.exec(location.search + location.hash) || [])[1] || null;   // a try-out of a new setting: fps.html?set=warehouse / ?set=ground / ?set=final (never saved)
-const CUSTOM = customMap() || (TRIAL ? { trial: true, level: TRIAL === 'warehouse' ? 1 : TRIAL === 'ground' ? 4 : FINAL_STAGE } : null);   // a map from the editor (address ends in #custom): played with its own level, never saved as progress
-const STAGE = CUSTOM ? Math.max(1, CUSTOM.level | 0 || 1) : Math.max(1, (+localStorage.getItem('c3d.stage') || 1) | 0), SD = TRIAL ? { ...stageDef(STAGE), set: TRIAL === 'final' ? 'ground' : TRIAL } : CUSTOM ? customDef(CUSTOM) : stageDef(STAGE);
-if (SD.set) WH = TRIAL === 'final' ? 11 : 6.4;   // the warehouse and the open ground are far taller than a ship's corridor
+/* try-outs that are never saved: fps.html#set=warehouse / ground / final, or #try=25 for any stage */
+const HASH = location.search + location.hash, TRYSET = (/[?&#]set=(warehouse|ground|final)\b/.exec(HASH) || [])[1] || null;
+const TRYN = TRYSET === 'warehouse' ? 4 : TRYSET === 'ground' ? 7 : TRYSET === 'final' ? FINAL_STAGE : +(/[?&#]try=(\d+)/.exec(HASH) || [])[1] || 0;
+const CUSTOM = customMap() || (TRYN ? { trial: true, level: TRYN } : null);   // a map from the editor (address ends in #custom): played with its own level, never saved as progress
+const STAGE = CUSTOM ? Math.max(1, CUSTOM.level | 0 || 1) : Math.max(1, (+localStorage.getItem('c3d.stage') || 1) | 0);
+const BASE = TRYN || !CUSTOM ? stageDef(STAGE) : customDef(CUSTOM);
+/* the setting changes with every third deck, between boss fights: ship, warehouse, open ground, and round again; the last fight is under the sky.  Maps from the editor stay aboard. */
+const setFor = n => n >= FINAL_STAGE ? 'ground' : [null, 'warehouse', 'ground'][Math.floor((n - 1) / 3) % 3];
+const SD = { ...BASE, set: BASE.custom ? null : setFor(STAGE) };
+const RUIN = Math.min(2, Math.max(0, Math.floor((STAGE - 1) / 3) - 1) * 2 / 14);   // warehouse and ground: 0 tidy (stages 4-6), a step worse with every third stage, 2 = fallen (from stage 49)
+const RUINB = Math.round(RUIN);
+if (SD.set) WH = STAGE >= FINAL_STAGE ? 11 : 6.4;   // both are far taller than a ship's corridor
 /* INFESTATION: the ship is clean at first and is taken over by the creatures as the stages go on.  0 up to stage 4, full at stage 36 and after.
    The whole scene is rebuilt on every stage (the page reloads), so this one number decides the wall/floor textures, the tints, the fog and the growths. */
 const ROBO = !!SD.robot;   // a machine deck: only robots, and none of the rot
@@ -1324,6 +1332,106 @@ function makeCrew(seed) {
   add(decal(smear, 1.25, 1.5, 0.3), lean * 0.4, 0.78, 0.012);
   return g;
 }
+/* CREW WHO FELL ON THEIR FACE: out on the open floor, lying the way they went down.  Four ways — crawling on with one arm out, thrown flat,
+   curled round the wound with the helmet rolled away, and cut down with the back torn open.  Flat, so they can be walked over. */
+let proneKit = null;
+function proneMats() {
+  if (proneKit) return proneKit;
+  let s = 4211; const r = () => (s = (s * 16807) % 2147483647) / 2147483647, rr = (a, b) => a + r() * (b - a);
+  const suitTex = canvasTex(256, 256, (x, w, h) => {
+    x.fillStyle = '#c8c2b4'; x.fillRect(0, 0, w, h);
+    for (let i = 0; i < 260; i++) { x.fillStyle = ['rgba(138,133,120,.35)', 'rgba(90,74,54,.3)', 'rgba(58,53,45,.18)', 'rgba(150,130,100,.3)'][i % 4]; x.beginPath(); x.ellipse(r() * w, r() * h, 2 + r() * 14, 1 + r() * 8, r() * 3, 0, 7); x.fill(); }
+    for (let i = 0; i < 12; i++) { const px = r() * w, py = r() * h; x.fillStyle = 'rgba(84,8,8,.85)'; x.beginPath(); x.ellipse(px, py, 4 + r() * 14, 3 + r() * 10, r() * 3, 0, 7); x.fill(); for (let k = 0; k < 14; k++) { x.beginPath(); x.arc(px + rr(-26, 26), py + rr(-22, 22), r() * 3, 0, 7); x.fill(); } }
+  });
+  const pool = canvasTex(256, 256, (x) => {
+    const blot = (px, py, rx, ry, a) => { x.fillStyle = `rgba(72,4,6,${a})`; x.beginPath(); for (let k = 0; k <= 16; k++) { const t = k / 16 * 6.283, q = 0.72 + r() * 0.45; x.lineTo(px + Math.cos(t) * rx * q, py + Math.sin(t) * ry * q); } x.fill(); };
+    blot(128, 128, 76, 70, 0.95); blot(104, 160, 40, 50, 0.9); blot(164, 104, 34, 30, 0.9); for (let i = 0; i < 46; i++) blot(rr(20, 236), rr(20, 236), rr(2, 8), rr(2, 7), 0.8);
+  });
+  const trail = canvasTex(128, 512, (x) => {   // dragged along: streaks that thin out behind
+    for (let i = 0; i < 46; i++) { const px = 64 + rr(-30, 30), y0 = rr(0, 300), L = rr(60, 260); x.strokeStyle = `rgba(84,5,7,${rr(0.25, 0.8)})`; x.lineWidth = rr(1, 9); x.beginPath(); x.moveTo(px, y0); x.quadraticCurveTo(px + rr(-18, 18), y0 + L / 2, px + rr(-12, 12), y0 + L); x.stroke(); }
+    const g = x.createLinearGradient(0, 0, 0, 512); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,1)'); x.globalCompositeOperation = 'destination-out'; x.fillStyle = g; x.fillRect(0, 0, 128, 512);
+  });
+  const flat = (map, rough) => new THREE.MeshStandardMaterial({ map, transparent: true, depthWrite: false, roughness: rough, emissive: 0x0c0000, polygonOffset: true, polygonOffsetFactor: -3 });
+  return (proneKit = {
+    suits: [0x5c5850, 0x4c5662, 0x6a5238].map(c => new THREE.MeshStandardMaterial({ map: suitTex, color: c, roughness: 0.85 })),
+    grime: new THREE.MeshStandardMaterial({ color: 0x3c3a34, roughness: 0.75 }), boot: new THREE.MeshStandardMaterial({ color: 0x3a352d, roughness: 0.75 }),
+    visor: new THREE.MeshStandardMaterial({ color: 0x14171a, roughness: 0.12, metalness: 0.7 }), ringM: new THREE.MeshStandardMaterial({ color: 0x4a4640, roughness: 0.45, metalness: 0.7 }),
+    gash: new THREE.MeshStandardMaterial({ color: 0x3a0404, roughness: 0.14, emissive: 0x160000 }), hair: new THREE.MeshStandardMaterial({ color: 0x1c130c, roughness: 0.9 }),
+    pool: flat(pool, 0.08), trail: flat(trail, 0.2),
+  });
+}
+function makeProne(seed, pose) {
+  let s = seed * 7717 + 3; const r = () => (s = (s * 16807) % 2147483647) / 2147483647, rr = (a, b) => a + r() * (b - a);
+  const M = proneMats(), suit = M.suits[(r() * 3) | 0], g = new THREE.Group(), body = new THREE.Group(); g.add(body);
+  const add = (m, x, y, z, rx = 0, ry = 0, rz = 0) => { m.position.set(x, y, z); m.rotation.set(rx, ry, rz); body.add(m); return m; };
+  const lumpy = (rx, ry, rz, mat) => blob(rx, ry, rz, mat, { amp: 0.09, freq: 4.5, ws: 18, hs: 12 });
+  const limb = (a, b, r0, r1, mat) => { const d = b.clone().sub(a), L = d.length(), m = mesh(seedGeo(new THREE.CylinderGeometry(r1, r0, L, 10, 3)), mat); m.position.copy(a).addScaledVector(d, 0.5); m.quaternion.setFromUnitVectors(UP, d.normalize()); body.add(m); add(lumpy(r0, r0 * 0.9, r0, mat), a.x, a.y, a.z); };
+  const P = (x, y, z) => V3(x, y, z), side = r() < 0.5 ? -1 : 1;
+  /* back up: hips, waist, shoulders, pack */
+  add(lumpy(0.2, 0.13, 0.17, suit), 0, 0.14, 0);
+  add(lumpy(0.23, 0.14, 0.26, suit), 0, 0.15, 0.27);
+  add(lumpy(0.28, 0.14, 0.16, suit), 0, 0.15, 0.46);
+  if (pose !== 3) { add(box(0.34, 0.15, 0.42, M.grime), 0.02 * side, 0.33, 0.3, rr(-0.06, 0.06), rr(-0.12, 0.12), rr(-0.12, 0.12)); add(box(0.2, 0.04, 0.16, M.ringM), 0.02 * side, 0.42, 0.34); }
+  add(mesh(new THREE.TorusGeometry(0.11, 0.03, 8, 20), M.ringM), 0, 0.15, 0.62, 0.15);
+  /* the head: helmet on its side, or bare with the helmet rolled off */
+  const turn = side * rr(0.5, 1.1);
+  if (pose === 2) {
+    add(lumpy(0.11, 0.1, 0.12, M.hair), side * 0.03, 0.11, 0.75, 0.1, turn);
+    const h = new THREE.Group(); h.position.set(side * rr(0.55, 0.75), 0.16, rr(0.75, 1.05)); h.rotation.set(rr(-0.4, 0.4), rr(0, 6.3), side * 1.7); body.add(h);
+    h.add(sphere(0.165, suit, 24, 16), mesh(new THREE.SphereGeometry(0.169, 24, 14, Math.PI * 0.14, Math.PI * 0.72, Math.PI * 0.3, Math.PI * 0.42), M.visor, false));
+  } else {
+    const h = new THREE.Group(); h.position.set(side * 0.03, 0.165, 0.79); h.rotation.set(1.25, turn, 0); body.add(h);
+    h.add(sphere(0.165, suit, 24, 16), mesh(new THREE.SphereGeometry(0.169, 24, 14, Math.PI * 0.14, Math.PI * 0.72, Math.PI * 0.3, Math.PI * 0.42), M.visor, false));
+    for (const sd of [1, -1]) { const ear = mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.035, 12), M.ringM); ear.rotation.z = Math.PI / 2; ear.position.x = sd * 0.163; h.add(ear); }
+  }
+  /* arms: shoulder, elbow, wrist for each, by pose */
+  const arms = [
+    [[0.42, 0.09, 0.78], [0.2, 0.06, 1.14]], [[0.4, 0.09, 0.14], [0.36, 0.06, -0.2]],   // 0 one reaching on, one left behind
+    [[0.56, 0.08, 0.5], [0.66, 0.06, 0.86]], [[0.58, 0.08, 0.36], [0.8, 0.06, 0.08]],     // 1 flung wide
+    [[0.4, 0.09, 0.2], [0.08, 0.06, 0.24]], [[0.34, 0.09, 0.58], [0.04, 0.06, 0.5]],      // 2 folded under
+    [[0.5, 0.09, 0.7], [0.28, 0.06, 0.94]], [[0.46, 0.09, 0.62], [0.5, 0.06, 0.98]],      // 3 both up by the head
+  ];
+  [1, -1].forEach((sd, i) => {
+    const [e, w] = arms[pose * 2 + i], sh = P(sd * 0.27, 0.16, 0.47), el = P(sd * e[0] + rr(-0.04, 0.04), e[1], e[2] + rr(-0.05, 0.05)), wr = P(sd * w[0] + rr(-0.04, 0.04), w[1], w[2] + rr(-0.05, 0.05));
+    limb(sh, el, 0.09, 0.072, suit); limb(el, wr, 0.075, 0.05, suit);
+    add(lumpy(0.055, 0.03, 0.075, M.grime), wr.x + (wr.x - el.x) * 0.14, 0.045, wr.z + (wr.z - el.z) * 0.14, 0, Math.atan2(wr.x - el.x, wr.z - el.z));
+  });
+  /* legs: hip, knee, ankle */
+  const legs = [
+    [[0.3, 0.1, -0.42], [0.24, 0.09, -0.9]], [[0.13, 0.1, -0.48], [0.16, 0.09, -0.98]],
+    [[0.34, 0.1, -0.44], [0.55, 0.09, -0.86]], [[0.3, 0.1, -0.46], [0.46, 0.09, -0.92]],
+    [[0.52, 0.11, -0.14], [0.3, 0.09, -0.58]], [[0.1, 0.1, -0.45], [0.18, 0.09, -0.92]],
+    [[0.16, 0.1, -0.46], [0.12, 0.09, -0.96]], [[0.36, 0.11, -0.34], [0.2, 0.09, -0.8]],
+  ];
+  [1, -1].forEach((sd, i) => {
+    const [k, a] = legs[pose * 2 + i], hip = P(sd * 0.11, 0.14, -0.04), kn = P(sd * k[0] + rr(-0.04, 0.04), k[1], k[2] + rr(-0.05, 0.05)), an = P(sd * a[0] + rr(-0.05, 0.05), a[1], a[2] + rr(-0.05, 0.05));
+    limb(hip, kn, 0.122, 0.09, suit); limb(kn, an, 0.092, 0.068, suit);
+    add(lumpy(0.078, 0.07, 0.13, M.boot), an.x, 0.075, an.z - 0.09, 0, sd * rr(0, 0.5));
+  });
+  /* what killed them */
+  if (pose === 3 || pose === 1) for (let i = 0; i < 3; i++) add(blob(0.022, 0.012, 0.17, M.gash, { amp: 0.4, freq: 5, ws: 10, hs: 6 }), -0.1 + i * 0.095, 0.29 - Math.abs(i - 1) * 0.02, 0.27 + i * 0.03, 0, 0.5);
+  const lay = (mat, w, h, x, y, z, rz = 0) => add(new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat), x, y, z, -Math.PI / 2, 0, rz);
+  lay(M.pool, rr(1.2, 1.7), rr(1.2, 1.7), side * rr(0, 0.2), 0.012 + rr(0, 0.003), rr(0.15, 0.45), rr(0, 6.3));
+  if (pose === 0 || pose === 3) lay(M.trail, 0.75, rr(2.2, 3.2), rr(-0.08, 0.08), 0.016, -1.4, Math.PI);
+  body.scale.x = side;
+  g.userData.prone = pose;
+  return g;
+}
+function buildProne() {
+  const want = Math.min(12, 2 + Math.floor(STAGE / 5)), placed = []; let s = STAGE * 6151 + 29; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const inR = (x, z, q, m) => x >= q.x0 - m && x <= q.x1 + m && z >= q.z0 - m && z <= q.z1 + m;
+  const cells = openCells.filter(([x, z]) => !inR(x, z, SPAWN, 0));
+  for (let tries = 0; tries < 300 && placed.length < want && cells.length; tries++) {
+    const [cx, cz] = cells[(r() * cells.length) | 0], x = (cx + 0.5 + (r() - 0.5) * 0.3) * CS, z = (cz + 0.5 + (r() - 0.5) * 0.3) * CS;
+    if (placed.some(q => Math.hypot(q.x - x, q.z - z) < 11) || barrels.some(o => Math.hypot(o.x - x, o.z - z) < 2) || hatches.some(h => Math.hypot(h.g.position.x - x, h.g.position.z - z) < 3) || (dust.crew || []).some(q => Math.hypot(q.x - x, q.z - z) < 3)) continue;
+    // lie along the way that has room, so nothing sticks into a wall
+    const alongX = G(cx - 1, cz) === 0 && G(cx + 1, cz) === 0, alongZ = G(cx, cz - 1) === 0 && G(cx, cz + 1) === 0;
+    const base = alongX && alongZ ? r() * Math.PI * 2 : (alongX ? Math.PI / 2 : 0) + (r() < 0.5 ? Math.PI : 0) + (r() - 0.5) * 0.4;
+    const g = makeProne(STAGE * 53 + placed.length, (placed.length + STAGE) % 4); g.position.set(x, 0, z); g.rotation.y = base; scene.add(g);
+    placed.push({ x, z });
+  }
+  dust.prone = placed;
+}
 function buildCrew() {
   const want = Math.min(16, 1 + Math.floor((STAGE - 1) / 7) + Math.round(HELL * 9)), placed = []; let s = STAGE * 7919 + 11; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
   const inR = (x, z, q, m) => x >= q.x0 - m && x <= q.x1 + m && z >= q.z0 - m && z <= q.z1 + m;
@@ -1592,6 +1700,7 @@ function updateSteam(dt) {
 const trail = [];   // where the player has walked, in world metres (null = a break in the line)
 const _best = [];
 function updateWorld(dt, t) {
+  if (setTick) setTick(dt, t, camera.position);
   // fixtures: colour + flicker, and drive a small pool of real lights from the nearest ones
   let ci = 0; const cam = camera.position;
   for (const f of fixtures) {
@@ -1701,19 +1810,21 @@ function buildInfestation() {
 }
 function infPulse(t) { if (INF <= 0) return; const k = 0.5 + 0.5 * Math.sin(t * 1.5); for (const m of infMats) m.emissiveIntensity = 0.5 + k * 0.7 * INFQ; }
 
+let setTick = null;
 /* the look of a warehouse or ground deck: its own floor, air and light, then the stacks and the sky */
 function buildSet() {
   const inside = SD.set === 'warehouse', map = floorTexture(SD.set);
   floorMatS.map = floorMatS.bumpMap = map; floorMatS.color.set(0xffffff); floorMatS.metalness = inside ? 0.12 : 0; floorMatS.roughness = inside ? 0.62 : 0.95; floorMatS.needsUpdate = true;
-  const bg = new THREE.Color(inside ? 0x0d0d11 : 0x241418); scene.fog = new THREE.FogExp2(bg, inside ? 0.034 : 0.026); scene.background = bg;
+  const bg = new THREE.Color(inside ? [0x0d0d11, 0x100c0c, 0x160a08][RUINB] : [0x241418, 0x2c1610, 0x3a0e08][RUINB]); scene.fog = new THREE.FogExp2(bg, inside ? 0.034 : 0.026); scene.background = bg;
   hemi.color.set(inside ? 0xb8c0d8 : 0x93a4e0); hemi.groundColor.set(inside ? 0x4a3420 : 0x5a3222); hemi.intensity = inside ? 1.7 : WH > 8 ? 2.8 : 1.6;
-  dressSet(SD.set, { scene, camera, MW, MH, CS, WH, G, fixtures, openCells });
+  const fleshy = RUIN > 1.1 ? { geo: blob(1, 0.55, 1, fleshMat, { amp: 0.28, freq: 2.2, ws: 20, hs: 14 }).geometry, mat: fleshMat } : null;
+  setTick = dressSet(SD.set, { scene, camera, MW, MH, CS, WH, G, fixtures, openCells, ruin: RUIN, epic: STAGE >= FINAL_STAGE, flesh: fleshy, progress: Math.min(1, STAGE / FINAL_STAGE) });
 }
 function initWorld() {
   scene.remove(ground); scene.remove(shadowCatcher);
   key.castShadow = false; key.intensity = 0; rimR.intensity = 0; rimB.intensity = 0; underGlow.intensity = 0; underGlow.visible = false;
   { const T = SD.theme, bg = new THREE.Color(T.bg).lerp(new THREE.Color(IP.fog), INFQ * 0.8); scene.fog = new THREE.FogExp2(bg, T.dens * (1 + INFQ * 0.25)); scene.background = bg; scene.environmentIntensity = 0.05; hemi.color.set(T.hemi[0]).lerp(new THREE.Color(IP.hemi), INFQ * 0.75); hemi.groundColor.set(T.hemi[1]).lerp(new THREE.Color(IP.ground), INFQ * 0.75); hemi.intensity = T.hemi[2] * (1 + INFQ * 0.9); }
-  buildMaze(); placeSecrets(); buildShip(); buildInfestation(); buildSecretSlabs(); buildRoute(); buildLifts(); buildDressing(); buildCrew(); buildHell(); if (SD.set) buildSet();
+  buildMaze(); placeSecrets(); buildShip(); buildInfestation(); buildSecretSlabs(); buildRoute(); buildLifts(); buildDressing(); buildCrew(); buildProne(); buildHell(); if (SD.set) buildSet();
   const fl = new THREE.SpotLight(new THREE.Color(0xdfe8ff).lerp(new THREE.Color(INFBLOOD ? 0xffc8b8 : 0xe8f4b8), INFQ * 0.7), 48, 36, 0.5, 0.85, 1.3); fl.position.set(0.12, -0.02, 1.3); fl.target.position.set(0, 0, -6); camera.add(fl); camera.add(fl.target);
   const bf = new THREE.PointLight(0xaab8ff, 7, 11, 1.6); bf.position.set(0, 2.6, 1.4); root.add(bf);
   const bf2 = new THREE.PointLight(0xc8b4ff, 6, 10, 1.6); bf2.position.set(0, 2.4, 0.8); bRoot.add(bf2);

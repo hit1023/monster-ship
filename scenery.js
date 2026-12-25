@@ -85,7 +85,12 @@ function skyTex() {
 
 export function floorTexture(kind) { seed = 11; return kind === 'warehouse' ? concreteAtlas() : dirtAtlas(); }
 
-export function dressSet(kind, { scene, camera, MW, MH, CS, WH, G, fixtures, openCells }) {
+const flameTex = () => tex(128, 128, (x) => { blot(x, 64, 84, 44, 'rgba(255,230,150,1)'); blot(x, 64, 60, 40, 'rgba(255,140,30,.85)'); blot(x, 64, 34, 28, 'rgba(230,60,10,.6)'); });
+const smokeTex = () => tex(128, 128, (x) => { blot(x, 64, 64, 62, 'rgba(70,60,60,.75)'); blot(x, 46, 52, 34, 'rgba(40,34,36,.6)'); });
+const skyRuin = ruin => new THREE.Color(0xffffff).lerp(new THREE.Color(0xff8a6a), ruin / 2);
+
+/* ruin: 0 (tidy) to 2 (fallen), in small steps: fallen cargo, debris and fires grow with it, and past 1.1 the growth arrives.  Returns a tick for the fires. */
+export function dressSet(kind, { scene, camera, MW, MH, CS, WH, G, fixtures, openCells, ruin = 0, epic = false, flesh = null, progress = 0 }) {
   seed = kind === 'warehouse' ? 91 : 173;
   const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3(), col = new THREE.Color();
   const bags = new Map();   // geometry+material -> matrices, drawn as one instanced mesh each
@@ -124,7 +129,8 @@ export function dressSet(kind, { scene, camera, MW, MH, CS, WH, G, fixtures, ope
     const cx = (x + 0.5) * CS, cz = (z + 0.5) * CS, r = rnd(), yaw = ((rnd() * 4) | 0) * Math.PI / 2;
     const thin = (openAt(x, z - 1) && openAt(x, z + 1)) || (openAt(x - 1, z) && openAt(x + 1, z));   // a single row with floor both sides
     if (kind === 'warehouse') {
-      if (thin ? r < 0.72 : r < 0.22) {   // pallet rack: four posts, three shelves of cartons round a dark core
+      if (thin ? r < 0.72 : r < 0.22) {
+        const lost = 0.2 + ruin * 0.26;   // cartons gone, the whole rack emptier the worse it gets   // pallet rack: four posts, three shelves of cartons round a dark core
         put(dark, cx, 2.7, cz, 2.2, 5.4, 2.2);
         for (const sx of [-1, 1]) for (const sz of [-1, 1]) put(orange, cx + sx * (CS / 2 - 0.09), 2.8, cz + sz * (CS / 2 - 0.09), 0.14, 5.6, 0.14);
         for (const y of [0.12, 1.85, 3.6, 5.35]) {
@@ -132,12 +138,14 @@ export function dressSet(kind, { scene, camera, MW, MH, CS, WH, G, fixtures, ope
           for (const s of [-1, 1]) { put(orange, cx, y - 0.03, cz + s * (CS / 2 - 0.07), CS, 0.13, 0.07); put(orange, cx + s * (CS / 2 - 0.07), y - 0.03, cz, 0.07, 0.13, CS); }
           if (y > 5) continue;
           for (const [ux, uz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) for (const t of [-0.8, 0.45]) {
-            if (rnd() < 0.2) continue; const w = rr(0.75, 1.15), h = rr(0.6, 1.4), d = 0.6, off = CS / 2 - 0.12 - d / 2;
-            put(crate, cx + ux * off + (uz ? t + rr(-0.08, 0.2) : 0), y + 0.04 + h / 2, cz + uz * off + (ux ? t + rr(-0.08, 0.2) : 0), ux ? d : w, h, ux ? w : d, rr(-0.06, 0.06), pick([0xffffff, 0xc8b8a0, 0xa0a4b0]));
+            if (rnd() < lost) continue; const w = rr(0.75, 1.15), h = rr(0.6, 1.4), d = 0.6, off = CS / 2 - 0.12 - d / 2;
+            put(crate, cx + ux * off + (uz ? t + rr(-0.08, 0.2) : 0), y + 0.04 + h / 2, cz + uz * off + (ux ? t + rr(-0.08, 0.2) : 0), ux ? d : w, h, ux ? w : d, rr(-0.06 - ruin * 0.25, 0.06 + ruin * 0.25), pick([0xffffff, 0xc8b8a0, 0xa0a4b0]), 0, ruin ? rr(-0.12, 0.12) * ruin : 0);
           }
         }
       } else {   // containers stacked two high, sometimes a third pushed back
-        container(cx, cz, 0, 2.75, yaw); container(cx, cz, 2.75, 2.65, yaw);
+        container(cx, cz, 0, 2.75, yaw);
+        if (rnd() < ruin * 0.22) put(cont, cx + rr(-0.5, 0.5), 3.9, cz + rr(-0.5, 0.5), CS * 0.85, 2.3, CS * 0.85, yaw + rr(-0.5, 0.5), pick(COLORS), rr(-0.3, 0.3), rr(-0.3, 0.3));   // the upper one has slipped
+        else container(cx, cz, 2.75, 2.65, yaw);
         if (rnd() < 0.3) container(cx, cz, 5.4, 1.0, yaw); else for (let n = 0; n < 3; n++) if (rnd() < 0.6) put(crate, cx + rr(-1, 1), 5.4 + 0.42, cz + rr(-1, 1), 0.85, 0.85, 0.85, rr(0, 3), 0xffffff);
       }
     } else {
@@ -173,6 +181,7 @@ export function dressSet(kind, { scene, camera, MW, MH, CS, WH, G, fixtures, ope
     for (let x = 2; x < MW; x += 4) put(steel, x * CS, WH - 0.14, MH * CS / 2, 0.14, 0.14, MH * CS);
     const shade = bag('shade', new THREE.ConeGeometry(0.5, 0.42, 14, 1, true), std({ color: 0x2a2c30, roughness: 0.4, metalness: 0.8, side: THREE.DoubleSide }));
     for (const f of fixtures) {
+      if (rnd() < ruin * 0.22) f.type = 'dead';
       put(dark, f.x, WH - 0.45, f.z, 0.03, 0.9, 0.03); put(shade, f.x, WH - 1.05, f.z, 1, 1, 1);
       put(lamp, f.x, WH - 1.24, f.z, 0.34, 0.05, 0.34, 0, f.type === 'dead' ? 0x222222 : f.type === 'red' ? 0xff3a20 : 0xfff0c8);
     }
@@ -186,14 +195,52 @@ export function dressSet(kind, { scene, camera, MW, MH, CS, WH, G, fixtures, ope
       put(steel, px, 2.3, pz, 0.14, 4.6, 0.14); put(steel, px - ux * 0.22, 4.6, pz - uz * 0.22, ux ? 0.55 : 0.8, 0.22, uz ? 0.55 : 0.8);
       put(lamp, px - ux * 0.46, 4.52, pz - uz * 0.46, 0.6, 0.14, 0.14, ry, ++n % 4 ? 0xfff2d0 : 0xff5030);
     }
-    const sky = new THREE.Mesh(new THREE.SphereGeometry(70, 48, 32), new THREE.MeshBasicMaterial({ map: skyTex(), side: THREE.BackSide, fog: false, depthWrite: false, toneMapped: false }));
+    const sky = new THREE.Mesh(new THREE.SphereGeometry(70, 48, 32), new THREE.MeshBasicMaterial({ map: skyTex(), color: skyRuin(ruin), side: THREE.BackSide, fog: false, depthWrite: false, toneMapped: false }));
     sky.renderOrder = -10; sky.frustumCulled = false; scene.add(sky);
     sky.onBeforeRender = () => sky.matrixWorld.makeTranslation(camera.position.x, camera.position.y, camera.position.z); sky.matrixWorldAutoUpdate = false;
     const under = new THREE.Mesh(new THREE.PlaneGeometry(MW * CS + 60, MH * CS + 60), std({ color: 0x241710, roughness: 1 }));
     under.rotation.x = -Math.PI / 2; under.position.set(MW * CS / 2, -0.03, MH * CS / 2); scene.add(under);
     const moon = new THREE.DirectionalLight(0x9ab0ff, 1.5); moon.position.set(-18, 30, -10); scene.add(moon);
-    const dusk = new THREE.DirectionalLight(0xff7a40, 1.1); dusk.position.set(25, 8, 16); scene.add(dusk);
+    const dusk = new THREE.DirectionalLight(new THREE.Color(0xff7a40).lerp(new THREE.Color(0xff4820), ruin / 2), 1.1 + ruin * 0.6); dusk.position.set(25, 8, 16); scene.add(dusk);
   }
+
+  /* wreckage: flat scraps underfoot, and whole boxes and beams lying where they fell */
+  if (ruin) {
+    const chunk = bag('chunk', cube, std({ color: 0x3a3430, roughness: 0.9, metalness: 0.4 }));
+    for (const [x, z] of openCells) {
+      for (let n = 0; n < ruin * 3; n++) if (rnd() < 0.6) put(chunk, (x + rnd()) * CS, 0.03, (z + rnd()) * CS, rr(0.08, 0.5), rr(0.02, 0.06), rr(0.05, 0.3), rr(0, 6.3), pick([0xffffff, 0xb06030, 0x808890]));
+      const side = [[1, 0], [-1, 0], [0, 1], [0, -1]].find(([ux, uz]) => G(x + ux, z + uz) === 1);
+      if (!side || rnd() > ruin * 0.09) continue;
+      const [ux, uz] = side, px = (x + 0.5) * CS + ux * (CS / 2 - 0.35), pz = (z + 0.5) * CS + uz * (CS / 2 - 0.35);
+      if (rnd() < 0.5) put(steel, px - ux * 0.1, 1.1, pz - uz * 0.1, 0.16, 2.6, 0.16, 0, undefined, uz * 0.45, -ux * 0.45);   // a beam leaning on the wall
+      else put(crate, px, 0.3, pz, 0.7, 0.65, 0.7, rr(0, 3), 0xb09878, rr(-0.5, 0.5), rr(-0.5, 0.5));
+    }
+  }
+  if (flesh) {   // the growth climbs the cargo, above head height and along the floor
+    const b = bag('flesh', flesh.geo, flesh.mat);
+    for (const [x, z] of openCells) for (const [ux, uz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      if (G(x + ux, z + uz) !== 1 || rnd() > (ruin - 1.1) * 0.18) continue;
+      const t = rr(-1.3, 1.3), sc = rr(0.3, 0.9);
+      put(b, (x + 0.5) * CS + ux * CS / 2 + (uz ? t : 0), rnd() < 0.4 ? 0.1 : rr(1.6, 4.2), (z + 0.5) * CS + uz * CS / 2 + (ux ? t : 0), sc, sc * rr(0.5, 1.3), sc * 0.7, ux ? Math.PI / 2 : 0, undefined, rr(-0.4, 0.4));
+    }
+  }
+  const fires = [];
+  if (ruin || epic) {
+    for (const [x, z] of openCells) {
+      const side = [[1, 0], [-1, 0], [0, 1], [0, -1]].find(([ux, uz]) => G(x + ux, z + uz) === 1);
+      if (!side || rnd() > 0.015 + ruin * 0.05) continue;
+      const [ux, uz] = side, f = { x: (x + 0.5) * CS + ux * (CS / 2 - 0.45), z: (z + 0.5) * CS + uz * (CS / 2 - 0.45), ph: rnd() * 9, k: rr(0.7, 1.2) * (0.7 + ruin * 0.28) };
+      if (fires.some(o => Math.hypot(o.x - f.x, o.z - f.z) < 6)) continue;
+      fires.push(f);
+    }
+    const fm = new THREE.SpriteMaterial({ map: flameTex(), blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }), sm = new THREE.SpriteMaterial({ map: smokeTex(), transparent: true, opacity: 0.32, depthWrite: false });
+    for (const f of fires) {
+      f.flames = [0, 1, 2].map(i => { const sp = new THREE.Sprite(fm); scene.add(sp); return sp; });
+      f.smoke = [0, 1, 2].map(i => { const sp = new THREE.Sprite(sm); scene.add(sp); return sp; });
+      put(dark, f.x, 0.05, f.z, 0.9, 0.1, 0.9, rr(0, 3));
+    }
+  }
+  const lights = fires.length ? [0, 1, 2].map(() => { const l = new THREE.PointLight(0xff6a20, 0, 12, 1.5); scene.add(l); return l; }) : [];
 
   for (const b of bags.values()) {
     if (!b.list.length) continue;
@@ -201,4 +248,34 @@ export function dressSet(kind, { scene, camera, MW, MH, CS, WH, G, fixtures, ope
     b.list.forEach((m, i) => { im.setMatrixAt(i, m); if (b.cols[i] !== undefined) im.setColorAt(i, col.set(b.cols[i]).multiplyScalar(b === lamp ? 3 : 1)); });
     im.frustumCulled = false; scene.add(im);
   }
+
+  /* THE LAST DOOR: a pillar of light far to the north, the way on.  From the first open deck it is a thread on the horizon; it widens and brightens all the way to the end. */
+  let beacon = null;
+  if (kind === 'ground') {
+    const shaft = tex(64, 512, (x, W, H) => {
+      const g = x.createLinearGradient(0, 0, W, 0); g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(0.32, 'rgba(90,150,200,1)'); g.addColorStop(0.5, 'rgba(255,255,255,1)'); g.addColorStop(0.68, 'rgba(90,150,200,1)'); g.addColorStop(1, 'rgba(0,0,0,1)');
+      x.fillStyle = g; x.fillRect(0, 0, W, H);
+      const v = x.createLinearGradient(0, 0, 0, H); v.addColorStop(0, 'rgba(0,0,0,1)'); v.addColorStop(0.55, 'rgba(0,0,0,.15)'); v.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = v; x.fillRect(0, 0, W, H);   // dies away upward
+    });
+    const add = o => new THREE.MeshBasicMaterial({ blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false, toneMapped: false, ...o });
+    const wide = 1.2 + progress * progress * 9;
+    beacon = new THREE.Group();
+    const beam = new THREE.Mesh(new THREE.PlaneGeometry(wide, 46), add({ map: shaft, color: new THREE.Color(0xbfe4ff).multiplyScalar(0.8 + progress * 1.2) })); beam.position.y = 22;
+    const glowT = tex(128, 128, (x) => blot(x, 64, 64, 63, 'rgba(190,225,255,.95)'));
+    const halo = new THREE.Mesh(new THREE.PlaneGeometry(wide * 4, wide * 2.4), add({ map: glowT, opacity: 0.35 + progress * 0.45 })); halo.position.y = 1;
+    beacon.add(beam, halo); beacon.traverse(o => { o.frustumCulled = false; }); scene.add(beacon);
+  }
+
+  if (!fires.length && !beacon) return null;
+  const near = [];
+  return (dt, t, eye) => {
+    if (beacon) { beacon.position.set(eye.x, eye.y - 1.6, eye.z - 58); beacon.children[0].scale.x = 1 + Math.sin(t * 1.7) * 0.06; }
+    for (const f of fires) {
+      f.d = (f.x - eye.x) ** 2 + (f.z - eye.z) ** 2;
+      f.flames.forEach((sp, i) => { const w = Math.sin(t * (9 + i * 3) + f.ph + i * 2); sp.position.set(f.x + Math.sin(t * 5 + i * 2.1) * 0.12, (0.28 + i * 0.22) * f.k, f.z + Math.cos(t * 4 + i) * 0.12); sp.scale.set((0.85 - i * 0.18) * f.k, (0.9 - i * 0.12 + w * 0.14) * f.k, 1); });
+      f.smoke.forEach((sp, i) => { const u = (t * 0.22 + i / 3 + f.ph) % 1; sp.position.set(f.x + u * 0.5, 0.9 * f.k + u * 3.2, f.z); sp.scale.setScalar((0.4 + u * 1.5) * f.k * Math.min(1, (1 - u) * 3)); });
+    }
+    near.length = 0; near.push(...fires); near.sort((a, b) => a.d - b.d);
+    lights.forEach((l, i) => { const f = near[i]; if (!f) { l.intensity = 0; return; } l.position.set(f.x, 1.1, f.z); l.intensity = (9 + Math.sin(t * 13 + f.ph) * 2 + Math.sin(t * 7) * 1.5) * f.k; });
+  };
 }

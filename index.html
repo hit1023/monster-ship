@@ -7,7 +7,7 @@
 <meta property="og:site_name" content="MONSTER SHIP">
 <meta property="og:locale" content="ja_JP">
 <meta property="og:title" content="MONSTER SHIP / モンスター・シップ - 遺棄された宇宙船で最後の扉を探せ">
-<meta property="og:description" content="ブラウザですぐ遊べる無料のThree.js製FPS。50以上のデッキ、56体の怪物。最後の扉まで、生きてたどり着けるか。">
+<meta property="og:description" content="ブラウザですぐ遊べる無料のThree.js製FPS。宇宙船、倉庫、地上へと荒廃していく50以上のデッキと、56体の怪物。光の柱の下の最後の扉まで、生きてたどり着けるか。">
 <meta property="og:url" content="https://creature.s-quad.com/">
 <meta property="og:image" content="https://creature.s-quad.com/ogp-card.jpg">
 <meta property="og:image:width" content="1200">
@@ -19,7 +19,7 @@
 <meta name="twitter:description" content="遺棄された宇宙船で最後の扉を探すFPS。ブラウザで遊べる無料のThree.jsゲーム。">
 <meta name="twitter:image" content="https://creature.s-quad.com/ogp-card.jpg">
 <meta name="twitter:image:alt" content="MONSTER SHIP のタイトルと、触手を持つ怪物CREATURE-01">
-<meta name="description" content="MONSTER SHIP / モンスター・シップ。遺棄された宇宙船で最後の扉を探すブラウザFPS。インストール不要、無料。">
+<meta name="description" content="MONSTER SHIP / モンスター・シップ。遺棄された宇宙船から倉庫、地上へ。最後の扉を目指すブラウザFPS。インストール不要、無料。">
 <meta name="theme-color" content="#090806">
 <link rel="canonical" href="https://creature.s-quad.com/">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23090806'/%3E%3Ctext x='16' y='23' text-anchor='middle' font-family='Georgia,serif' font-weight='700' font-size='20' fill='%23e4e98a'%3EM%3C/text%3E%3C/svg%3E">
@@ -143,7 +143,7 @@
   <h1 class="serif"><span>Monster</span><span>Ship</span></h1>
   <div class="jp serif">モンスター・シップ</div>
   <div class="sub serif">— 遺棄された怪物たちを、記録せよ。—</div>
-  <p class="tag">船は沈黙した。それでも暗闇の奥で、何かがまだ生きている。<b>最後の扉</b>を見つけ、見つかる前に脱出せよ。</p>
+  <p class="tag">船は沈黙した。それでも暗闇の奥で、何かがまだ生きている。宇宙船から倉庫、そして地上へ。<b>光の柱</b>の下にある最後の扉まで、進み続けろ。</p>
   <div class="cta">
     <a class="btn p" href="/fps.html"><span>PLAY FPS<br><small>ブラウザで遊ぶ</small></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M4 12h15M13 5l7 7-7 7"/></svg></a>
     <a class="btn g" href="/viewer.html"><span>PLAY 3D<br><small>立体で観察する</small></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M4 12h15M13 5l7 7-7 7"/></svg></a>
@@ -164,19 +164,33 @@
     <div class="sh rv"><h2 class="serif">Brief</h2><span>調査概要 // MISSION BRIEFING</span></div>
     <div class="brief rv">
       <div>
-        <p>舞台は、乗員のいなくなった巨大な宇宙船。入り組んだ通路の先に、<b>鍵のかかった最後の扉</b>が一つだけある。</p>
+        <p>始まりは、乗員のいなくなった巨大な宇宙船。そこから<b>宇宙の倉庫</b>、そして<b>地上</b>へと、舞台は3デッキごとに移り変わる。</p>
         <p>勝利条件は怪物を倒すことではなく、<b>出口にたどり着くこと</b>。ただし扉の前には門番がいる。倒さなければ、扉は開かない。</p>
-        <p>デッキは進むほど深く、構造も色も変わり、船は少しずつ怪物に侵食されていく。</p>
+        <p>進むほど世界は荒廃していく。灯りは消え、荷は崩れ、火の手が上がり、肉が壁を覆う。</p>
+        <p>地上に出れば、遠くに<b>光の柱</b>が見える。最後の扉の場所だ。近づくほど太く、明るくなる。</p>
       </div>
       <table>
         <tr><td>DECKS</td><td><b data-n="50">0</b>+</td></tr>
-        <tr><td>SPECIMENS / 確認個体</td><td><b data-n="19">0</b></td></tr>
-        <tr><td>BOSSES / 門番</td><td><b data-n="7">0</b></td></tr>
+        <tr><td>SPECIMENS / 確認個体</td><td><b data-n="56">0</b></td></tr>
+        <tr><td>BOSSES / 門番</td><td><b data-n="10">0</b></td></tr>
         <tr><td>EXIT / 出口</td><td><b data-n="1">0</b></td></tr>
         <tr><td>MODELS / 3Dモデル</td><td>0 (すべてコードで生成)</td></tr>
         <tr><td>SOUND / 音</td><td>リアルタイム合成</td></tr>
       </table>
     </div>
+
+    <div class="sh rv"><h2 class="serif">Sectors</h2><span>調査区域 // 3デッキごとに切り替わる</span></div>
+    <div class="specs rv" style="margin-bottom:70px">
+      <article class="spec"><div class="im"><img src="specimens/sector-ship.jpg" alt="THE SHIPのゲーム画面" loading="lazy"></div><div class="bd">
+        <div class="no"><span>SECTOR 01</span><u>DECK 1-3</u></div><h3 class="serif">THE SHIP</h3><p>狭い通路と閉じた天井。暗がりと天井から、群れが来る。</p></div></article>
+      <article class="spec"><div class="im"><img src="specimens/sector-warehouse.jpg" alt="WAREHOUSEのゲーム画面" loading="lazy"></div><div class="bd">
+        <div class="no"><span>SECTOR 02</span><u>DECK 4-6</u></div><h3 class="serif">WAREHOUSE</h3><p>荷の棚とコンテナが並ぶ宇宙の倉庫。高い天井の下、射線が通る。</p></div></article>
+      <article class="spec"><div class="im"><img src="specimens/sector-ground.jpg" alt="SURFACEのゲーム画面" loading="lazy"></div><div class="bd">
+        <div class="no"><span>SECTOR 03</span><u>DECK 7-9</u></div><h3 class="serif">SURFACE</h3><p>惑星の浮かぶ空の下の屋外。遠くに立つ光の柱が、行く先を示す。</p></div></article>
+      <article class="spec"><div class="im"><img src="specimens/sector-final.jpg" alt="DRAGON'S HOLDのゲーム画面" loading="lazy"></div><div class="bd">
+        <div class="no"><span>SECTOR 50</span><u class="boss">FINAL</u></div><h3 class="serif">DRAGON'S HOLD</h3><p>赤く染まった地上、光の柱の下。最後の相手が待っている。</p></div></article>
+    </div>
+    <div class="more" style="margin:-52px 0 70px">以降も 宇宙船 → 倉庫 → 地上 を繰り返しながら、荒廃が進んでいく。</div>
 
     <div class="sh rv"><h2 class="serif">Specimen Index</h2><span>標本一覧 // 一部を抜粋</span></div>
     <div class="specs rv" id="specs"></div>
