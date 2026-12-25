@@ -637,14 +637,15 @@ function shutRoute() {
 const nextSwitch = () => switches.find(w => !w.done);
 function buildRoute() {
   if (!ROUTE) return;
+  buildZones();
   const slabM = new THREE.MeshStandardMaterial({ color: 0x34343c, metalness: 0.85, roughness: 0.4 }), hazM = new THREE.MeshStandardMaterial({ color: 0xa88410, roughness: 0.6 }), bodyM = new THREE.MeshStandardMaterial({ color: 0x2b282f, metalness: 0.8, roughness: 0.45 });
   for (const g of gates) {
     const m = new THREE.Group(); m.position.copy(cellCenter(g.cx, g.cz));
     if (G(g.cx - 1, g.cz) !== 1 && G(g.cx + 1, g.cz) !== 1) m.rotation.y = Math.PI / 2;   // the passage runs east-west
     // a barred gate: you see where you are going to be long before you can go there
-    g.lamp = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xff1408, emissiveIntensity: 3 });
+    g.col = (keyCol[g.key] || { c: 0xff1408 }).c; g.lamp = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: g.col, emissiveIntensity: 3 });
     for (let x = -CS / 2 + 0.22; x < CS / 2; x += 0.44) { const bar = box(0.09, WH, 0.09, slabM); bar.position.set(x, WH / 2, 0); m.add(bar); }
-    for (const y of [0.12, 1.15, WH - 0.12]) { const rail = box(CS - 0.02, 0.2, 0.2, y < 0.5 ? hazM : slabM); rail.position.y = y; m.add(rail); }
+    for (const y of [0.12, 1.15, WH - 0.12]) { const rail = box(CS - 0.02, 0.2, 0.2, y < 0.5 ? hazM : slabM); rail.position.y = y; m.add(rail); if (y > 0.5 && y < 2) { const band = box(CS - 0.04, 0.1, 0.24, g.lamp); band.position.y = y + 0.24; band.castShadow = false; m.add(band); const band2 = band.clone(); band2.position.y = y - 0.24; m.add(band2); } }
     for (const s of [-1, 1]) { const l = box(0.7, 0.07, 0.24, g.lamp); l.position.set(s * 0.8, 1.15, 0); l.castShadow = false; m.add(l); }
     scene.add(m); g.mesh = m;
   }
@@ -652,27 +653,147 @@ function buildRoute() {
     const c = cellCenter(w.cx, w.cz), [dx, dz] = dirs4.find(([i, j]) => G(w.cx + i, w.cz + j) === 1) || [0, -1];
     const m = new THREE.Group(); m.position.set(c.x + dx * (CS / 2 - 0.35), 0, c.z + dz * (CS / 2 - 0.35)); m.rotation.y = Math.atan2(-dx, -dz);
     const post = box(0.8, 1.15, 0.45, bodyM); post.position.y = 0.58; m.add(post);
-    w.lamp = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffb020, emissiveIntensity: 3 });
+    w.col = (keyCol[w.key] || { c: 0xffb020 }).c; w.lamp = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: w.col, emissiveIntensity: 3 });
     const pad = box(0.55, 0.3, 0.08, w.lamp); pad.position.set(0, 1.28, 0.1); pad.castShadow = false; m.add(pad);
     const sign = box(0.9, 0.12, 0.06, w.lamp); sign.position.set(0, 2.4, -0.05); sign.castShadow = false; m.add(sign);
     addProp(m.position.x, m.position.z, 0.35); scene.add(m);
-    w.glow = new THREE.PointLight(0xffa018, 22, 15, 1.4); w.glow.position.set(c.x, WH - 0.7, c.z); scene.add(w.glow);   // a landmark: the warm room is the one to reach
+    w.glow = new THREE.PointLight(w.col, 22, 15, 1.4); w.glow.position.set(c.x, WH - 0.7, c.z); scene.add(w.glow);   // a landmark: the warm room is the one to reach
   }
+}
+/* ---- DECK COLOURS: every section of a route deck has its own colour.  The switch you need and the door it opens wear it, so do the lamps,
+   the light strips along the floor and the air itself.  Sections are found by opening the gates one after another from the start. */
+const DECK_COLOURS = [{ name: 'RED', c: 0xff3020 }, { name: 'BLUE', c: 0x2080ff }, { name: 'YELLOW', c: 0xffb400 }];
+const secZone = new Int8Array(MW * MH).fill(-1), zoneCols = [], keyCol = {}, lifts = [];
+const colourOf = i => DECK_COLOURS[(i + STAGE - 1) % DECK_COLOURS.length];
+function buildZones() {
+  const keys = [...new Set(gates.map(g => g.key))].filter(k => switches.some(w => w.key === k)).sort();
+  keys.forEach((k, i) => { keyCol[k] = colourOf(i); zoneCols[i] = keyCol[k]; });
+  const open = new Set();
+  for (let i = 0; i <= keys.length; i++) {
+    const q = [[CX, SZ]], seen = new Uint8Array(MW * MH); seen[SZ * MW + CX] = 1;
+    while (q.length) {
+      const [x, z] = q.pop(); if (secZone[z * MW + x] < 0) secZone[z * MW + x] = i;
+      for (const [dx, dz] of dirs4) { const a = x + dx, b = z + dz; if (a < 0 || b < 0 || a >= MW || b >= MH || seen[b * MW + a]) continue; const gate = gates.find(g => g.cx === a && g.cz === b); if (grid[b * MW + a] !== 0 && !(gate && open.has(gate.key))) continue; seen[b * MW + a] = 1; q.push([a, b]); }
+    }
+    if (i < keys.length) open.add(keys[i]);
+  }
+  // light strips at the foot of every wall, one batch per colour
+  const geo = new THREE.BoxGeometry(CS * 0.96, 0.07, 0.04), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), one = V3(1, 1, 1);
+  zoneCols.forEach((col, i) => {
+    const at = [];
+    for (let z = 0; z < MH; z++) for (let x = 0; x < MW; x++) if (secZone[z * MW + x] === i) for (const [dx, dz] of dirs4) if (G(x + dx, z + dz) === 1) at.push([x, z, dx, dz]);
+    const mat = new THREE.MeshBasicMaterial({ color: col.c, toneMapped: false }); mat.color.multiplyScalar(1.6);
+    const im = new THREE.InstancedMesh(geo, mat, at.length);
+    at.forEach(([x, z, dx, dz], n) => { Q.setFromAxisAngle(V3(0, 1, 0), dx ? Math.PI / 2 : 0); M.compose(V3((x + 0.5 + dx * 0.49) * CS, 0.14, (z + 0.5 + dz * 0.49) * CS), Q, one); im.setMatrixAt(n, M); });
+    im.frustumCulled = false; scene.add(im);
+  });
+}
+const _fogBase = new THREE.Color(), _fogWant = new THREE.Color(); let fogKept = false;
+function tintDeck(dt) {   // the air takes the colour of the section you are standing in
+  if (!zoneCols.length || !scene.fog) return;
+  if (!fogKept) { fogKept = true; _fogBase.copy(scene.fog.color); }
+  const col = zoneCols[secZone[Math.floor(player.pos.z / CS) * MW + Math.floor(player.pos.x / CS)]];
+  _fogWant.copy(_fogBase); if (col) _fogWant.lerp(new THREE.Color(col.c).multiplyScalar(0.16), 0.75);
+  scene.fog.color.lerp(_fogWant, 1 - Math.exp(-dt * 2.5)); scene.background.copy(scene.fog.color);
+}
+
+/* ---- LIFTS: just past a shut door on the spine.  Step in, the shutters drop, the car climbs to the next deck, the shutters open.
+   The map stays flat: what changes is what you see on the way and the colour you come out into. */
+function shaftTex() {
+  return canvasTex(64, 256, (x) => { x.fillStyle = '#07080a'; x.fillRect(0, 0, 64, 256); x.fillStyle = '#2a2e36'; for (let y = 0; y < 256; y += 64) x.fillRect(0, y, 64, 7); x.fillStyle = '#fff'; x.fillRect(6, 24, 52, 9); x.fillStyle = '#555c66'; x.fillRect(12, 0, 4, 256); x.fillRect(48, 0, 4, 256); });
+}
+function shutterTex(col) {   // painted, not lit: it has to read as a closed shutter at a glance, whatever lamps are around
+  return canvasTex(256, 244, (x) => {
+    x.fillStyle = '#1b1d22'; x.fillRect(0, 0, 256, 244);
+    for (let y = 0; y < 200; y += 20) { x.fillStyle = '#31353d'; x.fillRect(0, y + 2, 256, 14); x.fillStyle = '#454a54'; x.fillRect(0, y + 2, 256, 2); }
+    x.fillStyle = col; x.fillRect(0, 62, 256, 5); x.fillRect(0, 137, 256, 5);
+    x.fillStyle = '#0c0d10'; x.fillRect(58, 72, 140, 60); x.fillStyle = col; x.font = "900 40px Impact, 'Arial Black', sans-serif"; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('LIFT', 128, 104);
+    x.save(); x.beginPath(); x.rect(0, 206, 256, 38); x.clip(); x.fillStyle = '#c99a10'; x.fillRect(0, 206, 256, 38); x.fillStyle = '#111'; for (let i = -2; i < 12; i++) { x.beginPath(); x.moveTo(i * 30, 244); x.lineTo(i * 30 + 15, 244); x.lineTo(i * 30 + 53, 206); x.lineTo(i * 30 + 38, 206); x.fill(); } x.restore();
+  });
+}
+function buildLifts() {
+  const frameM = new THREE.MeshStandardMaterial({ color: 0x55555f, metalness: 0.85, roughness: 0.4 }), hazM = new THREE.MeshBasicMaterial({ color: 0xd8a810 });
+  const taken = (x, z) => [...gates, ...switches].some(o => o.cx === x && o.cz === z);
+  for (const g of gates.filter(g => g.cx === CX).sort((a, b) => b.cz - a.cz)) {
+    let cz = -1;
+    for (let z = g.cz - 1; z >= g.cz - 3; z--) if (!taken(CX, z) && G(CX, z) === 0 && G(CX - 1, z) === 1 && G(CX + 1, z) === 1 && G(CX, z - 1) !== 1 && G(CX, z + 1) !== 1 && !lifts.some(l => Math.abs(l.cz - z) < 3)) { cz = z; break; }
+    if (cz < 0) continue;
+    const grp = new THREE.Group(); grp.position.copy(cellCenter(CX, cz)); scene.add(grp);
+    const h = CS / 2, plate = box(CS - 0.2, 0.04, CS - 0.2, frameM); plate.position.y = 0.02; grp.add(plate);
+    for (const z of [-h + 0.12, h - 0.12]) {
+      const sill = box(CS - 0.1, 0.05, 0.18, hazM); sill.position.set(0, 0.05, z); sill.castShadow = false; grp.add(sill);
+      const head = box(CS - 0.02, 0.35, 0.22, frameM); head.position.set(0, WH - 0.17, z); grp.add(head);
+      const strip = box(CS - 0.6, 0.08, 0.24, hazM); strip.position.set(0, WH - 0.36, z); strip.castShadow = false; grp.add(strip);
+      for (const x of [-h + 0.1, h - 0.1]) { const post = box(0.2, WH, 0.22, frameM); post.position.set(x, WH / 2, z); grp.add(post); }
+    }
+    const to = zoneCols[lifts.length + 1], doorM = new THREE.MeshBasicMaterial({ map: shutterTex(to ? '#' + to.c.toString(16).padStart(6, '0') : '#d8dde6') });
+    const doors = [-h + 0.12, h - 0.12].map(z => { const d = box(CS - 0.05, WH, 0.1, doorM); d.castShadow = d.receiveShadow = false; d.position.set(0, WH * 1.5, z); d.visible = false; grp.add(d); return d; });
+    const tex = shaftTex(); tex.repeat.set(3, 1);
+    const wallM = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
+    const walls = [-1, 1].map(s => { const w = new THREE.Mesh(new THREE.PlaneGeometry(CS, WH), wallM); w.position.set(s * (h - 0.04), WH / 2, 0); w.rotation.y = -s * Math.PI / 2; w.visible = false; grp.add(w); return w; });
+    doors.forEach((d, n) => { for (const x of [-1.25, 1.25]) { const win = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 1.7), wallM); win.position.set(x, 0.15, n ? -0.06 : 0.06); win.rotation.y = n ? Math.PI : 0; d.add(win); } });   // slits: the shaft goes past them
+    lifts.push({ cz, grp, doors, walls, tex, wallM, state: 'idle', t: 0, keep: null, key: g.key });
+  }
+}
+let liftCard = null, liftBar = null;
+function liftSweep(on) {   // bands of light sliding down over everything: floors going past
+  if (!liftBar) {
+    if (!on) return; liftBar = document.createElement('div'); liftBar.style.cssText = 'position:fixed;inset:0;pointer-events:none;mix-blend-mode:screen;background:repeating-linear-gradient(180deg,transparent 0 240px,rgba(255,226,180,.3) 300px,transparent 330px 420px)'; renderer.domElement.after(liftBar);
+    liftBar.animate([{ backgroundPosition: '0 0' }, { backgroundPosition: '0 840px' }], { duration: 1100, iterations: Infinity });
+  }
+  liftBar.style.display = on ? 'block' : 'none';
+}
+function liftText(msg) {
+  if (!liftCard) { liftCard = document.createElement('div'); liftCard.style.cssText = "position:fixed;left:0;right:0;top:20%;text-align:center;pointer-events:none;z-index:5;color:#ffd24a;font:900 44px Impact,'Arial Black',sans-serif;letter-spacing:.12em;text-shadow:0 0 18px #000,0 3px 0 #000"; document.body.appendChild(liftCard); }
+  liftCard.textContent = msg;
+}
+function updateLifts(dt) {
+  if (state !== 'play') return;
+  for (let i = 0; i < lifts.length; i++) {
+    const L = lifts[i], c = L.grp.position;
+    if (L.state === 'done') continue;
+    if (L.state === 'idle') {
+      if (Math.abs(player.pos.x - c.x) < 1.2 && Math.abs(player.pos.z - c.z) < 0.7) {
+        L.state = 'closing'; L.t = 0; L.keep = [(L.cz - 1) * MW + CX, (L.cz + 1) * MW + CX].map(k => [k, grid[k]]); for (const [k] of L.keep) grid[k] = 2;
+        for (const d of L.doors) { d.visible = true; d.position.y = WH * 1.5; } sfx.door(); toast('LIFT ENGAGED', 1200);
+      }
+      continue;
+    }
+    L.t += dt;
+    if (L.state === 'closing') {
+      const k = Math.min(1, L.t / 0.55); for (const d of L.doors) d.position.y = WH * 1.5 - WH * k * k;
+      if (k >= 1) { L.state = 'ride'; L.t = 0; for (const w of L.walls) w.visible = true; const col = zoneCols[Math.min(i + 1, zoneCols.length - 1)]; L.wallM.color.set(col ? col.c : 0xffd090); liftSweep(true); sfx.thud(); sfx.vent(1); camShake = Math.max(camShake, 0.6); liftText('GOING UP // DECK ' + (i + 2)); }
+    } else if (L.state === 'ride') {
+      const k = L.t / 3.2, speed = Math.min(1, k * 4, (1 - k) * 4 + 0.15); L.tex.offset.y += dt * 2.6 * speed; camShake = Math.max(camShake, 0.09);
+      if (Math.random() < dt * 2.2) sfx.creak(0.6);
+      if (k >= 1) { L.state = 'opening'; L.t = 0; for (const w of L.walls) w.visible = false; liftSweep(false); sfx.thud(); sfx.door(); camShake = Math.max(camShake, 0.7); }
+    } else {
+      const k = Math.min(1, L.t / 0.7); for (const d of L.doors) d.position.y = WH * 0.5 + WH * k;
+      if (k >= 1) { L.state = 'done'; for (const d of L.doors) d.visible = false; for (const [k2, v] of L.keep) grid[k2] = v; liftText(''); }
+    }
+  }
+}
+function resetLifts() {
+  for (const L of lifts) { if (L.keep && L.state !== 'done' && L.state !== 'idle') for (const [k, v] of L.keep) grid[k] = v; L.state = 'idle'; L.keep = null; for (const d of L.doors) d.visible = false; for (const w of L.walls) w.visible = false; }
+  if (liftCard) liftCard.textContent = '';
+  liftSweep(false);
 }
 function pressSwitch(w) {
   w.done = true; w.lamp.emissive.setHex(0x30ff70); w.glow.color.setHex(0x30ff70); sfx.swap(); sfx.thud(); camShake = Math.max(camShake, 0.45); addScore(300);
   for (const g of gates) if (g.key === w.key) { grid[g.cz * MW + g.cx] = 0; g.t = 0.001; g.lamp.emissive.setHex(0x30ff70); }
-  toast('SWITCH PULLED // A SEALED DOOR IS OPEN', 2800);
+  toast((keyCol[w.key] ? keyCol[w.key].name + ' SWITCH // THE ' + keyCol[w.key].name + ' DOOR IS OPEN' : 'SWITCH PULLED // A SEALED DOOR IS OPEN'), 2800);
 }
 function updateRoute(dt) {
   if (!ROUTE) return;
+  tintDeck(dt); updateLifts(dt);
   for (const g of gates) if (g.t > 0 && g.mesh.visible) { g.t += dt; g.mesh.position.y = Math.min(WH, g.t * 2.2); if (g.t > 1.6) g.mesh.visible = false; }
   if (state === 'play') for (const w of switches) if (!w.done && Math.hypot((w.cx + 0.5) * CS - player.pos.x, (w.cz + 0.5) * CS - player.pos.z) < 2.1) pressSwitch(w);
 }
 function resetRoute() {
   if (!ROUTE) return;
-  for (const g of gates) { grid[g.cz * MW + g.cx] = 2; g.t = 0; g.mesh.visible = true; g.mesh.position.y = 0; g.lamp.emissive.setHex(0xff1408); }
-  for (const w of switches) { w.done = false; w.lamp.emissive.setHex(0xffb020); w.glow.color.setHex(0xffa018); }
+  for (const g of gates) { grid[g.cz * MW + g.cx] = 2; g.t = 0; g.mesh.visible = true; g.mesh.position.y = 0; g.lamp.emissive.setHex(g.col); }
+  resetLifts();
+  for (const w of switches) { w.done = false; w.lamp.emissive.setHex(w.col); w.glow.color.setHex(w.col); }
 }
 function placeSecrets() {
   if (ROUTE) return;   // authored in the map
@@ -1252,7 +1373,7 @@ function buildDressing() {
     const zone = zoneOf(cx, cz), key = (cx * 7 + cz * 13) % 3;
     if (!(zone > 0 ? key !== 1 : (cx + cz * 3) % 2 === 0)) continue;
     let r = rr(); if (INF > 0 && r < 0.5 && rr() < INFQ * 0.97) r = 0.6; const type = zone === 2 ? (r < 0.6 ? 'red' : r < 0.75 ? 'white' : 'dead') : (r < 0.5 ? 'white' : r < 0.72 ? 'dead' : 'red');
-    const f = { x: (cx + 0.5) * CS, z: (cz + 0.5) * CS, type, flick: type === 'white' && rr() < 0.4, ph: rr() * 20, idx: fixtures.length };
+    const f = { x: (cx + 0.5) * CS, z: (cz + 0.5) * CS, zc: zoneCols[secZone[cz * MW + cx]], type, flick: type === 'white' && rr() < 0.4, ph: rr() * 20, idx: fixtures.length };
     fixtures.push(f);
   }
   const fg = new THREE.BoxGeometry(1.3, 0.07, 0.28);
@@ -1423,12 +1544,13 @@ function updateWorld(dt, t) {
     let k = 0;
     if (f.type === 'white') { k = f.flick ? (Math.sin(t * 31 + f.ph) > -0.1 && Math.sin(t * 7.3 + f.ph * 2) > -0.7 ? 1 : 0.05) : 1; }
     else if (f.type === 'red') k = 0.45 + 0.55 * Math.max(0, Math.sin(t * 2.2 + f.ph));
-    f.k = k; fixMesh.setColorAt(f.idx, _col.set(f.type === 'white' ? (INF > 0 ? IP.lamp : 0xcfe2ff) : f.type === 'red' ? (INF > 0 ? IP.lamp : 0xff2418) : 0x0a0a0a).multiplyScalar(f.type === 'dead' ? 1 : 3.2 * k + 0.1));
+    if (f.zc && f.type !== 'dead') k = f.flick ? k : 1;
+    f.k = k; if (f.zc && f.type !== 'dead') { fixMesh.setColorAt(f.idx, _col.set(f.zc.c).multiplyScalar(3.2 * k + 0.1)); continue; } fixMesh.setColorAt(f.idx, _col.set(f.type === 'white' ? (INF > 0 ? IP.lamp : 0xcfe2ff) : f.type === 'red' ? (INF > 0 ? IP.lamp : 0xff2418) : 0x0a0a0a).multiplyScalar(f.type === 'dead' ? 1 : 3.2 * k + 0.1));
   }
   fixMesh.instanceColor.needsUpdate = true;
   _best.length = 0;
   for (const f of fixtures) { if (f.type === 'dead' || f.k < 0.02) continue; const d = (f.x - cam.x) ** 2 + (f.z - cam.z) ** 2; if (d > 400) continue; let i = _best.length; _best.push(f); f._d = d; while (i > 0 && _best[i - 1]._d > d) { _best[i] = _best[i - 1]; i--; } _best[i] = f; if (_best.length > lightPool.length) _best.pop(); }
-  lightPool.forEach((l, i) => { const f = _best[i]; if (!f) { l.intensity = 0; return; } l.position.set(f.x, WH - 0.5, f.z); l.color.set(INF > 0 ? IP.lampL : f.type === 'white' ? 0xbcd2ff : 0xff2a1a); l.intensity = (f.type === 'white' ? 20 : 15) * f.k; });
+  lightPool.forEach((l, i) => { const f = _best[i]; if (!f) { l.intensity = 0; return; } l.position.set(f.x, WH - 0.5, f.z); l.color.set(f.zc ? f.zc.c : INF > 0 ? IP.lampL : f.type === 'white' ? 0xbcd2ff : 0xff2a1a); l.intensity = (f.zc ? 22 : f.type === 'white' ? 20 : 15) * f.k; });
   if (dust.coreLight) dust.coreLight.intensity = 12 + 5 * Math.sin(t * 1.6) + (gStage === 'mid' ? 0 : 3);
   // door
   if (doorState.open && doorState.mesh.visible) { doorState.t += dt; doorState.mesh.position.y = Math.min(WH, doorState.t * 2.2); if (doorState.t > 1.6) doorState.mesh.visible = false; }
@@ -1466,6 +1588,7 @@ function drawGoal(k) {
   const g = mapGoal(); if (!g) return;
   const x = g.x * k, y = g.z * k, beat = (performance.now() % 900) / 900;
   mapX.save(); mapX.shadowColor = '#000'; mapX.shadowBlur = 3; mapX.strokeStyle = '#ffd24a'; mapX.fillStyle = '#ffd24a';
+  { const w = nextSwitch(); if (w && w.col && Math.hypot((w.cx + 0.5) * CS - g.x, (w.cz + 0.5) * CS - g.z) < 1) mapX.strokeStyle = mapX.fillStyle = '#' + w.col.toString(16).padStart(6, '0'); }
   mapX.lineWidth = 2; mapX.globalAlpha = 1 - beat; mapX.beginPath(); mapX.arc(x, y, 4 + beat * 12, 0, 6.2832); mapX.stroke(); mapX.globalAlpha = 1;
   mapX.beginPath(); mapX.moveTo(x, y - 5); mapX.lineTo(x + 5, y); mapX.lineTo(x, y + 5); mapX.lineTo(x - 5, y); mapX.closePath(); mapX.fill();
   mapX.font = "900 11px Impact, 'Arial Black', sans-serif"; mapX.textAlign = 'center'; mapX.fillText('GO!', x, y < 22 ? y + 18 : y - 9);
@@ -1528,7 +1651,7 @@ function initWorld() {
   scene.remove(ground); scene.remove(shadowCatcher);
   key.castShadow = false; key.intensity = 0; rimR.intensity = 0; rimB.intensity = 0; underGlow.intensity = 0; underGlow.visible = false;
   { const T = SD.theme, bg = new THREE.Color(T.bg).lerp(new THREE.Color(IP.fog), INFQ * 0.8); scene.fog = new THREE.FogExp2(bg, T.dens * (1 + INFQ * 0.25)); scene.background = bg; scene.environmentIntensity = 0.05; hemi.color.set(T.hemi[0]).lerp(new THREE.Color(IP.hemi), INFQ * 0.75); hemi.groundColor.set(T.hemi[1]).lerp(new THREE.Color(IP.ground), INFQ * 0.75); hemi.intensity = T.hemi[2] * (1 + INFQ * 0.9); }
-  buildMaze(); placeSecrets(); buildShip(); buildInfestation(); buildSecretSlabs(); buildRoute(); buildDressing(); buildCrew(); buildHell();
+  buildMaze(); placeSecrets(); buildShip(); buildInfestation(); buildSecretSlabs(); buildRoute(); buildLifts(); buildDressing(); buildCrew(); buildHell();
   const fl = new THREE.SpotLight(new THREE.Color(0xdfe8ff).lerp(new THREE.Color(INFBLOOD ? 0xffc8b8 : 0xe8f4b8), INFQ * 0.7), 48, 36, 0.5, 0.85, 1.3); fl.position.set(0.12, -0.02, 1.3); fl.target.position.set(0, 0, -6); camera.add(fl); camera.add(fl.target);
   const bf = new THREE.PointLight(0xaab8ff, 7, 11, 1.6); bf.position.set(0, 2.6, 1.4); root.add(bf);
   const bf2 = new THREE.PointLight(0xc8b4ff, 6, 10, 1.6); bf2.position.set(0, 2.4, 0.8); bRoot.add(bf2);
@@ -4418,7 +4541,7 @@ const bLegs = [1, -1].map(s => {
 
 /* ----------------------------------------------------------------- state */
 const brute = { asleep: true, hp: Math.round(420 * SM * [1, 1.6, 0.9, 1.2, 1.1][MK]), max: Math.round(420 * SM * [1, 1.6, 0.9, 1.2, 1.1][MK]), dead: false, deathT: 0, deadTime: 0, pos: V3(0, 0, -11), yaw: 0, state: 'approach', t: 0, dur: 1, armIdx: 0,
-                swipeCd: 2.5, chargeCd: 7, chargeDir: V3(), hitDone: false, blend: 0, phase: 0, tilt: BTILT, hip: 0.98, hit: 0, stunT: 0, lungeV: 0 };
+                swipeCd: 2.5, chargeCd: 7, dodgeCd: 1, leapCd: 2.5, spitCd: 2, air: 0, chargeDir: V3(), hitDone: false, blend: 0, phase: 0, tilt: BTILT, hip: 0.98, hit: 0, stunT: 0, lungeV: 0 };
 /* The mid-boss sleeps far from the start, in open floor and out of sight of it (never in front of the player at the start). */
 let _bossHome = null;
 function bossHome() {
@@ -4436,7 +4559,7 @@ function bossHome() {
   return (_bossHome = best || cellCenter(CX, HZ));
 }
 function resetBrute() {
-  Object.assign(brute, { hp: brute.max, dead: false, deathT: 0, deadTime: 0, thud: false, state: 'approach', t: 0, swipeCd: 2.5, chargeCd: 7, blend: 0, hit: 0, hitDone: false });
+  Object.assign(brute, { air: 0, dodgeCd: 1, leapCd: 2.5, spitCd: 2, raged: false, lx: undefined, pvx: 0, pvz: 0, hp: brute.max, dead: false, deathT: 0, deadTime: 0, thud: false, state: 'approach', t: 0, swipeCd: 2.5, chargeCd: 7, blend: 0, hit: 0, hitDone: false });
   { const hc = bossHome(); brute.pos.set(hc.x, 0, hc.z); } brute.asleep = true; brute.yaw = Math.PI; bRoot.visible = true; gStage = 'mid'; boss.dormant = true; root.visible = false; worm.g.visible = false; worm.warn.visible = false; ma.g.visible = false; ma.warn.visible = false;
   $('bossName').textContent = MIDNAME;
 }
@@ -6160,6 +6283,32 @@ function poseWarden(dt, t) {
 }
 
 /* -------------------------------------------------------------------- AI */
+/* How each mid-boss fights (index = MK).  weave: how far it swings off the straight line.  dodge: sidesteps out of your sights.
+   leap: jumps to where you are going.  spit: acid fan from range (how many gobs).  circle: after a swipe it slips round your flank instead of standing there. */
+const MID_WAYS = [
+  { weave: 0.75, dodge: 2.4, leap: true,  spit: 0, circle: true },    // BRUTE
+  { weave: 0.25, dodge: 0,   leap: false, spit: 5, circle: false },   // GORGER: too heavy to move, so it covers the floor in acid
+  { weave: 0.9,  dodge: 1.8, leap: true,  spit: 0, circle: true },    // PALE THING (only while it can hear you)
+  { weave: 1.05, dodge: 1.3, leap: true,  spit: 0, circle: true },    // SKIN-WALKER
+  { weave: 0.9,  dodge: 1.6, leap: false, spit: 3, circle: true },    // BUTTERFLY
+];
+function midSpit(B, n, lead) {
+  const tx = player.pos.x + (B.pvx || 0) * lead, tz = player.pos.z + (B.pvz || 0) * lead, base = Math.atan2(tx - B.pos.x, tz - B.pos.z);
+  for (let i = 0; i < n; i++) {
+    const a = base + (i - (n - 1) / 2) * 0.17, m = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), acidM); m.position.set(B.pos.x + Math.sin(a) * 1.1, 1.5, B.pos.z + Math.cos(a) * 1.1);
+    const d = Math.max(3, Math.hypot(tx - B.pos.x, tz - B.pos.z));
+    scene.add(m); projectiles.push({ m, v: V3(Math.sin(a), -0.35 / d, Math.cos(a)).normalize().multiplyScalar(12), life: 2.6, dmg: 12, col: 0x40ff70, acid: true });
+  }
+  sfx.spit();
+}
+function midLeapTo(B) {   // where it can land: ahead of the player if that is open floor, else short of them
+  for (const [lead, short] of [[0.55, 1.2], [0.2, 1.6], [0, 2.2]]) {
+    const tx = player.pos.x + (B.pvx || 0) * lead, tz = player.pos.z + (B.pvz || 0) * lead, d = Math.hypot(tx - B.pos.x, tz - B.pos.z) || 1;
+    const x = tx - (tx - B.pos.x) / d * short, z = tz - (tz - B.pos.z) / d * short;
+    if (!solidAt(x, z) && losClear(B.pos.x, B.pos.z, x, z)) return { x, z };
+  }
+  return null;
+}
 function updateBrute(dt) {
   const B = brute;
   B.hit = Math.max(0, B.hit - dt * 6);
@@ -6172,13 +6321,27 @@ function updateBrute(dt) {
   if (!bLos) { steerDir(B.pos, _sd); want = Math.atan2(_sd.x, _sd.z); }
   B.t += dt; B.swipeCd -= dt; B.chargeCd -= dt;
   let move = 0, turn = 3.0;
+  const W = MID_WAYS[MK], angry = B.hp < B.max * 0.5, ease = STAGE < 3 ? 1.5 : 1, quick = angry ? 0.65 : 1;   // the first decks give more breathing room
+  if (dt > 0) { const k = 1 - Math.exp(-dt * 6); B.pvx = lerp(B.pvx || 0, B.lx === undefined ? 0 : clamp((player.pos.x - B.lx) / dt, -9, 9), k); B.pvz = lerp(B.pvz || 0, B.lz === undefined ? 0 : clamp((player.pos.z - B.lz) / dt, -9, 9), k); B.lx = player.pos.x; B.lz = player.pos.z; }
+  B.dodgeCd -= dt; B.leapCd -= dt; B.spitCd -= dt;
+  if (angry && !B.raged && alive) { B.raged = true; toast(MIDNAME + ' IS ENRAGED', 1400); bellow(MID_VOICE[MK] || 1, true); camShake = 0.8; summonCeiling(3); }
+  const fired = shotsF !== B.ds; B.ds = shotsF;
   if (MK === 2) { if (shotsF !== B.ls) { B.ls = shotsF; B.noiseT = 2.4; } B.noiseT = Math.max(0, (B.noiseT || 0) - dt); if (!(B.noiseT > 0)) want = B.yaw + Math.sin(B.t * 0.7) * 0.5; }   // PALE THING is blind: it only follows noise
   if (MK === 1 || MK === 2) B.chargeCd = 99;
   const st = B.state;
   if (st === 'approach') {
     if (alive && dist > 2.8) move = MK === 1 ? 2.0 : MK === 2 ? (B.noiseT > 0 ? 7.0 : 1.1) : MK === 3 ? 4.3 : MK === 4 ? 4.0 : 3.4;
-    if (alive && B.swipeCd <= 0 && dist < 3.4) { B.armIdx = (B.armIdx + 1) % 2; setBruteState('windup', 0.55); }
-    else if (alive && B.chargeCd <= 0 && dist > 6 && bLos) { setBruteState('roar', 0.75); bellow(MID_VOICE[MK] || 1, false); }
+    if (angry) move *= 1.25;
+    const hears = MK !== 2 || B.noiseT > 0;
+    if (bLos && hears && dist > 3.5) { want += Math.sin(B.t * (angry ? 4.6 : 3.2) + B.phase * 0.2) * W.weave; turn = 6; }
+    const aimed = fired && bLos && dist > 3 && (-Math.sin(player.yaw) * -dx - Math.cos(player.yaw) * -dz) / dist > 0.97;   // you are shooting straight at it
+    if (alive && B.swipeCd <= 0 && dist < 3.4) { B.armIdx = (B.armIdx + 1) % 2; setBruteState('windup', angry ? 0.4 : 0.55); }
+    else if (alive && W.dodge && aimed && B.dodgeCd <= 0) {
+      let side = Math.random() < 0.5 ? 1 : -1; const ox = -dz / dist, oz = dx / dist; if (solidAt(B.pos.x + ox * side * 2.4, B.pos.z + oz * side * 2.4)) side = -side;
+      B.chargeDir.set(ox * side, 0, oz * side); setBruteState('dodge', 0.3); B.dodgeCd = W.dodge * ease * quick;
+    } else if (alive && hears && W.leap && B.leapCd <= 0 && dist > 4.5 && dist < 13 && bLos && midLeapTo(B)) { setBruteState('crouch', 0.42); bellow(MID_VOICE[MK] || 1, false); }
+    else if (alive && W.spit && B.spitCd <= 0 && dist > 4.5 && bLos) { setBruteState('spit', 0.6); }
+    else if (alive && B.chargeCd <= 0 && dist > 6 && bLos) { setBruteState('roar', angry ? 0.5 : 0.75); bellow(MID_VOICE[MK] || 1, false); }
   } else if (st === 'windup') {
     turn = 6; if (B.t >= B.dur) setBruteState('swipe', 0.22);
   } else if (st === 'swipe') {
@@ -6188,11 +6351,38 @@ function updateBrute(dt) {
       let da = Math.atan2(dx, dz) - B.yaw; da = Math.atan2(Math.sin(da), Math.cos(da));
       if (alive && dist < (MK === 1 ? 4.6 : 3.9) && Math.abs(da) < 1.0) { hurtPlayer(MK === 1 ? 32 : MK === 2 ? 18 : MK === 4 ? 20 : 22); player.pos.x += Math.sin(B.yaw) * 1.4; player.pos.z += Math.cos(B.yaw) * 1.4; camShake = 0.8; }
     }
-    if (B.t >= B.dur) { setBruteState('recover', 0.5); B.swipeCd = 1.8; }
+    if (B.t >= B.dur) {
+      B.swipeCd = angry ? 1.1 : 1.8;
+      if (W.circle) { const side = Math.random() < 0.5 ? 1 : -1; B.side = solidAt(B.pos.x - dz / dist * side * 2.5, B.pos.z + dx / dist * side * 2.5) ? -side : side; setBruteState('circle', 0.9); }
+      else setBruteState('recover', 0.5);
+    }
+  } else if (st === 'circle') {   // slips round your flank, still facing you, so backing away is not enough
+    turn = 9; move = 0; const ox = -dz / dist * B.side, oz = dx / dist * B.side, back = dist < 4 ? -0.6 : 0.3, sp = angry ? 7 : 5.5;
+    B.pos.x += (ox + dx / dist * back) * sp * dt; B.pos.z += (oz + dz / dist * back) * sp * dt;
+    if (B.t >= B.dur) setBruteState('approach', 1);
+  } else if (st === 'dodge') {
+    turn = 7; B.pos.x += B.chargeDir.x * 9.5 * dt; B.pos.z += B.chargeDir.z * 9.5 * dt;
+    if (B.t >= B.dur) setBruteState('approach', 1);
+  } else if (st === 'spit') {
+    turn = 8; if (!B.hitDone && B.t > 0.45) { B.hitDone = true; midSpit(B, W.spit + (angry ? 2 : 0), 0.45); }
+    if (B.t >= B.dur) { B.spitCd = (MK === 1 ? 3.2 : 4.2) * ease * quick; setBruteState('approach', 1); }
+  } else if (st === 'crouch') {
+    turn = 9; if (B.t >= B.dur) {
+      const to = midLeapTo(B);
+      if (to) { B.from = { x: B.pos.x, z: B.pos.z }; B.to = to; setBruteState('leap', 0.55); sfx.boss(); } else { B.leapCd = 2; setBruteState('approach', 1); }
+    }
+  } else if (st === 'leap') {
+    turn = 4; const k = Math.min(1, B.t / B.dur); B.pos.x = lerp(B.from.x, B.to.x, k); B.pos.z = lerp(B.from.z, B.to.z, k); B.air = Math.sin(k * Math.PI) * 1.1;
+    if (k >= 1) {
+      B.air = 0; sfx.thud(); camShake = 1; spark(V3(B.pos.x, 0.3, B.pos.z), 2.2, 0xffb070);
+      const d = Math.hypot(player.pos.x - B.pos.x, player.pos.z - B.pos.z) || 1;
+      if (alive && d < 3.2) { hurtPlayer(20); player.pos.x += (player.pos.x - B.pos.x) / d * 1.4; player.pos.z += (player.pos.z - B.pos.z) / d * 1.4; }
+      B.leapCd = 5.5 * ease * quick; B.swipeCd = Math.min(B.swipeCd, 0.35); setBruteState('recover', 0.3);
+    }
   } else if (st === 'recover') { turn = 2; if (B.t >= B.dur) setBruteState('approach', 1); }
   else if (st === 'roar') {
     turn = 5; camShake = Math.max(camShake, 0.25);
-    if (B.t >= B.dur) { setBruteState('charge', 1.9); B.chargeDir.set(dx / dist, 0, dz / dist); }
+    if (B.t >= B.dur) { setBruteState('charge', 1.9); B.chargeDir.set(dx + (B.pvx || 0) * 0.4, 0, dz + (B.pvz || 0) * 0.4).normalize(); }   // aims where you are heading
   } else if (st === 'charge') {
     turn = 0.9; move = 9.2;
     B.chargeDir.lerp(V3(dx / dist, 0, dz / dist), 1 - Math.exp(-dt * 1.2)).normalize();
@@ -6209,14 +6399,14 @@ function updateBrute(dt) {
   if (st === 'charge') { B.pos.x += B.chargeDir.x * move * dt; B.pos.z += B.chargeDir.z * move * dt; B.yaw = Math.atan2(B.chargeDir.x, B.chargeDir.z); }
   else if (move > 0) { B.pos.x += Math.sin(B.yaw) * move * dt; B.pos.z += Math.cos(B.yaw) * move * dt; }
   resolve(B.pos, 1.0);
-  B.blend = lerp(B.blend, move > 0 ? (st === 'charge' ? 1 : 0.8) : 0, 1 - Math.exp(-dt * 6));
+  B.blend = lerp(B.blend, move > 0 || st === 'circle' || st === 'dodge' ? (st === 'charge' ? 1 : 0.8) : 0, 1 - Math.exp(-dt * 6));
 }
 
 /* ------------------------------------------------------------------ pose */
 const _bs = V3(), _bt = V3(), _bh = V3();
 function poseBrute(dt, t) {
-  const B = brute, dp = deathPhase(B.deathT), de = dp.fall, rk = dp.roar, st = B.dead && rk > 0.05 ? 'roar' : B.state, mv = B.blend;
-  bRoot.position.set(B.pos.x + (Math.random() - 0.5) * 0.05 * rk, de * 0.35, B.pos.z + (Math.random() - 0.5) * 0.05 * rk); bRoot.rotation.set(0, B.yaw, de * 1.45, 'YXZ');
+  const B = brute, dp = deathPhase(B.deathT), de = dp.fall, rk = dp.roar, st = B.dead && rk > 0.05 ? 'roar' : B.state === 'spit' ? 'roar' : B.state === 'leap' ? 'charge' : B.state === 'crouch' ? 'stun' : B.state, mv = B.blend;
+  bRoot.position.set(B.pos.x + (Math.random() - 0.5) * 0.05 * rk, de * 0.35 + (B.dead ? 0 : B.air || 0), B.pos.z + (Math.random() - 0.5) * 0.05 * rk); bRoot.rotation.set(0, B.yaw, de * 1.45, 'YXZ');
   bRoot.visible = gStage === 'mid' || B.dead;
   if (!bRoot.visible) return;
   { const dd = Math.hypot(B.pos.x - player.pos.x, B.pos.z - player.pos.z); bruteHalo.material.opacity = Math.max(0, Math.min(1, (dd - 6) / 8)) * (B.dead ? 0.3 : 1); bruteGlow.intensity = (B.dead ? 3 : 2.5 + 6.5 * Math.min(1, dd / 12)); }
@@ -6616,7 +6806,7 @@ function glueInit() {}
 window.addEventListener('error', e => { try { toast('ERROR: ' + String(e.message).slice(0, 90), 8000); } catch (_) {} });
 renderer.debug.onShaderError = (gl, prog, vs, fs) => { try { toast('SHADER ERROR (see console)', 10000); } catch (_) {} };
 
-window.__fps = { steam, steamBurst, gates, switches, hellfx, dust, lv, exit: () => ({ EXIT, exitT }), oddities, spawnOdd, wd, ch, mid, brute, dg, fog, damageFog,  secrets, openSecret, bRoot, get gStage() { return gStage; }, hatches, ma, worm, updateWorm, get cineT() { return cineT; }, set cineT(v) { cineT = v; }, get barrels() { return barrels; }, explodeBarrel, renderer, losClear, solidAt, summonCeiling, fireNova, get score() { return score; }, addScore, DIFFS, setDiff, endGame, wst, WEAPONS, switchTo, tryFire, giveAll() { wst.owned.shotgun = wst.owned.plasma = true; wst.ammo.shells = 20; wst.ammo.cells = 60; hudKey = ''; }, bolts, makeLoot, pickups, damageBrute, brute, infected, spawnInfected, killInfected, grid, flow, doorState, pickups, wakeBrute, startMain, resetWorld, get gStage() { return gStage; }, boss, player, skitters, huggers, spawnHugger, INF, sloughs, spawnSlough, shellbacks, spawnShellback, hc, get hugOn() { return hugOn; }, shootPlayer, spawnSkitter, begin, damageBoss, hurtPlayer, get state() { return state; }, camera, scene, CS, MW, MH, cellCenter, HALL, REACT };
+window.__fps = { lifts, secZone, zoneCols, steam, steamBurst, gates, switches, hellfx, dust, lv, exit: () => ({ EXIT, exitT }), oddities, spawnOdd, wd, ch, mid, brute, dg, fog, damageFog,  secrets, openSecret, bRoot, get gStage() { return gStage; }, hatches, ma, worm, updateWorm, get cineT() { return cineT; }, set cineT(v) { cineT = v; }, get barrels() { return barrels; }, explodeBarrel, renderer, losClear, solidAt, summonCeiling, fireNova, get score() { return score; }, addScore, DIFFS, setDiff, endGame, wst, WEAPONS, switchTo, tryFire, giveAll() { wst.owned.shotgun = wst.owned.plasma = true; wst.ammo.shells = 20; wst.ammo.cells = 60; hudKey = ''; }, bolts, makeLoot, pickups, damageBrute, brute, infected, spawnInfected, killInfected, grid, flow, doorState, pickups, wakeBrute, startMain, resetWorld, get gStage() { return gStage; }, boss, player, skitters, huggers, spawnHugger, INF, sloughs, spawnSlough, shellbacks, spawnShellback, hc, get hugOn() { return hugOn; }, shootPlayer, spawnSkitter, begin, damageBoss, hurtPlayer, get state() { return state; }, camera, scene, CS, MW, MH, cellCenter, HALL, REACT };
 
 /* =========================================================================
    SPRITE BAKE  (open fps.html?bake)  -- renders the 3D creatures into 8-direction sprite atlases for the 2D version
