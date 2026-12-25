@@ -1378,31 +1378,39 @@ function steamTex() {
   return new THREE.CanvasTexture(c);
 }
 function steamBurst(leak) {
-  if (!steam.puffs.length) { const map = steamTex(); for (let i = 0; i < 72; i++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map, color: 0xaeb9c2, transparent: true, depthWrite: false, opacity: 0 })); sp.visible = false; scene.add(sp); steam.puffs.push({ sp, age: 9, life: 1, v: new THREE.Vector3() }); } }
-  steam.cur = leak; steam.left = 1.1 + Math.random() * 1.2; steam.acc = 0;
+  if (!steam.puffs.length) { const map = steamTex(); for (let i = 0; i < 200; i++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map, color: 0xaeb9c2, transparent: true, depthWrite: false, opacity: 0 })); sp.visible = false; scene.add(sp); steam.puffs.push({ sp, age: 9, life: 1, v: new THREE.Vector3() }); } }
+  steam.cur = leak; steam.left = 3 + Math.random() * 2; steam.acc = 0;
   const d = Math.hypot(leak.x - player.pos.x, leak.z - player.pos.z); sfx.steam(Math.max(0.15, 1 - d / 18));
 }
 function updateSteam(dt) {
   steam.wait -= dt;
   if (steam.wait <= 0) {
-    steam.wait = 4 + Math.random() * 7;
+    steam.wait = 6 + Math.random() * 6;
     const fx = -Math.sin(camera.rotation.y), fz = -Math.cos(camera.rotation.y), near = [], ahead = [];
-    for (const l of steam.leaks) { const dx = l.x - camera.position.x, dz = l.z - camera.position.z, d = Math.hypot(dx, dz); if (d < 2.5 || d > 15) continue; near.push(l); if ((dx * fx + dz * fz) / d > 0.75) ahead.push(l); }
+    for (const l of steam.leaks) { const dx = l.x - camera.position.x, dz = l.z - camera.position.z, d = Math.hypot(dx, dz); if (d < 2 || d > 10) continue; near.push(l); if ((dx * fx + dz * fz) / d > 0.75) ahead.push(l); }
     const from = ahead.length && Math.random() < 0.8 ? ahead : near; if (from.length) steamBurst(from[Math.random() * from.length | 0]);
   }
   if (steam.left > 0) {
     steam.left -= dt; const l = steam.cur;
-    for (steam.acc += dt * 46; steam.acc >= 1; steam.acc--) {
-      const p = steam.puffs[steam.n++ % steam.puffs.length], sp = 4.6 + Math.random() * 2.4;
-      p.age = 0; p.life = 0.8 + Math.random() * 0.7; p.sp.visible = true; p.sp.position.set(l.x + l.nx * 0.08, l.y - 0.05, l.z + l.nz * 0.08);
-      p.v.set(l.nx * sp * 0.75 + (Math.random() - 0.5) * 0.45, -sp * 0.6 + (Math.random() - 0.5) * 0.35, l.nz * sp * 0.75 + (Math.random() - 0.5) * 0.45);
+    for (steam.acc += dt * 62; steam.acc >= 1; steam.acc--) {
+      const p = steam.puffs[steam.n++ % steam.puffs.length], sp = 3.4 + Math.random() * 3.6;
+      p.age = 0; p.life = 2 + Math.random() * 1.3; p.h = 1 + Math.random() * 1.3; p.sp.material.color.set(0xb4bfc8).multiplyScalar(0.55 + Math.random() * 0.55); p.sp.visible = true; p.sp.position.set(l.x + l.nx * 0.08, l.y - 0.05, l.z + l.nz * 0.08);
+      p.v.set(l.nx * sp * 0.75 + (Math.random() - 0.5) * 1.3, -sp * 0.55, l.nz * sp * 0.75 + (Math.random() - 0.5) * 1.3);
     }
   }
+  let haze = 0;   // how thick it is right at the eyes
   for (const p of steam.puffs) {
     if (!p.sp.visible) continue; p.age += dt; const k = p.age / p.life; if (k >= 1) { p.sp.visible = false; continue; }
-    p.v.multiplyScalar(1 - Math.min(0.5, dt * 2.4)); p.v.y += dt * 1.3; p.sp.position.addScaledVector(p.v, dt); p.sp.position.y = Math.max(0.15, p.sp.position.y);
-    const size = 0.07 + k * k * 0.5 + k * 0.6; p.sp.scale.set(size, size, 1); p.sp.material.opacity = 0.34 * Math.min(1, k * 9) * (1 - k) ** 1.3; p.sp.material.rotation += dt * 0.7;
+    // shoots out of the joint, slows, then hangs in a cloud around head height
+    const drag = 1 - Math.min(0.5, dt * 1.9); p.v.x *= drag; p.v.z *= drag; p.v.y = lerp(p.v.y, (p.h - p.sp.position.y) * 1.8, Math.min(1, dt * 3));
+    p.sp.position.addScaledVector(p.v, dt);
+    const size = 0.15 + Math.min(1, k * 2.2) * 1.5 + k * 0.6; p.sp.scale.set(size, size, 1);
+    const q = p.sp.position, c = camera.position, d = Math.hypot(q.x - c.x, q.y - c.y, q.z - c.z), o = 0.52 * Math.min(1, k * 12) * Math.min(1, (1 - k) * 1.8);
+    p.sp.material.opacity = o * clamp((d - 0.25) / 0.9, 0, 1); p.sp.material.rotation += dt * 0.5;   // a puff on the lens would pop, so it hands over to the veil
+    if (d < size * 0.7) haze += o * (1 - d / (size * 0.7));
   }
+  if (!steam.veil && haze > 0) { const v = steam.veil = document.createElement('div'); v.style.cssText = 'position:fixed;inset:0;pointer-events:none;opacity:0;background:radial-gradient(ellipse at 50% 46%,rgba(196,208,216,.96),rgba(168,180,190,.86) 55%,rgba(120,132,142,.6))'; renderer.domElement.after(v); }
+  if (steam.veil) { steam.haze = lerp(steam.haze || 0, state === 'play' ? clamp(haze * 0.16, 0, 0.82) : 0, 1 - Math.exp(-dt * 5)); steam.veil.style.opacity = steam.haze < 0.01 ? 0 : steam.haze.toFixed(3); }
 }
 
 /* ----------------------------------------------------------- per frame */
@@ -6550,6 +6558,7 @@ const RETIRE = { infected: [7, 13], skitter: [9, 15], cube: [12, 20], slough: [1
 const stillAround = kind => { const r = RETIRE[kind]; return r ? Math.max(0, Math.min(1, (r[1] - STAGE) / (r[1] - r[0]))) : 1; };
 const SUCCESSORS = [['angler', 3], ['drowned', 4], ['mirror', 3], ['gutsnake', 3], ['eggmother', 3], ['hatch', 9], ['tumor', 4], ['wire', 4], ['sandleech', 4], ['rockmaw', 4], ['herd', 9], ['tick', 4], ['swarm', 4], ['dripper', 4], ['lasher', 5], ['stitch', 3], ['rotten', 5], ['splitter', 4], ['crawler', 5], ['bird', 4], ['blister', 4], ['nurse', 6], ['stalker', 6], ['turret', 4], ['crab', 5], ['shellback', 7], ['maw', 5], ['eye', 4], ['fairy', 5], ['hugger', 8], ['slough', 6]];   // newest first
 function resetWorld() {
+  steam.left = 0; steam.haze = 0; steam.wait = 4; for (const p of steam.puffs) p.sp.visible = false; if (steam.veil) steam.veil.style.opacity = 0;
   resetExit(); resetRoute(); grid[DOOR.cz * MW + DOOR.cx] = 2; doorState.open = false; lastDoor = false; doorState.t = 0; doorState.mesh.visible = true; doorState.mesh.position.y = 0;
   for (const b of barrels) if (!b.alive) { b.alive = true; b.hp = 30; b.g.visible = true; addProp(b.x, b.z, 0.4); }
   bossDrops.length = 0; for (const q of goreMarks.splice(0)) { scene.remove(q.m); q.m.material.dispose(); } clearBlood();
