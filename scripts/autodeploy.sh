@@ -15,7 +15,9 @@ sync_site() {
   rsync -a --delete admin/ "$SITE/admin/"   # behind the admin login (see deploy/default.conf); monsters/ lives inside admin/
   rm -rf "$SITE/monsters"
 }
-health() { for _ in $(seq 1 20); do curl -fsS -m 3 http://127.0.0.1:8895/fps.html 2>/dev/null | grep -q "MONSTER SHIP" && curl -fsS -m 3 http://127.0.0.1:8895/stages.js >/dev/null 2>&1 && curl -fsS -m 3 http://127.0.0.1:8895/credits.js >/dev/null 2>&1 && curl -fsS -m 3 http://127.0.0.1:8895/monsters2.js >/dev/null 2>&1 && return 0; sleep 2; done; return 1; }
+# the site holds only the three.js addons someone copied there: a new import that is missing stops the whole game from loading
+addons() { local a; for a in $(cat "$SITE"/*.js | grep -oE "from 'three/addons/[^']+'" | cut -d"'" -f2 | sort -u); do curl -fsS -m 3 -o /dev/null "http://127.0.0.1:8895/node_modules/three/examples/jsm/${a#three/addons/}" || { log "missing $a"; return 1; }; done; }
+health() { addons || return 1; for _ in $(seq 1 20); do curl -fsS -m 3 http://127.0.0.1:8895/fps.html 2>/dev/null | grep -q "MONSTER SHIP" && curl -fsS -m 3 http://127.0.0.1:8895/stages.js >/dev/null 2>&1 && curl -fsS -m 3 http://127.0.0.1:8895/credits.js >/dev/null 2>&1 && curl -fsS -m 3 http://127.0.0.1:8895/monsters2.js >/dev/null 2>&1 && return 0; sleep 2; done; return 1; }
 
 git fetch -q origin main
 OLD=$(git rev-parse HEAD); NEW=$(git rev-parse origin/main)
