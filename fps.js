@@ -9,6 +9,7 @@ import { stageDef, customMap, customDef, FINAL_STAGE } from './stages.js';
 import { runCredits } from './credits.js';
 import { makeBeasts } from './monsters2.js';
 import { scrapBuild, scrapPose, tankBuild, titanBuild } from './robots.js';
+import { dressSet, floorTexture } from './scenery.js';
 
 /* ------------------------------------------------------------------ utils */
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -583,9 +584,11 @@ const pillars = [];
 /* =========================================================================
    DERELICT SHIP: maze, collision, line of sight, flow field, geometry, dressing
    ========================================================================= */
-const CS = 3.5, WH = 3.3;
-const CUSTOM = customMap();   // a map from the editor (address ends in #custom): played with its own level, never saved as progress
-const STAGE = CUSTOM ? Math.max(1, CUSTOM.level | 0 || 1) : Math.max(1, (+localStorage.getItem('c3d.stage') || 1) | 0), SD = CUSTOM ? customDef(CUSTOM) : stageDef(STAGE);
+const CS = 3.5; let WH = 3.3;
+const TRIAL = (/[?&#]set=(warehouse|ground|final)\b/.exec(location.search + location.hash) || [])[1] || null;   // a try-out of a new setting: fps.html?set=warehouse / ?set=ground / ?set=final (never saved)
+const CUSTOM = customMap() || (TRIAL ? { trial: true, level: TRIAL === 'warehouse' ? 1 : TRIAL === 'ground' ? 4 : FINAL_STAGE } : null);   // a map from the editor (address ends in #custom): played with its own level, never saved as progress
+const STAGE = CUSTOM ? Math.max(1, CUSTOM.level | 0 || 1) : Math.max(1, (+localStorage.getItem('c3d.stage') || 1) | 0), SD = TRIAL ? { ...stageDef(STAGE), set: TRIAL === 'final' ? 'ground' : TRIAL } : CUSTOM ? customDef(CUSTOM) : stageDef(STAGE);
+if (SD.set) WH = TRIAL === 'final' ? 11 : 6.4;   // the warehouse and the open ground are far taller than a ship's corridor
 /* INFESTATION: the ship is clean at first and is taken over by the creatures as the stages go on.  0 up to stage 4, full at stage 36 and after.
    The whole scene is rebuilt on every stage (the page reloads), so this one number decides the wall/floor textures, the tints, the fog and the growths. */
 const ROBO = !!SD.robot;   // a machine deck: only robots, and none of the rot
@@ -617,7 +620,7 @@ const secrets = [], secretAt = new Set();   // hidden panels: a cracked wall sla
 
 /* ROUTE DECKS: shut gates, the switches that open them, creatures waiting behind a gate, and an authored cracked panel. */
 const ROUTE = !!SD.layout.route, gates = [], switches = [], dens = [];
-const SKY = new Set(SD.layout.sky || []);   // cells with a glass roof
+const SKY = new Set(SD.set ? [] : SD.layout.sky || []);   // cells with a glass roof
 function loadAscii() {   // a hand-authored map from stages.js
   const rows = SD.layout.rows;
   for (let z = 0; z < MH; z++) for (let x = 0; x < MW; x++) {
@@ -1128,6 +1131,7 @@ function buildShip() {
   for (let cz = 0; cz < MH; cz++) for (let cx = 0; cx < MW; cx++) {
     const v = G(cx, cz), x0 = cx * CS, x1 = x0 + CS, z0 = cz * CS, z1 = z0 + CS, zone = zoneOf(cx, cz);
     if (v === 1) {
+      if (SD.set) continue;   // scenery.js stands containers, racks or rock in this cell instead
       const face = (nx, nz, a, b, c, d) => {
         const r = mr(); let k = zone > 0 ? (r < 0.4 ? 2 : r < 0.6 ? 0 : r < 0.8 ? 1 : 3) : (r < 0.5 ? 0 : r < 0.68 ? 1 : r < 0.82 ? 2 : 3), o = k / 4;
         if (INF > 0) { if (zone === 0 && mr() < INFQ * 0.62) { k = 2; o = 0.5; } if ((zone !== 2 || SD.bossless) && INFW.length < 520 && Math.random() < INFQ * 0.22) INFW.push({ x: (a[0] + c[0]) / 2 + nx * 0.04, z: (a[2] + c[2]) / 2 + nz * 0.04, nx, nz }); }
@@ -1150,8 +1154,8 @@ function buildShip() {
     g.setAttribute('position', new THREE.Float32BufferAttribute(o.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(o.n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(o.u, 2));
     const m = new THREE.Mesh(g, mat); m.receiveShadow = false; scene.add(m); return m;
   };
-  mkMesh(W, wallMatS); mkMesh(F, floorMatS); mkMesh(C, ceilMatS);
-  buildExit(); buildWindows();
+  mkMesh(F, floorMatS); if (!SD.set) { mkMesh(W, wallMatS); mkMesh(C, ceilMatS); }
+  buildExit(); if (!SD.set) buildWindows();
   if (S.p.length && winMats.length) { mkMesh(S, winMats[0]); roofFrames(); }
 }
 /* the ribs that hold the glass up */
@@ -1361,7 +1365,7 @@ function buildHell() {
   const splashT = canvasTex(256, 256, (x) => { for (let i = 0; i < 120; i++) { const a = r() * 6.283, d = r() * r() * 115; blot(x, 128 + Math.cos(a) * d, 90 + Math.sin(a) * d * 0.65, 1 + r() * (d < 34 ? 18 : 5), 1 + r() * (d < 34 ? 16 : 5), 0.9); } for (let i = 0; i < 12; i++) { x.fillStyle = 'rgba(70,3,6,.85)'; x.fillRect(rr(66, 190), rr(70, 110), rr(2, 6), rr(40, 140)); } });
   many(flat(), decalM(poolT), 10 + per(0.6), (m) => { const p = floorSpot(); m.position.set(p.x, 0.014, p.z); m.rotation.y = r() * 6.3; const k = rr(0.6, 1.4 + HELL * 1.4); m.scale.set(k, 1, k); });
   many(flat(), decalM(dragT), 4 + per(0.2), (m) => { const p = floorSpot(); m.position.set(p.x, 0.018, p.z); m.rotation.y = r() * 6.3; m.scale.set(rr(0.6, 1), 1, rr(1.8, 3.2)); });
-  many(new THREE.PlaneGeometry(1, 1), decalM(splashT), 8 + per(0.55), (m) => { const w = wallSpot(); if (!w) return false; m.position.set(w.x + w.n.x * 0.02, rr(0.7, 2.2), w.z + w.n.z * 0.02); m.rotation.y = Math.atan2(w.n.x, w.n.z); const k = rr(0.9, 1.6 + HELL); m.scale.set(k, k, 1); });
+  many(new THREE.PlaneGeometry(1, 1), decalM(splashT), 8 + per(0.55), (m) => { const w = SD.set !== 'ground' && wallSpot(); if (!w) return false; m.position.set(w.x + w.n.x * 0.02, rr(0.7, 2.2), w.z + w.n.z * 0.02); m.rotation.y = Math.atan2(w.n.x, w.n.z); const k = rr(0.9, 1.6 + HELL); m.scale.set(k, k, 1); });
   /* bone heaps, and what hangs from the ceiling */
   if (HELL > 0.2) {
     const boneM2 = new THREE.MeshStandardMaterial({ color: 0x8c7e60, roughness: 0.75 }), holeM = new THREE.MeshStandardMaterial({ color: 0x0a0504, roughness: 0.9 });
@@ -1378,7 +1382,7 @@ function buildHell() {
     many(ribs, boneM2, heaps.length, m => { if (near(m, 0.5, 0.06) === false) return false; m.position.y = 0.1; m.rotation.set(rr(-0.2, 0.2), r() * 6.3, rr(-0.25, 0.25)); });
     const gutM = new THREE.MeshStandardMaterial({ color: 0x561018, roughness: 0.16, emissive: 0x120103 }), meatM = new THREE.MeshStandardMaterial({ color: 0x3a070c, roughness: 0.2, emissive: 0x0c0002 });
     const hang = [0, 1, 2].map(v => { const parts = []; for (let j = 0; j < 3 + v; j++) { const ox = (r() - 0.5) * 0.5, oz = (r() - 0.5) * 0.5, L = rr(0.35, 1.15), pts = [V3(ox, 0, oz), V3(ox + rr(-0.1, 0.1), -L * 0.6, oz + rr(-0.1, 0.1)), V3(ox + rr(0.05, 0.2), -L, oz), V3(ox + rr(0.2, 0.36), -L * rr(0.3, 0.75), oz + rr(-0.1, 0.1))]; parts.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 18, rr(0.018, 0.04), 6)); parts.push(new THREE.SphereGeometry(rr(0.04, 0.09), 8, 6).scale(1, 1.5, 1).translate(ox, -L * 0.5, oz)); } return mergePN(parts); });
-    for (let v = 0; v < 3; v++) many(hang[v], v === 1 ? meatM : gutM, per(0.08), m => { const w = wallSpot(); if (!w) return false; m.position.set(w.x + w.n.x * rr(0.3, 1.1), WH - 0.02, w.z + w.n.z * rr(0.3, 1.1)); m.rotation.y = r() * 6.3; });
+    for (let v = 0; v < 3; v++) many(hang[v], v === 1 ? meatM : gutM, per(0.08), m => { const w = !SD.set && wallSpot(); if (!w) return false; m.position.set(w.x + w.n.x * rr(0.3, 1.1), WH - 0.02, w.z + w.n.z * rr(0.3, 1.1)); m.rotation.y = r() * 6.3; });
   }
   /* fire */
   if (HELL > 0.4) {
@@ -1429,13 +1433,13 @@ function buildDressing() {
   const fg = new THREE.BoxGeometry(1.3, 0.07, 0.28);
   fixMesh = new THREE.InstancedMesh(fg, new THREE.MeshBasicMaterial({ toneMapped: false }), fixtures.length);
   fixtures.forEach((f, i) => { _M.compose(_P.set(f.x, WH - 0.04, f.z), _Q.setFromEuler(_E.set(0, f.idx % 2 ? Math.PI / 2 : 0, 0)), _S.set(1, 1, 1)); fixMesh.setMatrixAt(i, _M); fixMesh.setColorAt(i, new THREE.Color(0.02, 0.02, 0.02)); });
-  fixMesh.instanceMatrix.needsUpdate = true; fixMesh.frustumCulled = false; scene.add(fixMesh);
+  fixMesh.instanceMatrix.needsUpdate = true; fixMesh.frustumCulled = false; scene.add(fixMesh); fixMesh.visible = !SD.set;
   for (let i = 0; i < 4; i++) { const l = new THREE.PointLight(0xffffff, 0, 14, 1.6); scene.add(l); lightPool.push(l); }
 
   /* pipes along the ceiling */
   const pm = [], pg = new THREE.CylinderGeometry(1, 1, 1, 8);
   for (const [cx, cz] of openCells) for (const s of wallSides(cx, cz)) {
-    if (rr() < 0.9) continue; const r = 0.05 + rr() * 0.07, y = WH - 0.25 - rr() * 0.35, off = 0.22 + rr() * 0.12;
+    if (SD.set || rr() < 0.9) continue; const r = 0.05 + rr() * 0.07, y = WH - 0.25 - rr() * 0.35, off = 0.22 + rr() * 0.12;
     const pos = V3(s.p.x + s.n.x * off, y, s.p.z + s.n.z * off); const along = s.ax === 'z' ? V3(0, 0, 1) : V3(1, 0, 0);
     if (s.ax === 'z') pos.z = (cz + 0.5) * CS; else pos.x = (cx + 0.5) * CS;
     pm.push(new THREE.Matrix4().compose(pos, new THREE.Quaternion().setFromUnitVectors(UP, along), V3(r, CS, r)));
@@ -1509,7 +1513,7 @@ function buildDressing() {
   { const inR = (x, z, r, m) => x >= r.x0 - m && x <= r.x1 + m && z >= r.z0 - m && z <= r.z1 + m, taken = new Set();
     const frameM = new THREE.MeshStandardMaterial({ color: 0x2b282f, metalness: 0.8, roughness: 0.5 }), leafM = new THREE.MeshStandardMaterial({ color: 0x3a3a40, metalness: 0.85, roughness: 0.42 }), hazM = new THREE.MeshStandardMaterial({ color: 0xa88410, roughness: 0.6 });
     for (let z = 2; z < MH - 2; z++) for (let x = 2; x < MW - 2; x++) {
-      if (grid[z * MW + x] !== 0 || ((x * 7 + z * 13 + STAGE) % 6) !== 0 || [...switches, ...gates].some(o => Math.abs(o.cx - x) + Math.abs(o.cz - z) < 2)) continue;
+      if (SD.set || grid[z * MW + x] !== 0 || ((x * 7 + z * 13 + STAGE) % 6) !== 0 || [...switches, ...gates].some(o => Math.abs(o.cx - x) + Math.abs(o.cz - z) < 2)) continue;
       if (inR(x, z, HALL, 1) || inR(x, z, SPAWN, 1) || inR(x, z, REACT, 2) || (x === DOOR.cx && z <= DOOR.cz + 4)) continue;
       const alongX = G(x - 1, z) === 0 && G(x + 1, z) === 0 && G(x, z - 1) === 1 && G(x, z + 1) === 1, alongZ = G(x, z - 1) === 0 && G(x, z + 1) === 0 && G(x - 1, z) === 1 && G(x + 1, z) === 1;
       if (!alongX && !alongZ) continue;
@@ -1684,7 +1688,7 @@ function buildInfestation() {
     }
     im.count = n; im.instanceMatrix.needsUpdate = true; scene.add(im);
   }
-  if (INFC.length) {                                                                                     // drips hang from the ceiling
+  if (INFC.length && !SD.set) {                                                                          // drips hang from the ceiling
     const geo = new THREE.ConeGeometry(1, 1, 7); geo.translate(0, -0.5, 0); const im = new THREE.InstancedMesh(geo, slime, INFC.length * 2); let n = 0;
     for (const c of INFC) for (let j = 0; j < 2; j++) { const r = 0.04 + Math.random() * 0.1, len = 0.3 + Math.random() * (0.5 + INFQ * 1.4); P.set(c.x + (Math.random() - 0.5) * 0.5, WH + 0.02, c.z + (Math.random() - 0.5) * 0.5); S.set(r, len, r); Q.identity(); M.compose(P, Q, S); im.setMatrixAt(n++, M); }
     im.count = n; im.instanceMatrix.needsUpdate = true; scene.add(im);
@@ -1697,11 +1701,19 @@ function buildInfestation() {
 }
 function infPulse(t) { if (INF <= 0) return; const k = 0.5 + 0.5 * Math.sin(t * 1.5); for (const m of infMats) m.emissiveIntensity = 0.5 + k * 0.7 * INFQ; }
 
+/* the look of a warehouse or ground deck: its own floor, air and light, then the stacks and the sky */
+function buildSet() {
+  const inside = SD.set === 'warehouse', map = floorTexture(SD.set);
+  floorMatS.map = floorMatS.bumpMap = map; floorMatS.color.set(0xffffff); floorMatS.metalness = inside ? 0.12 : 0; floorMatS.roughness = inside ? 0.62 : 0.95; floorMatS.needsUpdate = true;
+  const bg = new THREE.Color(inside ? 0x0d0d11 : 0x241418); scene.fog = new THREE.FogExp2(bg, inside ? 0.034 : 0.026); scene.background = bg;
+  hemi.color.set(inside ? 0xb8c0d8 : 0x93a4e0); hemi.groundColor.set(inside ? 0x4a3420 : 0x5a3222); hemi.intensity = inside ? 1.7 : WH > 8 ? 2.8 : 1.6;
+  dressSet(SD.set, { scene, camera, MW, MH, CS, WH, G, fixtures, openCells });
+}
 function initWorld() {
   scene.remove(ground); scene.remove(shadowCatcher);
   key.castShadow = false; key.intensity = 0; rimR.intensity = 0; rimB.intensity = 0; underGlow.intensity = 0; underGlow.visible = false;
   { const T = SD.theme, bg = new THREE.Color(T.bg).lerp(new THREE.Color(IP.fog), INFQ * 0.8); scene.fog = new THREE.FogExp2(bg, T.dens * (1 + INFQ * 0.25)); scene.background = bg; scene.environmentIntensity = 0.05; hemi.color.set(T.hemi[0]).lerp(new THREE.Color(IP.hemi), INFQ * 0.75); hemi.groundColor.set(T.hemi[1]).lerp(new THREE.Color(IP.ground), INFQ * 0.75); hemi.intensity = T.hemi[2] * (1 + INFQ * 0.9); }
-  buildMaze(); placeSecrets(); buildShip(); buildInfestation(); buildSecretSlabs(); buildRoute(); buildLifts(); buildDressing(); buildCrew(); buildHell();
+  buildMaze(); placeSecrets(); buildShip(); buildInfestation(); buildSecretSlabs(); buildRoute(); buildLifts(); buildDressing(); buildCrew(); buildHell(); if (SD.set) buildSet();
   const fl = new THREE.SpotLight(new THREE.Color(0xdfe8ff).lerp(new THREE.Color(INFBLOOD ? 0xffc8b8 : 0xe8f4b8), INFQ * 0.7), 48, 36, 0.5, 0.85, 1.3); fl.position.set(0.12, -0.02, 1.3); fl.target.position.set(0, 0, -6); camera.add(fl); camera.add(fl.target);
   const bf = new THREE.PointLight(0xaab8ff, 7, 11, 1.6); bf.position.set(0, 2.6, 1.4); root.add(bf);
   const bf2 = new THREE.PointLight(0xc8b4ff, 6, 10, 1.6); bf2.position.set(0, 2.4, 0.8); bRoot.add(bf2);
@@ -2352,7 +2364,7 @@ function spawnSkitter(c) {
   const s = { g, pos: V3(c.x, 0, c.z), hp: 36, ph: Math.random() * 6.28, speed: 4.2 + Math.random() * 1.4,
               biteCd: 0.4, yaw: 0, lunge: 0, flash: 0, scaleIn: 0, mode: 'floor', h: 0, cl: 0, vy: 0, cdMode: 0,
               hips: [0, 1, 2, 3, 4, 5].map(i => g.getObjectByName('hip' + i)), ups: [0, 1, 2, 3, 4, 5].map(i => g.getObjectByName('up' + i)), jaw: g.getObjectByName('jaw'), dying: 0 };
-  if (Math.random() < 0.6) { s.mode = 'ceil'; s.h = WH; s.cl = 1; s.cdMode = 1.5; }
+  if (SD.set !== 'ground' && Math.random() < 0.6) { s.mode = 'ceil'; s.h = WH; s.cl = 1; s.cdMode = 1.5; }
   g.position.copy(s.pos); g.position.y = s.h; g.scale.setScalar(0.01); scene.add(g); skitters.push(s);
   return s;
 }
@@ -2428,7 +2440,7 @@ function updateSkitters(dt, t) {
     let want = Math.atan2(dx, dz);
     if (alive && dist < 28) {
       s.cdMode -= dt;
-      if (s.mode === 'floor' && dist > 9 && s.cdMode <= 0) s.mode = 'climb';
+      if (SD.set !== 'ground' && s.mode === 'floor' && dist > 9 && s.cdMode <= 0) s.mode = 'climb';
       else if (s.mode === 'ceil' && dist < 4.4 && s.cdMode <= 0) { s.mode = 'drop'; s.vy = 1.5; sfx.squeak(); }
       steerDir(s.pos, _sd); const dirx = _sd.x, dirz = _sd.z, lat = Math.sin(t * 3.2 + s.ph) * 0.3;
       let vx = dirx + -dirz * lat, vz = dirz + dirx * lat; const vl = Math.hypot(vx, vz) || 1; vx /= vl; vz /= vl;
