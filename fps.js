@@ -3269,7 +3269,7 @@ function updateOddities(dt, t) {
     const D = ODD[o.kind], lx = o.pos.x + (D.still === 'wall' ? Math.sin(o.yaw) * 0.45 : 0), lz = o.pos.z + (D.still === 'wall' ? Math.cos(o.yaw) * 0.45 : 0);
     const dx = player.pos.x - o.pos.x, dz = player.pos.z - o.pos.z, dist = Math.hypot(dx, dz) || 1e-3, los = play && dist < 26 && losClear(lx, lz, player.pos.x, player.pos.z);
     if (los && dist < 19) o.awake = true;
-    if (o.kind === 'fairy' && !o.shown && los && dist < 12) { o.shown = true; playMovie('fairy'); }
+    if (ODD_MOVIE[o.kind] && !o.shown && los && dist < 12 && !movie && performance.now() - movieAt > 25000) { o.shown = true; playMovie(ODD_MOVIE[o.kind]); }
     if (o.awake && !o.cried && D.cry && los && dist < 15) { o.cried = true; sfx.cry(D.cry, Math.max(0.35, 1 - dist / 18)); }
     let mv = 0, vx = 0, vz = 0, want = o.yaw;
     if (o.awake && play) {
@@ -4489,8 +4489,10 @@ function begin() {
 /* In-game entrance movies. Each plays once per browser tab, so dying and retrying goes straight back to the fight.
    Click, SPACE or ENTER skips. Anything that stops the video (no codec, a missing file, a stall) just ends it. */
 const MOVIE_SRC = name => 'sprites/movies/' + name + '.mp4', movieCache = {}, movieQueue = [];
-const BOSS_MOVIE = { titan: 'titan', choir: 'choir', warden: 'warden', hellcat: 'hellcat', dragon: 'dragon', levi: 'leviathan' };   // by BK
-const MID_MOVIE = { 4: 'butterfly', 5: 'walker' };   // by MK
+const BOSS_MOVIE = { creature: 'creature', worm: 'dune_worm', many: 'many_arm', widow: 'widow', baron: 'grave_baron', titan: 'titan', choir: 'choir', warden: 'warden', hellcat: 'hellcat', dragon: 'dragon', levi: 'leviathan' };   // by BK
+const MID_MOVIE = { 0: 'brute', 4: 'butterfly', 5: 'walker' };   // by MK
+const ODD_MOVIE = { fairy: 'fairy', cube: 'gelatin_cube', maw: 'maw', nurse: 'nurse', bird: 'carrion_bird', blister: 'blister' };   // by oddity kind, on first sight
+let movieAt = -1e9;   // when the last one ended: ordinary monsters leave a breather between their entrances
 function movieSeen(name) { try { return !!sessionStorage.getItem('c3d.mv.' + name); } catch (e) { return false; } }
 function loadMovie(name) { if (!movieCache[name]) { const v = document.createElement('video'); v.preload = 'auto'; v.playsInline = true; v.src = MOVIE_SRC(name); movieCache[name] = v; } return movieCache[name]; }
 function playMovie(name) {
@@ -4499,7 +4501,7 @@ function playMovie(name) {
   try { sessionStorage.setItem('c3d.mv.' + name, '1'); } catch (e) {}
   const v = loadMovie(name), box = $('movie'), born = performance.now(); box.querySelectorAll('video').forEach(o => o.remove()); box.prepend(v); box.className = 'on'; mouseDown = false; duck(true);
   const end = () => {
-    if (!movie || movie.v !== v) return; clearTimeout(movie.timer); movie = null; v.pause(); v.onended = v.onerror = null; duck(false); mouseDown = false;
+    if (!movie || movie.v !== v) return; clearTimeout(movie.timer); movie = null; movieAt = performance.now(); v.pause(); v.onended = v.onerror = null; duck(false); mouseDown = false;
     if (movieQueue.length) { playMovie(movieQueue.shift()); if (movie) return; }
     box.className = 'on out'; setTimeout(() => { if (!movie) { box.className = ''; v.remove(); } }, 320);
   };
@@ -7332,5 +7334,5 @@ if (ROBO) { const sm = $('startMsg'); if (sm) sm.textContent = 'MACHINE DECK. Th
 window.__bot = { step, think: botThink, goal: botGoal, S: botS, cfg: botCfg, get on() { return BOT; } };
 
 if (/credits/.test(location.hash) && !CUSTOM) runCredits({});
-if (!BOT) for (const n of [ROBO && 'scrap', MID_MOVIE[MK], BOSS_MOVIE[BK], TWIN && 'fog', STAGE >= ODD_FROM.fairy && !ROBO && 'fairy']) if (n && !movieSeen(n)) loadMovie(n);
+if (!BOT) for (const n of [ROBO && 'scrap', MID_MOVIE[MK], BOSS_MOVIE[BK], TWIN && 'fog', ...(ROBO ? [] : Object.entries(ODD_MOVIE).filter(([k]) => STAGE >= ODD_FROM[k]).map(([, n]) => n))]) if (n && !movieSeen(n)) loadMovie(n);
 setTimeout(() => document.body.classList.add('fxon'), 500);   // the flashy screens start moving once everything is built
