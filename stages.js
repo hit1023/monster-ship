@@ -214,7 +214,121 @@ export const SHAPES = {
     return c;
   },
 };
+/* DECK KINDS.  Four plans besides the spine: rooms fought one after another, a hub with wings, one huge room, a ring round the reactor.
+   All use the same marks as route(), so gates, switches and colours work the same.  layout.high = [x0, z0, x1, z1, height] for tall rooms (ship decks),
+   layout.cores = solid blocks in a tall room that are lit up as landmarks. */
+function frame(big) {
+  const W = 35, cx = 17, rw = big ? 9 : 4, rh = big ? 7 : 4, hallZ = rh + 2, Y = hallZ + 7;
+  const rects = (sz) => ({ react: { x0: cx - rw, z0: 1, x1: cx + rw, z1: rh }, hall: { x0: cx - 4, z0: hallZ, x1: cx + 4, z1: hallZ + 4 }, spawn: { x0: cx - 2, z0: sz, x1: cx + 2, z1: sz + 2 } });
+  const high = [[cx - rw, 1, cx + rw, rh, big ? 9 : 6], [cx - 4, hallZ, cx + 4, hallZ + 4, 6]];
+  return { W, cx, rh, hallZ, Y, rects, high };
+}
+function kit(n, d) {   // shared tools; X() mirrors the deck left-right on odd stages
+  const flip = n % 2 === 1, X = x => flip ? 34 - x : x, span = (a, b) => [Math.min(X(a), X(b)), Math.max(X(a), X(b))];
+  const box = (x0, z0, x1, z1) => { const [a, b] = span(x0, x1); d.box(a, z0, b, z1); };
+  const oval = (x0, z0, x1, z1) => { const [a, b] = span(x0, x1); d.oval(a, z0, b, z1); };
+  const line = (...p) => d.line(...p.map(([x, z]) => [X(x), z]));
+  const mark = (c, ...cells) => d.mark(c, ...cells.map(([x, z]) => [X(x), z]));
+  const solid = (x0, z0, x1, z1) => { for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) mark('#', [x, z]); };
+  return { X, span, box, oval, line, mark, solid };
+}
+/* cover inside a big room: pillars, bars or an X of blocks, one pattern per room */
+function cover(k, kind, x0, z0, x1, z1) {
+  const mx = (x0 + x1) >> 1, mz = (z0 + z1) >> 1;
+  if (kind % 3 === 0) for (let z = z0 + 2; z <= z1 - 2; z += 4) for (let x = x0 + 2; x <= x1 - 2; x += 4) k.solid(x, z, x, z);
+  else if (kind % 3 === 1) { k.solid(x0 + 2, mz, mx - 2, mz); k.solid(mx + 2, mz, x1 - 2, mz); }
+  else for (const [x, z] of [[mx - 3, mz - 2], [mx + 3, mz - 2], [mx - 3, mz + 2], [mx + 3, mz + 2]]) k.solid(x, z, x, z);
+}
+const DECKS = {
+  /* three great rooms fought one after another, joined by short passages */
+  halls(n, big) {
+    const { W, cx, hallZ, Y, rects, high } = frame(big), R = rects(Y + 27), skies = new Set();
+    let flip;
+    const deck = route(W, Y + 32, R, d => {
+      const k = kit(n, d); flip = k;
+      k.box(20, Y, 32, Y + 10); k.box(2, Y + 5, 14, Y + 15); k.box(6, Y + 20, 28, Y + 30);
+      k.line([cx, hallZ + 5], [cx, Y + 1], [20, Y + 1]);
+      k.line([14, Y + 7], [20, Y + 7]); k.line([10, Y + 20], [10, Y + 15]);
+      k.line([28, Y + 24], [30, Y + 24]); k.box(30, Y + 22, 33, Y + 26);
+      cover(k, n, 20, Y, 32, Y + 10); cover(k, n + 1, 2, Y + 5, 14, Y + 15); cover(k, n + 2, 6, Y + 20, 28, Y + 26);
+      k.box(33, Y + 4, 33, Y + 5); k.mark('m', [33, Y + 4], [33, Y + 5]);
+      k.box(1, Y + 9, 1, Y + 10); k.mark('m', [1, Y + 9], [1, Y + 10]);
+      k.mark('a', [10, Y + 18]); k.mark('b', [16, Y + 7]); k.mark('c', [cx, Y - 1]);
+      k.mark('A', [32, Y + 23]); k.mark('B', [3, Y + 14]); k.mark('C', [31, Y + 1]);
+    });
+    const tall = (x0, z0, x1, z1, h) => { const [a, b] = flip.span(x0, x1); high.push([a, z0, b, z1, h]); };
+    tall(20, Y, 32, Y + 10, 8); tall(2, Y + 5, 14, Y + 15, 10); tall(6, Y + 20, 28, Y + 30, 7);
+    return Object.assign(deck, { extra: { high, sky: [...skies] } });
+  },
+  /* a great round hub with a landmark in the middle and two wings off it */
+  hub(n, big) {
+    const { W, cx, hallZ, Y, rects, high } = frame(big), R = rects(Y + 26), skies = [];
+    const deck = route(W, Y + 32, R, d => {
+      const k = kit(n, d);
+      k.oval(cx - 10, Y + 2, cx + 10, Y + 22);
+      k.line([cx, hallZ + 5], [cx, Y + 3]); k.box(cx - 1, Y + 21, cx + 1, Y + 26);
+      k.line([cx - 9, Y + 12], [5, Y + 12]); k.line([cx + 9, Y + 12], [29, Y + 12]);
+      k.box(1, Y + 2, 5, Y + 19); k.box(29, Y + 6, 33, Y + 18); k.oval(25, Y + 22, 33, Y + 30); k.line([31, Y + 18], [31, Y + 23]);
+      for (let z = Y + 6; z <= Y + 16; z += 5) k.solid(3, z, 3, z);
+      k.solid(cx - 1, Y + 11, cx + 1, Y + 13);
+      for (const [x, z] of [[cx - 5, Y + 7], [cx + 5, Y + 7], [cx - 5, Y + 17], [cx + 5, Y + 17]]) k.solid(x, z, x, z);
+      k.box(cx - 3, Y + 27, cx - 3, Y + 27);
+      k.mark('a', [28, Y + 12]); k.mark('b', [cx, Y]);
+      k.mark('A', [2, Y + 3]); k.mark('B', [29, Y + 26]);
+      k.box(6, Y + 18, 7, Y + 18); k.mark('m', [6, Y + 18], [7, Y + 18]);
+    });
+    high.push([cx - 10, Y + 2, cx + 10, Y + 22, 11]);
+    if (n % 2 === 0) for (let z = Y + 6; z <= Y + 18; z++) for (let x = cx - 6; x <= cx + 6; x++) skies.push(x + ',' + z);
+    return Object.assign(deck, { extra: { high, sky: skies, cores: [[cx - 1, Y + 11, cx + 1, Y + 13]] } });
+  },
+  /* one huge room: cover everywhere, a tower in the middle and a walled vault that holds the second switch */
+  arena(n, big) {
+    const { W, cx, hallZ, Y, rects, high } = frame(big), R = rects(Y + 24);
+    let kk;
+    const deck = route(W, Y + 29, R, d => {
+      const k = kk = kit(n, d);
+      k.box(1, Y, 33, Y + 27);
+      k.line([cx, hallZ + 5], [cx, Y]);
+      for (const [x, z] of [[5, 6], [10, 3], [8, 14], [4, 21], [11, 19], [24, 3], [29, 6], [22, 20], [28, 22]]) k.solid(x, Y + z, x + 1, Y + z + 1);
+      k.solid(cx - 2, Y + 11, cx + 2, Y + 14);
+      k.solid(cx - 7, Y + 8, cx - 4, Y + 8); k.solid(cx + 4, Y + 17, cx + 7, Y + 17);
+      k.solid(24, Y + 9, 31, Y + 17); k.box(25, Y + 10, 30, Y + 16); k.box(24, Y + 13, 24, Y + 13);
+      k.mark('a', [24, Y + 13]); k.mark('b', [cx, Y - 1]);
+      k.mark('A', [2, Y + 2]); k.mark('B', [29, Y + 13]);
+      k.mark('m', [1, Y + 26], [2, Y + 26], [32, Y + 2], [33, Y + 2]);
+    });
+    high.push([1, Y, 33, Y + 27, 11]);
+    return Object.assign(deck, { extra: { high, cores: [[cx - 2, Y + 11, cx + 2, Y + 14]] } });
+  },
+  /* a broad ring round the sealed reactor, with its chamber at the heart */
+  ring(n, big) {
+    const { W, cx, hallZ, Y, rects, high } = frame(big), R = rects(Y + 28);
+    const deck = route(W, Y + 33, R, d => {
+      const k = kit(n, d);
+      k.box(2, Y, 32, Y + 24); k.solid(7, Y + 5, 27, Y + 19);
+      k.box(11, Y + 8, 23, Y + 16);
+      k.line([cx, hallZ + 5], [cx, Y]); k.box(cx - 2, Y + 25, cx + 2, Y + 28); k.line([cx, Y + 28], [cx, Y + 24]); k.line([cx, Y + 19], [cx, Y + 16]);
+      for (let z = Y + 6; z <= Y + 18; z += 4) { k.solid(4, z, 4, z); k.solid(30, z + (n % 3), 30, z + (n % 3)); }
+      for (let x = 9; x <= 25; x += 5) { k.solid(x, Y + 2, x, Y + 2); k.solid(x, Y + 22, x, Y + 22); }
+      k.solid(cx - 1, Y + 11, cx + 1, Y + 13);
+      k.box(1, Y + 11, 1, Y + 12); k.mark('m', [1, Y + 11], [1, Y + 12]);
+      k.box(33, Y + 7, 33, Y + 8); k.mark('m', [33, Y + 7], [33, Y + 8]);
+      k.mark('a', [cx, Y + 18]); k.mark('b', [cx, Y - 1]);
+      k.mark('A', [3, Y + 1]); k.mark('B', [cx + 5, Y + 9]);
+    });
+    high.push([2, Y, 32, Y + 4, 5], [2, Y + 20, 32, Y + 24, 5], [2, Y + 5, 6, Y + 19, 5], [28, Y + 5, 32, Y + 19, 5], [11, Y + 8, 23, Y + 16, 11]);
+    return Object.assign(deck, { extra: { high, cores: [[cx - 1, Y + 11, cx + 1, Y + 13]] } });
+  },
+};
+export const DECK_ORDER = ['halls', 'hub', 'arena', 'ring', 'spine'];   // stages 4, 5, 6, 7, 8, then around again
 export function deckFor(n, big) {
+  const kind = DECK_ORDER[((n - 4) % DECK_ORDER.length + DECK_ORDER.length) % DECK_ORDER.length];
+  if (kind === 'spine') { const d = spineDeck(n, big); Object.assign(d.layout, { kind, lifts: true }); return d; }
+  const d = DECKS[kind](n, big), extra = d.extra; delete d.extra;
+  Object.assign(d.layout, extra, { kind });
+  return d;
+}
+function spineDeck(n, big) {
   let seed = (n * 92821 + 7) % 2147483647; const r = () => (seed = seed * 48271 % 2147483647) / 2147483647, rint = (a, b) => a + Math.floor(r() * (b - a + 1));
   const sections = n < 10 ? 2 : n < 22 ? 2 + (n % 3 === 1 ? 1 : 0) : 3;
   const W = 33 + 2 * rint(0, 2), cx = (W - 1) / 2, rw = big ? 9 : 4, rh = big ? 7 : 4;
@@ -269,8 +383,10 @@ export function deckFor(n, big) {
     if (big) mark('#', [cx - 5, 3], [cx + 5, 3], [cx - 5, 5], [cx + 5, 5]);
   });
   deck.layout.sky = [...skies];
+  deck.layout.high = [[cx - rw, 1, cx + rw, rh, big ? 9 : 6], [cx - 4, hallZ, cx + 4, hallZ + 4, 6]];
   return deck;
 }
+const withLifts = d => { d.layout.lifts = true; return d; };
 export const ROUTES = {
   /* 1: one big loop. West, under the start, up the east side to the switch; then straight back and north through the opened door. */
   1: route(25, 31, { react: { x0: 8, z0: 1, x1: 16, z1: 4 }, hall: { x0: 9, z0: 6, x1: 15, z1: 10 }, spawn: { x0: 10, z0: 20, x1: 14, z1: 22 } }, ({ line, box, mark, oval }) => {
@@ -283,14 +399,14 @@ export const ROUTES = {
     mark('x', [8, 21]); mark('h', [9, 20], [9, 21], [9, 22], [10, 21]); mark('.', [6, 21], [7, 21]);
   }),
   /* 2: two wings. The door ahead is shut: go out to the east for its switch, come back through it; then the same to the west. */
-  2: route(29, 33, { react: { x0: 10, z0: 1, x1: 18, z1: 4 }, hall: { x0: 11, z0: 6, x1: 17, z1: 10 }, spawn: { x0: 12, z0: 27, x1: 16, z1: 29 } }, ({ line, box, mark, oval }) => {
+  2: withLifts(route(29, 33, { react: { x0: 10, z0: 1, x1: 18, z1: 4 }, hall: { x0: 11, z0: 6, x1: 17, z1: 10 }, spawn: { x0: 12, z0: 27, x1: 16, z1: 29 } }, ({ line, box, mark, oval }) => {
     line([14, 27], [14, 11]);
     line([14, 24], [22, 24], [22, 23], [24, 23], [24, 21], [25, 21], [25, 19]); oval(22, 14, 27, 19); oval(16, 22, 19, 26);
     line([14, 17], [10, 17], [10, 18], [6, 18], [6, 17], [4, 17], [4, 14], [3, 14], [3, 11]); oval(1, 7, 6, 11); oval(8, 16, 12, 19);
     box(20, 21, 21, 22); mark('a', [14, 21], [20, 23]); mark('A', [26, 16]); mark('m', [20, 21], [21, 21]);
     box(12, 15, 13, 15); mark('b', [14, 14], [12, 16]); mark('B', [2, 8]); mark('m', [12, 15], [13, 15]);
     mark('#', [12, 7], [16, 7], [12, 9], [16, 9], [24, 16], [4, 9]);
-  }),
+  })),
   /* 3: a loop to the west that comes home from below, then a wing to the east, and the first great beast behind the door */
   3: route(33, 37, { react: { x0: 9, z0: 1, x1: 23, z1: 7 }, hall: { x0: 13, z0: 9, x1: 19, z1: 13 }, spawn: { x0: 14, z0: 24, x1: 18, z1: 26 } }, ({ line, box, mark, oval }) => {
     line([16, 24], [16, 14]);

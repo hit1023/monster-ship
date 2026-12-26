@@ -629,6 +629,13 @@ const secrets = [], secretAt = new Set();   // hidden panels: a cracked wall sla
 /* ROUTE DECKS: shut gates, the switches that open them, creatures waiting behind a gate, and an authored cracked panel. */
 const ROUTE = !!SD.layout.route, gates = [], switches = [], dens = [];
 const SKY = new Set(SD.set ? [] : SD.layout.sky || []);   // cells with a glass roof
+let CH = null;   // ceiling height of every cell: tall rooms come from layout.high (the warehouse and open decks are tall everywhere)
+const ceilAt = (x, z) => (CH && CH[Math.floor(z / CS) * MW + Math.floor(x / CS)]) || WH;
+function buildHeights() {
+  CH = new Float32Array(MW * MH).fill(WH);
+  if (SD.set) return;
+  for (const [x0, z0, x1, z1, h] of SD.layout.high || []) for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) if (grid[z * MW + x] === 0) CH[z * MW + x] = h;   // gates, doors and panels stay low, under a lintel
+}
 function loadAscii() {   // a hand-authored map from stages.js
   const rows = SD.layout.rows;
   for (let z = 0; z < MH; z++) for (let x = 0; x < MW; x++) {
@@ -672,6 +679,18 @@ function buildRoute() {
     const sign = box(0.9, 0.12, 0.06, w.lamp); sign.position.set(0, 2.4, -0.05); sign.castShadow = false; m.add(sign);
     addProp(m.position.x, m.position.z, 0.35); scene.add(m);
     w.glow = new THREE.PointLight(w.col, 22, 15, 1.4); w.glow.position.set(c.x, WH - 0.7, c.z); scene.add(w.glow);   // a landmark: the warm room is the one to reach
+  }
+}
+/* the landmark of a tall room: its middle block burns from floor to ceiling, so it is seen over everything and tells where you are */
+function buildCores() {
+  if (SD.set) return;
+  const col = (SD.skin && SD.skin.glow) || 0x40c8ff, lamp = new THREE.MeshBasicMaterial({ color: col, toneMapped: false }), rib = new THREE.MeshStandardMaterial({ color: 0x2c2e36, metalness: 0.85, roughness: 0.4 });
+  lamp.color.multiplyScalar(1.5);
+  for (const [x0, z0, x1, z1] of SD.layout.cores || []) {
+    const w = (x1 - x0 + 1) * CS, d = (z1 - z0 + 1) * CS, x = x0 * CS + w / 2, z = z0 * CS + d / 2, h = ceilAt(x0 * CS - 1, z0 * CS - 1);
+    for (let y = 1.4; y < h - 0.5; y += 2.2) { const band = box(w + 0.16, 0.14, d + 0.16, lamp); band.position.set(x, y, z); band.castShadow = false; scene.add(band); }
+    for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const post = box(0.42, h, 0.42, rib); post.position.set(x + sx * w / 2, h / 2, z + sz * d / 2); scene.add(post); }
+    for (const s of [-1, 1]) { const l = new THREE.PointLight(col, 60, 30, 1.3); l.position.set(x, Math.min(h - 1, 6), z + s * (d / 2 + 1.5)); scene.add(l); }
   }
 }
 /* ---- DECK COLOURS: every section of a route deck has its own colour.  The switch you need and the door it opens wear it, so do the lamps,
@@ -726,6 +745,7 @@ function shutterTex(col) {   // painted, not lit: it has to read as a closed shu
   });
 }
 function buildLifts() {
+  if (!SD.layout.lifts) return;   // only the spine decks and the second stage ride a lift
   const frameM = new THREE.MeshStandardMaterial({ color: 0x55555f, metalness: 0.85, roughness: 0.4 }), hazM = new THREE.MeshBasicMaterial({ color: 0xd8a810 });
   const taken = (x, z) => [...gates, ...switches].some(o => o.cx === x && o.cz === z);
   for (const g of gates.filter(g => g.cx === CX).sort((a, b) => b.cz - a.cz)) {
@@ -939,7 +959,7 @@ function cellRay(ox, oz, dx, dz, maxT) {
 }
 function losClear(x0, z0, x1, z1) { const dx = x1 - x0, dz = z1 - z0, len = Math.hypot(dx, dz); return len < 0.01 || cellRay(x0, z0, dx / len, dz / len, len) === Infinity; }
 function rayWorld(o, d, maxT = 70) {
-  let tp = Infinity; if (d.y > 1e-6) tp = (WH - o.y) / d.y; else if (d.y < -1e-6) tp = -o.y / d.y;
+  let tp = Infinity; if (d.y > 1e-6) tp = (ceilAt(o.x, o.z) - o.y) / d.y; else if (d.y < -1e-6) tp = -o.y / d.y;
   const len = Math.hypot(d.x, d.z); let tw = Infinity;
   if (len > 1e-6) tw = cellRay(o.x, o.z, d.x / len, d.z / len, maxT * len) / len;
   return Math.min(tw, tp);
@@ -1133,28 +1153,33 @@ function buildShip() {
   placeExit();
   const mk = () => ({ p: [], n: [], u: [] });
   const W = mk(), F = mk(), C = mk(), S = mk();   // S = cells under glass
+  const for_levels = (lo, hi, draw) => { for (let y = lo; y < hi - 0.01; y += WH) draw(y, Math.min(hi, y + WH), Math.min(1, (hi - y) / WH)); };
   const quad = (o, a, b, c, d, n, uvs) => {
     for (const i of [0, 1, 2, 0, 2, 3]) { const v = [a, b, c, d][i]; o.p.push(v[0], v[1], v[2]); o.n.push(n[0], n[1], n[2]); o.u.push(uvs[i][0], uvs[i][1]); }
   };
   for (let cz = 0; cz < MH; cz++) for (let cx = 0; cx < MW; cx++) {
     const v = G(cx, cz), x0 = cx * CS, x1 = x0 + CS, z0 = cz * CS, z1 = z0 + CS, zone = zoneOf(cx, cz);
-    if (v === 1) {
-      if (SD.set) continue;   // scenery.js stands containers, racks or rock in this cell instead
-      const face = (nx, nz, a, b, c, d) => {
+    {
+      if (SD.set && v === 1) continue;   // scenery.js stands containers, racks or rock in this cell instead
+      const face = (nx, nz, a, b, c, d, lo, hi) => for_levels(lo, hi, (y0, y1, t) => {
+        a = [a[0], y0, a[2]]; b = [b[0], y0, b[2]]; c = [c[0], y1, c[2]]; d = [d[0], y1, d[2]];
         const r = mr(); let k = zone > 0 ? (r < 0.4 ? 2 : r < 0.6 ? 0 : r < 0.8 ? 1 : 3) : (r < 0.5 ? 0 : r < 0.68 ? 1 : r < 0.82 ? 2 : 3), o = k / 4;
         if (INF > 0) { if (zone === 0 && mr() < INFQ * 0.62) { k = 2; o = 0.5; } if ((zone !== 2 || SD.bossless) && INFW.length < 520 && Math.random() < INFQ * 0.22) INFW.push({ x: (a[0] + c[0]) / 2 + nx * 0.04, z: (a[2] + c[2]) / 2 + nz * 0.04, nx, nz }); }
-        quad(W, a, b, c, d, [nx, 0, nz], [[o, 0], [o + 0.25, 0], [o + 0.25, 1], [o, 1]].map((p, i) => i === 0 || i === 1 || i === 2 || i === 3 ? p : p));
-      };
-      if (G(cx, cz + 1) !== 1) face(0, 1, [x0, 0, z1], [x1, 0, z1], [x1, WH, z1], [x0, WH, z1]);
-      if (G(cx, cz - 1) !== 1) face(0, -1, [x1, 0, z0], [x0, 0, z0], [x0, WH, z0], [x1, WH, z0]);
-      if (G(cx + 1, cz) !== 1) face(1, 0, [x1, 0, z1], [x1, 0, z0], [x1, WH, z0], [x1, WH, z1]);
-      if (G(cx - 1, cz) !== 1) face(-1, 0, [x0, 0, z0], [x0, 0, z1], [x0, WH, z1], [x0, WH, z0]);
-    } else {
+        quad(W, a, b, c, d, [nx, 0, nz], [[o, 0], [o + 0.25, 0], [o + 0.25, t], [o, t]]);
+      });
+      // a solid cell is walled up to each neighbour's ceiling; an open one closes the gap above its own ceiling where a neighbour is taller
+      for (const [dx, dz, a, b] of [[0, 1, [x0, 0, z1], [x1, 0, z1]], [0, -1, [x1, 0, z0], [x0, 0, z0]], [1, 0, [x1, 0, z1], [x1, 0, z0]], [-1, 0, [x0, 0, z0], [x0, 0, z1]]]) {
+        const nx = cx + dx, nz = cz + dz; if (nx < 0 || nz < 0 || nx >= MW || nz >= MH || G(nx, nz) === 1) continue;
+        const lo = v === 1 ? 0 : CH[cz * MW + cx], hi = CH[nz * MW + nx];
+        if (hi > lo && !(SD.set && v !== 1)) face(dx, dz, a, b, b, a, lo, hi);
+      }
+    }
+    if (v !== 1) {
       const r = mr(); let fk = zone > 0 ? (r < 0.45 ? 3 : r < 0.7 ? 0 : 2) : (r < 0.4 ? 0 : r < 0.7 ? 1 : r < 0.92 ? 2 : 3); if (INF > 0 && zone === 0 && mr() < INFQ * 0.55) fk = 3; const fo = fk / 4;
       if (INF > 0) { if (INFF.length < 260 && Math.random() < INFQ * 0.16) INFF.push({ x: x0 + CS * (0.2 + Math.random() * 0.6), z: z0 + CS * (0.2 + Math.random() * 0.6) }); if (INFC.length < 320 && Math.random() < INFQ * 0.2) INFC.push({ x: x0 + CS * (0.15 + Math.random() * 0.7), z: z0 + CS * (0.15 + Math.random() * 0.7) }); }
       quad(F, [x0, 0, z1], [x1, 0, z1], [x1, 0, z0], [x0, 0, z0], [0, 1, 0], [[fo, 1], [fo + 0.25, 1], [fo + 0.25, 0], [fo, 0]]);
       const ck = (zone > 0 && mr() < 0.5) || (INF > 0 && mr() < INFQ * 0.75) ? 1 : 0, co = ck / 2;
-      quad(SKY.has(cx + ',' + cz) ? S : C, [x0, WH, z0], [x1, WH, z0], [x1, WH, z1], [x0, WH, z1], [0, -1, 0], [[co, 0], [co + 0.5, 0], [co + 0.5, 1], [co, 1]]);
+      quad(SKY.has(cx + ',' + cz) ? S : C, [x0, CH[cz * MW + cx], z0], [x1, CH[cz * MW + cx], z0], [x1, CH[cz * MW + cx], z1], [x0, CH[cz * MW + cx], z1], [0, -1, 0], [[co, 0], [co + 0.5, 0], [co + 0.5, 1], [co, 1]]);
     }
   }
   const mkMesh = (o, mat) => {
@@ -1171,8 +1196,8 @@ function roofFrames() {
   const cells = [...SKY].map(k => k.split(',').map(Number)).filter(([x, z]) => G(x, z) === 0), m = new THREE.MeshStandardMaterial({ color: 0x2c2e36, metalness: 0.85, roughness: 0.45 });
   const im = new THREE.InstancedMesh(new THREE.BoxGeometry(CS, 0.12, 0.14), m, cells.length * 2), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), one = V3(1, 1, 1), up = V3(0, 1, 0);
   cells.forEach(([x, z], i) => {
-    Q.setFromAxisAngle(up, 0); M.compose(V3((x + 0.5) * CS, WH - 0.05, z * CS), Q, one); im.setMatrixAt(i * 2, M);
-    Q.setFromAxisAngle(up, Math.PI / 2); M.compose(V3(x * CS, WH - 0.05, (z + 0.5) * CS), Q, one); im.setMatrixAt(i * 2 + 1, M);
+    Q.setFromAxisAngle(up, 0); M.compose(V3((x + 0.5) * CS, CH[z * MW + x] - 0.05, z * CS), Q, one); im.setMatrixAt(i * 2, M);
+    Q.setFromAxisAngle(up, Math.PI / 2); M.compose(V3(x * CS, CH[z * MW + x] - 0.05, (z + 0.5) * CS), Q, one); im.setMatrixAt(i * 2 + 1, M);
   });
   im.frustumCulled = false; scene.add(im);
 }
@@ -1490,7 +1515,7 @@ function buildHell() {
     many(ribs, boneM2, heaps.length, m => { if (near(m, 0.5, 0.06) === false) return false; m.position.y = 0.1; m.rotation.set(rr(-0.2, 0.2), r() * 6.3, rr(-0.25, 0.25)); });
     const gutM = new THREE.MeshStandardMaterial({ color: 0x561018, roughness: 0.16, emissive: 0x120103 }), meatM = new THREE.MeshStandardMaterial({ color: 0x3a070c, roughness: 0.2, emissive: 0x0c0002 });
     const hang = [0, 1, 2].map(v => { const parts = []; for (let j = 0; j < 3 + v; j++) { const ox = (r() - 0.5) * 0.5, oz = (r() - 0.5) * 0.5, L = rr(0.35, 1.15), pts = [V3(ox, 0, oz), V3(ox + rr(-0.1, 0.1), -L * 0.6, oz + rr(-0.1, 0.1)), V3(ox + rr(0.05, 0.2), -L, oz), V3(ox + rr(0.2, 0.36), -L * rr(0.3, 0.75), oz + rr(-0.1, 0.1))]; parts.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 18, rr(0.018, 0.04), 6)); parts.push(new THREE.SphereGeometry(rr(0.04, 0.09), 8, 6).scale(1, 1.5, 1).translate(ox, -L * 0.5, oz)); } return mergePN(parts); });
-    for (let v = 0; v < 3; v++) many(hang[v], v === 1 ? meatM : gutM, per(0.08), m => { const w = !SD.set && wallSpot(); if (!w) return false; m.position.set(w.x + w.n.x * rr(0.3, 1.1), WH - 0.02, w.z + w.n.z * rr(0.3, 1.1)); m.rotation.y = r() * 6.3; });
+    for (let v = 0; v < 3; v++) many(hang[v], v === 1 ? meatM : gutM, per(0.08), m => { const w = !SD.set && wallSpot(); if (!w) return false; m.position.set(w.x + w.n.x * rr(0.3, 1.1), ceilAt(w.x + w.n.x * 0.5, w.z + w.n.z * 0.5) - 0.02, w.z + w.n.z * rr(0.3, 1.1)); m.rotation.y = r() * 6.3; });
   }
   /* fire */
   if (HELL > 0.4) {
@@ -1540,7 +1565,7 @@ function buildDressing() {
   }
   const fg = new THREE.BoxGeometry(1.3, 0.07, 0.28);
   fixMesh = new THREE.InstancedMesh(fg, new THREE.MeshBasicMaterial({ toneMapped: false }), fixtures.length);
-  fixtures.forEach((f, i) => { _M.compose(_P.set(f.x, WH - 0.04, f.z), _Q.setFromEuler(_E.set(0, f.idx % 2 ? Math.PI / 2 : 0, 0)), _S.set(1, 1, 1)); fixMesh.setMatrixAt(i, _M); fixMesh.setColorAt(i, new THREE.Color(0.02, 0.02, 0.02)); });
+  fixtures.forEach((f, i) => { _M.compose(_P.set(f.x, ceilAt(f.x, f.z) - 0.04, f.z), _Q.setFromEuler(_E.set(0, f.idx % 2 ? Math.PI / 2 : 0, 0)), _S.set(1, 1, 1)); fixMesh.setMatrixAt(i, _M); fixMesh.setColorAt(i, new THREE.Color(0.02, 0.02, 0.02)); });
   fixMesh.instanceMatrix.needsUpdate = true; fixMesh.frustumCulled = false; scene.add(fixMesh); fixMesh.visible = !SD.set;
   for (let i = 0; i < 4; i++) { const l = new THREE.PointLight(0xffffff, 0, 14, 1.6); scene.add(l); lightPool.push(l); }
 
@@ -1572,7 +1597,7 @@ function buildDressing() {
   /* hanging tendrils */
   const tgeos = [0, 1, 2].map(i => taperTube([V3(0, 0, 0), V3(0.08 * (i - 1), -0.5, 0.05), V3(-0.12 * (i - 1), -1.0 - i * 0.3, -0.06), V3(0.05, -1.5 - i * 0.5, 0.08)], 0.09, 0.012, tentMat, { seg: 18, rad: 8 }).geometry);
   const tm = [[], [], []];
-  for (const [cx, cz] of openCells) { const zone = zoneOf(cx, cz); if (rr() < (zone === 2 && SD.bossless ? 0.25 : 0)) tm[(rr() * 3) | 0].push(new THREE.Matrix4().compose(V3((cx + 0.2 + rr() * 0.6) * CS, WH, (cz + 0.2 + rr() * 0.6) * CS), new THREE.Quaternion().setFromAxisAngle(UP, rr() * 6.28), V3(1, 0.8 + rr() * 0.6, 1).multiplyScalar(0.8 + rr() * 0.6))); }
+  for (const [cx, cz] of openCells) { const zone = zoneOf(cx, cz); if (rr() < (zone === 2 && SD.bossless ? 0.25 : 0)) tm[(rr() * 3) | 0].push(new THREE.Matrix4().compose(V3((cx + 0.2 + rr() * 0.6) * CS, CH[cz * MW + cx], (cz + 0.2 + rr() * 0.6) * CS), new THREE.Quaternion().setFromAxisAngle(UP, rr() * 6.28), V3(1, 0.8 + rr() * 0.6, 1).multiplyScalar(0.8 + rr() * 0.6))); }
   tgeos.forEach((g, i) => instanced(g, tentMat, tm[i]));
 
   /* glowing veins crawling on walls */
@@ -1713,7 +1738,7 @@ function updateWorld(dt, t) {
   fixMesh.instanceColor.needsUpdate = true;
   _best.length = 0;
   for (const f of fixtures) { if (f.type === 'dead' || f.k < 0.02) continue; const d = (f.x - cam.x) ** 2 + (f.z - cam.z) ** 2; if (d > 400) continue; let i = _best.length; _best.push(f); f._d = d; while (i > 0 && _best[i - 1]._d > d) { _best[i] = _best[i - 1]; i--; } _best[i] = f; if (_best.length > lightPool.length) _best.pop(); }
-  lightPool.forEach((l, i) => { const f = _best[i]; if (!f) { l.intensity = 0; return; } l.position.set(f.x, WH - 0.5, f.z); l.color.set(f.zc ? f.zc.c : INF > 0 ? IP.lampL : f.type === 'white' ? 0xbcd2ff : 0xff2a1a); l.intensity = (f.zc ? 22 : f.type === 'white' ? 20 : 15) * f.k; });
+  lightPool.forEach((l, i) => { const f = _best[i]; if (!f) { l.intensity = 0; return; } l.position.set(f.x, Math.min(5.5, ceilAt(f.x, f.z) - 0.5), f.z); l.color.set(f.zc ? f.zc.c : INF > 0 ? IP.lampL : f.type === 'white' ? 0xbcd2ff : 0xff2a1a); l.intensity = (f.zc ? 22 : f.type === 'white' ? 20 : 15) * f.k; });
   if (dust.coreLight) dust.coreLight.intensity = 12 + 5 * Math.sin(t * 1.6) + (gStage === 'mid' ? 0 : 3);
   // door
   if (doorState.open && doorState.mesh.visible) { doorState.t += dt; doorState.mesh.position.y = Math.min(WH, doorState.t * 2.2); if (doorState.t > 1.6) doorState.mesh.visible = false; }
@@ -1799,7 +1824,7 @@ function buildInfestation() {
   }
   if (INFC.length && !SD.set) {                                                                          // drips hang from the ceiling
     const geo = new THREE.ConeGeometry(1, 1, 7); geo.translate(0, -0.5, 0); const im = new THREE.InstancedMesh(geo, slime, INFC.length * 2); let n = 0;
-    for (const c of INFC) for (let j = 0; j < 2; j++) { const r = 0.04 + Math.random() * 0.1, len = 0.3 + Math.random() * (0.5 + INFQ * 1.4); P.set(c.x + (Math.random() - 0.5) * 0.5, WH + 0.02, c.z + (Math.random() - 0.5) * 0.5); S.set(r, len, r); Q.identity(); M.compose(P, Q, S); im.setMatrixAt(n++, M); }
+    for (const c of INFC) for (let j = 0; j < 2; j++) { const r = 0.04 + Math.random() * 0.1, len = 0.3 + Math.random() * (0.5 + INFQ * 1.4); P.set(c.x + (Math.random() - 0.5) * 0.5, ceilAt(c.x, c.z) + 0.02, c.z + (Math.random() - 0.5) * 0.5); S.set(r, len, r); Q.identity(); M.compose(P, Q, S); im.setMatrixAt(n++, M); }
     im.count = n; im.instanceMatrix.needsUpdate = true; scene.add(im);
   }
   if (INFF.length) {                                                                                     // wet patches on the floor
@@ -1823,8 +1848,9 @@ function buildSet() {
 function initWorld() {
   scene.remove(ground); scene.remove(shadowCatcher);
   key.castShadow = false; key.intensity = 0; rimR.intensity = 0; rimB.intensity = 0; underGlow.intensity = 0; underGlow.visible = false;
-  { const T = SD.theme, bg = new THREE.Color(T.bg).lerp(new THREE.Color(IP.fog), INFQ * 0.8); scene.fog = new THREE.FogExp2(bg, T.dens * (1 + INFQ * 0.25)); scene.background = bg; scene.environmentIntensity = 0.05; hemi.color.set(T.hemi[0]).lerp(new THREE.Color(IP.hemi), INFQ * 0.75); hemi.groundColor.set(T.hemi[1]).lerp(new THREE.Color(IP.ground), INFQ * 0.75); hemi.intensity = T.hemi[2] * (1 + INFQ * 0.9); }
-  buildMaze(); placeSecrets(); buildShip(); buildInfestation(); buildSecretSlabs(); buildRoute(); buildLifts(); buildDressing(); buildCrew(); buildProne(); buildHell(); if (SD.set) buildSet();
+  { const T = SD.theme, bg = new THREE.Color(T.bg).lerp(new THREE.Color(IP.fog), INFQ * 0.8); scene.fog = new THREE.FogExp2(bg, T.dens * (1 + INFQ * 0.25)); scene.background = bg; scene.environmentIntensity = 0.05; hemi.color.set(T.hemi[0]).lerp(new THREE.Color(IP.hemi), INFQ * 0.75); hemi.groundColor.set(T.hemi[1]).lerp(new THREE.Color(IP.ground), INFQ * 0.75); hemi.intensity = T.hemi[2] * (1 + INFQ * 0.9);
+    if (['halls', 'hub', 'arena', 'ring'].includes(SD.layout.kind)) { hemi.intensity *= 2.8; scene.fog.density *= 0.55; scene.environmentIntensity = 0.16; } }   // big rooms have to be seen across
+  buildMaze(); buildHeights(); placeSecrets(); buildShip(); buildInfestation(); buildSecretSlabs(); buildRoute(); buildLifts(); buildCores(); buildDressing(); buildCrew(); buildProne(); buildHell(); if (SD.set) buildSet();
   const fl = new THREE.SpotLight(new THREE.Color(0xdfe8ff).lerp(new THREE.Color(INFBLOOD ? 0xffc8b8 : 0xe8f4b8), INFQ * 0.7), 48, 36, 0.5, 0.85, 1.3); fl.position.set(0.12, -0.02, 1.3); fl.target.position.set(0, 0, -6); camera.add(fl); camera.add(fl.target);
   const bf = new THREE.PointLight(0xaab8ff, 7, 11, 1.6); bf.position.set(0, 2.6, 1.4); root.add(bf);
   const bf2 = new THREE.PointLight(0xc8b4ff, 6, 10, 1.6); bf2.position.set(0, 2.4, 0.8); bRoot.add(bf2);
@@ -2475,7 +2501,7 @@ function spawnSkitter(c) {
   const s = { g, pos: V3(c.x, 0, c.z), hp: 36, ph: Math.random() * 6.28, speed: 4.2 + Math.random() * 1.4,
               biteCd: 0.4, yaw: 0, lunge: 0, flash: 0, scaleIn: 0, mode: 'floor', h: 0, cl: 0, vy: 0, cdMode: 0,
               hips: [0, 1, 2, 3, 4, 5].map(i => g.getObjectByName('hip' + i)), ups: [0, 1, 2, 3, 4, 5].map(i => g.getObjectByName('up' + i)), jaw: g.getObjectByName('jaw'), dying: 0 };
-  if (SD.set !== 'ground' && Math.random() < 0.6) { s.mode = 'ceil'; s.h = WH; s.cl = 1; s.cdMode = 1.5; }
+  if (SD.set !== 'ground' && Math.random() < 0.6) { s.mode = 'ceil'; s.h = ceilAt(s.pos.x, s.pos.z); s.cl = 1; s.cdMode = 1.5; }
   g.position.copy(s.pos); g.position.y = s.h; g.scale.setScalar(0.01); scene.add(g); skitters.push(s);
   return s;
 }
@@ -2556,7 +2582,7 @@ function updateSkitters(dt, t) {
       steerDir(s.pos, _sd); const dirx = _sd.x, dirz = _sd.z, lat = Math.sin(t * 3.2 + s.ph) * 0.3;
       let vx = dirx + -dirz * lat, vz = dirz + dirx * lat; const vl = Math.hypot(vx, vz) || 1; vx /= vl; vz /= vl;
       let spd = s.speed * (1 + s.lunge * 1.2);
-      if (s.mode === 'climb') { s.h = Math.min(WH, s.h + dt * WH / 1.1); spd *= 0.55; if (s.h >= WH) { s.h = WH; s.mode = 'ceil'; s.cdMode = 0.5; } }
+      if (s.mode === 'climb') { const top = ceilAt(s.pos.x, s.pos.z); s.h = Math.min(top, s.h + dt * WH / 1.1); spd *= 0.55; if (s.h >= top) { s.h = top; s.mode = 'ceil'; s.cdMode = 0.5; } }
       else if (s.mode === 'ceil') spd *= 1.25;
       else if (s.mode === 'drop') { s.vy -= 17 * dt; s.h += s.vy * dt; spd = dist > 1.2 ? 7.5 : 0; if (s.h <= 0) { s.h = 0; s.mode = 'floor'; s.cdMode = 7; s.lunge = 1; sfx.thud(0.25); camShake = Math.max(camShake, 0.15); if (dist < 1.9) hurtPlayer(12); } }
       const sp = (s.mode === 'floor' && dist <= 1.05) ? 0 : spd;
@@ -2575,7 +2601,7 @@ function updateSkitters(dt, t) {
       }
     }
     let da = want - s.yaw; da = Math.atan2(Math.sin(da), Math.cos(da)); s.yaw += da * (1 - Math.exp(-dt * 10));
-    s.cl = Math.min(1, Math.max(0, s.h / WH)); s.g.position.set(s.pos.x, s.h + (s.mode === 'floor' ? Math.abs(Math.sin(t * 14 + s.ph)) * 0.04 + s.lunge * 0.15 : 0), s.pos.z); s.g.rotation.set(0, s.yaw, Math.PI * s.cl, 'YXZ');
+    if (s.mode === 'ceil') s.h = ceilAt(s.pos.x, s.pos.z); s.cl = Math.min(1, Math.max(0, s.h / WH)); s.g.position.set(s.pos.x, s.h + (s.mode === 'floor' ? Math.abs(Math.sin(t * 14 + s.ph)) * 0.04 + s.lunge * 0.15 : 0), s.pos.z); s.g.rotation.set(0, s.yaw, Math.PI * s.cl, 'YXZ');
     const ph = t * 16 + s.ph;
     for (let i = 0; i < 6; i++) {
       const sd = s.ups[i].userData.side, p = ph + (i % 2 ? Math.PI : 0) + i * 0.7;
@@ -4058,7 +4084,7 @@ function stepGrenade(b, dt) {   // returns true once it has gone off
   if (Math.abs(b.v.x) > 1e-3 && rayWorld(p, V3(Math.sign(b.v.x), 0, 0), hx) <= hx) { b.v.x *= -0.45; sfx.hit(false); }
   if (Math.abs(b.v.z) > 1e-3 && rayWorld(p, V3(0, 0, Math.sign(b.v.z)), hz) <= hz) { b.v.z *= -0.45; sfx.hit(false); }
   if (p.y < 0.12 && b.v.y < 0) { p.y = 0.12; b.v.y *= -0.35; b.v.x *= 0.65; b.v.z *= 0.65; if (Math.abs(b.v.y) < 1) b.v.y = 0; }
-  if (p.y > WH - 0.1 && b.v.y > 0) b.v.y *= -0.4;
+  if (p.y > ceilAt(p.x, p.z) - 0.1 && b.v.y > 0) b.v.y *= -0.4;
   p.addScaledVector(b.v, dt); b.g.rotation.x += dt * 9; b.g.rotation.z += dt * 5;
   if (b.life <= 0) { grenadeBlast(p.clone()); return true; }
   return false;
@@ -4154,7 +4180,7 @@ function updateBolts(dt) {
     }
     if (hit) { if (hitT < step) p.addScaledVector(dir, Math.max(0, hitT - 0.1)); if (b.kind === 'rocket') rocketBlast(p.clone()); else plasmaBurst(p.clone()); scene.remove(b.g); bolts.splice(i, 1); continue; }
     p.addScaledVector(b.v, dt); if (b.kind === 'rocket') { b.g.children[5].scale.set(1, 1, 2.2 + Math.random() * 1.2); if (Math.random() < 0.8) { spark(p.clone(), 0.5 + Math.random() * 0.5, Math.random() < 0.5 ? 0xff9a30 : 0x6a6a70); } } else b.g.children[1].scale.setScalar(2.1 + Math.sin(performance.now() * 0.03) * 0.3);
-    if (b.life <= 0 || p.y < 0 || p.y > WH) { if (b.kind === 'rocket') rocketBlast(p.clone()); else plasmaBurst(p.clone()); scene.remove(b.g); bolts.splice(i, 1); }
+    if (b.life <= 0 || p.y < 0 || p.y > ceilAt(p.x, p.z)) { if (b.kind === 'rocket') rocketBlast(p.clone()); else plasmaBurst(p.clone()); scene.remove(b.g); bolts.splice(i, 1); }
   }
   burstT = Math.max(0, burstT - dt * (burstBig > 1 ? 1.6 : 5)); burstLight.intensity = burstT * 40 * burstBig; if (burstT <= 0) { burstBig = 1; burstLight.color.setHex(0x58c8ff); burstLight.distance = 14; }
 }
@@ -4402,7 +4428,7 @@ function summonCeiling(n) {
   if (ROBO) { callScrap(n, player.pos, 4, 7); return; }
   for (let k = 0; k < n; k++) for (let tr = 0; tr < 8; tr++) {
     const a = Math.random() * 6.28, d = 4 + Math.random() * 3, x = player.pos.x + Math.sin(a) * d, z = player.pos.z + Math.cos(a) * d; if (solidAt(x, z)) continue;
-    const sk = spawnSkitter({ x, z }); if (sk) { sk.mode = 'ceil'; sk.h = WH; sk.cl = 1; sk.cdMode = 0.6; sk.scaleIn = 0.6; } break;
+    const sk = spawnSkitter({ x, z }); if (sk) { sk.mode = 'ceil'; sk.h = ceilAt(sk.pos.x, sk.pos.z); sk.cl = 1; sk.cdMode = 0.6; sk.scaleIn = 0.6; } break;
   }
 }
 function callScrap(n, at, near, far) {   // wakes fresh maintenance units on open floor round a point, never more than six at once
@@ -4459,7 +4485,7 @@ function updateProjectilesGame(dt) {
   for (let i = projectiles.length - 1; i >= 0; i--) {
     const p = projectiles[i], pos = p.m.position; let kill = false;
     p.life -= dt; pos.addScaledVector(p.v, dt);
-    if (pos.y < 0 || pos.y > WH || solidAt(pos.x, pos.z)) kill = true;
+    if (pos.y < 0 || pos.y > ceilAt(pos.x, pos.z) || solidAt(pos.x, pos.z)) kill = true;
     if (!kill && player.hp > 0 && Math.hypot(pos.x - player.pos.x, pos.z - player.pos.z) < 0.55 && pos.y < 1.9 && pos.y > 0) { hurtPlayer(p.dmg || 14, player.pos.x - p.v.x, player.pos.z - p.v.z); if (p.web) { webT = 2.8; toast('STUCK IN WEB', 900); } kill = true; }
     if (kill && p.splash) { spark(pos, 2.4, 0xff8030); sfx.boom(0.7); camShake = Math.max(camShake, 0.45); if (player.hp > 0 && Math.hypot(pos.x - player.pos.x, pos.z - player.pos.z) < 2.6 && losClear(pos.x - p.v.x * 0.03, pos.z - p.v.z * 0.03, player.pos.x, player.pos.z)) hurtPlayer(p.splash, pos.x, pos.z); }
     if (kill) { spark(pos, 0.6, p.col || 0xff3a24); scene.remove(p.m); projectiles.splice(i, 1); }
