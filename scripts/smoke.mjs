@@ -7,6 +7,7 @@ const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--ena
 let bad = 0;
 async function run(name, fn) {
   const ctx = await browser.newContext({ viewport: { width: 900, height: 600 } }), page = await ctx.newPage(), errs = [];
+  await ctx.route('**/*.mp4', r => r.abort());   // entrance movies only slow the run down here; the game skips one that fails to load
   page.on('pageerror', e => errs.push(String(e.message || e)));
   page.on('console', m => { if (m.type() === 'error' && !/favicon|Failed to load resource/.test(m.text())) errs.push(m.text()); });
   try { await fn(page); } catch (e) { errs.push('script: ' + e.message); }
