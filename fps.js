@@ -3902,7 +3902,7 @@ function switchTo(id) {
   if (id === wst.cur && !wst.pend) return; if (id === wst.pend) return;
   wst.pend = id; wst.reloadT = 0; sfx.swap();
 }
-function cycleWeapon(d) { const i = ORDER.indexOf(wst.pend || wst.cur); for (let k = 1; k <= ORDER.length; k++) { const n = ORDER[(i + d * k + 40) % ORDER.length]; if (wst.owned[n]) { switchTo(n); return; } } }
+function cycleWeapon(d) { const i = ORDER.indexOf(wst.pend || wst.cur); for (let k = 1; k <= ORDER.length; k++) { const n = ORDER[(i + d * k + ORDER.length * k) % ORDER.length]; if (wst.owned[n]) { switchTo(n); return; } } }
 function startReload() {
   if (wst.cur !== 'rifle' || wst.reloadT > 0 || wst.pend || wst.mag >= MAG || wst.ammo.bullets <= 0) return;
   wst.reloadT = 1.5; sfx.reload(0);
@@ -4375,7 +4375,11 @@ addEventListener('keydown', e => {
   if (e.code === 'Digit1') switchTo('rifle'); else if (e.code === 'Digit2') switchTo('shotgun'); else if (e.code === 'Digit3') switchTo('plasma'); else if (e.code === 'Digit4') switchTo('twin'); else if (e.code === 'Digit5') switchTo('rocket'); else if (e.code === 'Digit6') switchTo('nail'); else if (e.code === 'Digit7') switchTo('rail'); else if (e.code === 'Digit8') switchTo('grenade'); else if (e.code === 'Digit9') switchTo('pistol');
   else if (e.code === 'KeyR') startReload(); else if (e.code === 'KeyQ') switchTo(wst.last);
 });
-addEventListener('wheel', e => { if (state === 'play') cycleWeapon(e.deltaY > 0 ? 1 : -1); }, { passive: true });
+let wheelSeen = 0, wheelStep = 0;
+addEventListener('wheel', e => {   // one weapon per notch: a trackpad or a smooth wheel sends a whole burst of these for one flick
+  const now = performance.now(), fresh = now - wheelSeen > 120 || (now - wheelStep > 250 && Math.abs(e.deltaY) >= 50); wheelSeen = now;
+  if (state === 'play' && e.deltaY && fresh) { wheelStep = now; cycleWeapon(e.deltaY > 0 ? 1 : -1); }
+}, { passive: true });
 
 /* --------------------------------------------------------------- boss AI */
 function lerpAngle(a, b, k) { let d = b - a; d = Math.atan2(Math.sin(d), Math.cos(d)); return a + d * k; }
