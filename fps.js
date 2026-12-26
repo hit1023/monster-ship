@@ -3261,6 +3261,7 @@ function spitGaze(o) {
 }
 const gazeM = new THREE.MeshBasicMaterial({ toneMapped: false }); gazeM.color.setRGB(3.2, 0.9, 0.2);
 function updateOddities(dt, t) {
+  meetCrawlers();
   updateWrecks(dt);
   const play = player.hp > 0 && state === 'play';
   for (const o of oddities) {
@@ -4495,8 +4496,16 @@ function begin() {
 const MOVIE_SRC = name => 'sprites/movies/' + name + '.mp4', movieCache = {}, movieQueue = [];
 const BOSS_MOVIE = { creature: 'creature', worm: 'dune_worm', many: 'many_arm', widow: 'widow', baron: 'grave_baron', titan: 'titan', choir: 'choir', warden: 'warden', hellcat: 'hellcat', dragon: 'dragon', levi: 'leviathan' };   // by BK
 const MID_MOVIE = { 0: 'brute', 4: 'butterfly', 5: 'walker' };   // by MK
-const ODD_MOVIE = { fairy: 'fairy', cube: 'gelatin_cube', maw: 'maw', nurse: 'nurse', bird: 'carrion_bird', blister: 'blister' };   // by oddity kind, on first sight
+const ODD_MOVIE = { fairy: 'fairy', cube: 'gelatin_cube', maw: 'maw', nurse: 'nurse', bird: 'carrion_bird', blister: 'blister', eye: 'orbit_eye', crab: 'crystal_crab' };   // by oddity kind, on first sight
+const CRAWL_MOVIES = ['skitter', 'facehugger', 'shellback', 'slough'];   // the monsters with lists of their own, same rule
 let movieAt = -1e9;   // when the last one ended: ordinary monsters leave a breather between their entrances
+function meetCrawlers() {
+  [skitters, huggers, shellbacks, sloughs].forEach((list, i) => {
+    const name = CRAWL_MOVIES[i];
+    if (movie || performance.now() - movieAt < 25000 || movieSeen(name)) return;
+    if (list.some(s => Math.hypot(player.pos.x - s.pos.x, player.pos.z - s.pos.z) < 12 && losClear(s.pos.x, s.pos.z, player.pos.x, player.pos.z))) playMovie(name);
+  });
+}
 function movieSeen(name) { try { return !!sessionStorage.getItem('c3d.mv.' + name); } catch (e) { return false; } }
 function loadMovie(name) { if (!movieCache[name]) { const v = document.createElement('video'); v.preload = 'auto'; v.playsInline = true; v.src = MOVIE_SRC(name); movieCache[name] = v; } return movieCache[name]; }
 function playMovie(name) {
@@ -7338,5 +7347,5 @@ if (ROBO) { const sm = $('startMsg'); if (sm) sm.textContent = 'MACHINE DECK. Th
 window.__bot = { step, think: botThink, goal: botGoal, S: botS, cfg: botCfg, get on() { return BOT; } };
 
 if (/credits/.test(location.hash) && !CUSTOM) runCredits({});
-if (!BOT) for (const n of [ROBO && 'scrap', MID_MOVIE[MK], BOSS_MOVIE[BK], TWIN && 'fog', ...(ROBO ? [] : Object.entries(ODD_MOVIE).filter(([k]) => STAGE >= ODD_FROM[k]).map(([, n]) => n))]) if (n && !movieSeen(n)) loadMovie(n);
+if (!BOT) for (const n of [ROBO && 'scrap', MID_MOVIE[MK], BOSS_MOVIE[BK], TWIN && 'fog', ...(ROBO ? [] : CRAWL_MOVIES), ...(ROBO ? [] : Object.entries(ODD_MOVIE).filter(([k]) => STAGE >= ODD_FROM[k]).map(([, n]) => n))]) if (n && !movieSeen(n)) loadMovie(n);
 setTimeout(() => document.body.classList.add('fxon'), 500);   // the flashy screens start moving once everything is built
