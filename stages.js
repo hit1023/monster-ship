@@ -104,6 +104,27 @@ export const STAGES = [
     theme: { bg: 0x060205, dens: 0.05, hemi: [0x5a2a48, 0x180810, 0.6], wall: 0xf0c8d8, floor: 0xd8a8bc, ceil: 0xa87890, exposure: 0.82 }, skin: { h: 0.93, s: 1.1, glow: 0xff3a60 } },
 ];
 
+/* OPEN ARENAS (the worm and the LEVIATHAN need open ground): each of these stages has a ground of its own, different in outline and in what stands on it. */
+const ARENAS = [
+  { w: 29, h: 31, floor: (x, y) => x * x + y * y <= 1.08, block: (dx, dy) => Math.abs(Math.hypot(dx, dy) - 8) < 0.6 && (dx * 3 + dy * 5 + 99) % 4 === 0 },           // a round pit with a broken ring of posts
+  { w: 33, h: 29, floor: (x, y) => Math.abs(x) + Math.abs(y) <= 1.25, block: (dx, dy) => Math.abs(Math.abs(dx) - Math.abs(dy)) < 1 && Math.abs(dx) > 3 && Math.abs(dx) < 9 && dx % 2 === 0 },   // a diamond crossed by two lines
+  { w: 39, h: 27, floor: () => true, block: (dx, dy) => (dx + 40) % 8 < 2 && (dy + 40 + ((dx + 40) >> 3) * 3) % 7 < 2 && Math.hypot(dx, dy) > 4 },                       // a wide field of wreckage
+  { w: 31, h: 33, floor: (x, y) => Math.abs(x) <= 0.42 || Math.abs(y) <= 0.42, block: (dx, dy) => (Math.abs(dx) === 3 && Math.abs(dy) % 5 === 3) || (Math.abs(dy) === 3 && Math.abs(dx) % 5 === 3) },   // a great crossroads
+  { w: 27, h: 37, floor: (x, y) => Math.abs(x) <= 0.55 + 0.45 * Math.abs(y), block: (dx, dy) => Math.abs(dx) % 6 === 3 && Math.abs(dy) % 4 < 2 },                        // an hourglass
+  { w: 37, h: 33, floor: (x, y) => x * x + y * y <= 1.15, block: (dx, dy) => (Math.abs(dx) < 5 && Math.abs(dy) < 4 && (Math.abs(dx) > 2 && Math.abs(dy) > 1)) },           // an oval round four great blocks
+];
+function arena(k) {
+  const A = ARENAS[k % ARENAS.length], w = A.w, h = A.h, c = w >> 1, top = 9, foot = h - 5, my = (top + foot) / 2;
+  const m = Array.from({ length: h }, () => Array(w).fill('#'));
+  for (let z = top; z <= foot; z++) for (let x = 1; x < w - 1; x++) {
+    const dx = x - c, dy = Math.round(z - my), lane = Math.abs(dx) <= 1;   // the way up the middle is never closed
+    if ((lane || A.floor(dx / (c - 1), (z - my) / ((foot - top) / 2))) && (lane || !A.block(dx, dy))) m[z][x] = '.';
+  }
+  carve(m, c - 8, 1, c + 8, 7); m[8][c] = 'D';
+  carve(m, c - 3, 9, c + 3, 13); carve(m, c - 2, h - 4, c + 2, h - 2);
+  return { rows: m.map(v => v.join('')), size: { w, h }, rects: { react: { x0: c - 8, z0: 1, x1: c + 8, z1: 7 }, hall: { x0: c - 3, z0: 9, x1: c + 3, z1: 13 }, spawn: { x0: c - 2, z0: h - 4, x1: c + 2, z1: h - 2 } } };
+}
+
 /* THE LAST STAGE: a maze-free run of three rooms. The hall where two mid-bosses wait, then one huge bare hold for the last boss. */
 const NEST_MAP = { w: 29, h: 33, hall: { x0: 8, z0: 18, x1: 20, z1: 24 }, react: { x0: 3, z0: 1, x1: 25, z1: 13 }, spawn: { x0: 12, z0: 28, x1: 16, z1: 30 } };
 function dragonHold() {
@@ -132,11 +153,15 @@ function deckDef(n) {
   const base = STAGES[idx], lap = Math.floor((n - 1) / STAGES.length);
   const react = base.react === 'wide' ? WIDE_REACT : SMALL_REACT;
   // the worm and the LEVIATHAN need open ground; every other deck runs one way
-  const road = boss === 1 || boss === 8 ? null : forwardDeck(n);
+  let road = null;
+  if (boss === 1 || boss === 8) {
+    let k = 0; for (let i = 1; i < n; i++) if (bossFor(i) === 1 || bossFor(i) === 8) k++;   // which of the open arenas this one is
+    const A = arena(k); road = { layout: { type: 'ascii', braid: 0.9, rows: A.rows }, size: A.size, rects: A.rects };
+  } else road = forwardDeck(n);
   const layout = base.layout.type === 'maze' ? { ...base.layout, seed: base.layout.seed + lap * 7919, braid: Math.max(0.5, base.layout.braid - lap * 0.05) } : base.layout;
   const m = base.size, mid = ((base.mid || 0) + lap) % 5;
   return { ...base, n, mid, boss: boss < 0 ? 0 : boss, bossless: boss < 0, twin: boss < 0 && n % 10 === 0, layout, size: m ? { w: m.w, h: m.h } : { w: N, h: N }, rects: m ? { hall: { ...m.hall }, react: { ...m.react }, spawn: { ...m.spawn } } : { hall: { ...HALL }, react: { ...react }, spawn: { ...SPAWN } },
-    ...(road ? { layout: road.layout, size: { ...road.size }, rects: { hall: { ...road.rects.hall }, react: { ...road.rects.react }, spawn: { ...road.rects.spawn } } } : {}) };
+    layout: road.layout, size: { ...road.size }, rects: { hall: { ...road.rects.hall }, react: { ...road.rects.react }, spawn: { ...road.rects.spawn } } };
 }
 
 /* FORWARD DECKS: every deck runs one way, from the start at the bottom to the last door at the top.  No turning back and no side errands: what opens a door
@@ -226,65 +251,169 @@ export const SEGMENTS = {
     for (let z = z1; z >= z0; z--) { const i = (z1 - z) % (len + 2), k = Math.floor((z1 - z) / (len + 2)); span(z, i < len ? 7 + ((k * 3) % 5) : rint(2, 3)); if (i === 2 && z - 3 > z0) pair(3 + (k % 3), z - 2, r() < 0.5 ? 1 : 2, 2); }
   },
 };
+/* THE ROUTE: which way the deck runs, leg by leg.  It never heads south again, so every step is new ground, but it turns: the start, the direction you
+   first face, where the guard stands and the outline on the map are different from one stage to the next. */
+/* N, E, W: the way a leg heads.  L and R: north again, stepped over to the left or right. */
+const north = d => d === 'N' || d === 'L' || d === 'R';
+const ALL_ROUTES = (() => {
+  const out = [], grow = p => {
+    if (p.length >= 2 && north(p[p.length - 1])) out.push(p);
+    if (p.length >= 5) return;
+    for (const d of p ? 'NEWLR' : 'NEW') {
+      const q = p[p.length - 1];
+      if (q && ((d === 'N' && north(q)) || (q === 'E' && d === 'W') || (q === 'W' && d === 'E') || ((d === 'L' || d === 'R') && !north(q)) || d === q)) continue;
+      grow(p + d);
+    }
+  };
+  grow(''); return out;
+})();
+/* handed out stage by stage: never the same route twice in the game, and never the same opening heading twice running */
+export const ROUTES = (() => {
+  let seed = 4711; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const pool = [...ALL_ROUTES], out = [];
+  for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+  for (let n = 1; n <= 60; n++) {
+    const len = n === 1 ? 2 : n < 5 ? 3 : 3 + ((n * 2) % 3), prev = out[out.length - 1];
+    let k = pool.findIndex(p => p.length === len && (!prev || p[0] !== prev[0]));
+    if (k < 0) k = pool.findIndex(p => !prev || p[0] !== prev[0]);
+    out.push(pool.splice(k, 1)[0]);
+  }
+  return out;
+})();
+const DIR = { N: [0, -1], L: [0, -1], R: [0, -1], E: [1, 0], W: [-1, 0] }, FACE = { N: 0, L: 0, R: 0, E: -Math.PI / 2, W: Math.PI / 2 };
 export function forwardDeck(n) {
   let seed = (n * 7919 + 13) % 2147483647; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647, rint = (a, b) => a + Math.floor(r() * (b - a + 1));
   for (let i = 0; i < 4; i++) r();   // neighbouring seeds start alike: warm up
-  /* which segments: the first follows the stage number, so two stages in a row never open alike; no segment twice in a deck */
-  const names = Object.keys(SEGMENTS), count = n === 1 ? 2 : rint(2, 3) + (n > 20 && r() < 0.4 ? 1 : 0), picks = [names[(n * 3) % names.length]];
-  while (picks.length < count) { const p = names[rint(0, names.length - 1)]; if (!picks.includes(p)) picks.push(p); }
-  const lens = picks.map(() => count > 3 ? rint(11, 14) : count > 2 ? rint(12, 17) : rint(16, 22));
-  const body = lens.reduce((a, b) => a + b, 0), BOT = TOP + body - 1, FH = BOT + 6;
-  const m = Array.from({ length: FH }, () => Array(FW).fill('#'));
-  const set = (x, z, c) => { if (x > 0 && z > 0 && x < FW - 1 && z < FH - 1) m[z][x] = c; };
-  const box = (x0, z0, x1, z1, c = '.') => { for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) set(x, z, c); };
-  const span = (z, half, c = '.', mid = FX) => box(mid - half, z, mid + half, z, c);
-  /* the player comes in at the bottom, so the segments are laid from the bottom up; joints are the necks between them */
-  const joints = [];
-  let z1 = BOT;
-  picks.forEach((name, i) => {
-    const z0 = z1 - lens[i] + 1;
-    const pair = (dx, z, w, len) => { if (z + len >= z1 - 1 || z <= z0 + 1) return; box(FX - dx - w + 1, z, FX - dx, z + len - 1, '#'); box(FX + dx, z, FX + dx + w - 1, z + len - 1, '#'); };
+  const lap = Math.floor((n - 1) / ROUTES.length), route = [...ROUTES[(n - 1) % ROUTES.length]].map(d => lap % 2 ? ({ E: 'W', W: 'E', L: 'R', R: 'L' }[d] || d) : d);
+  /* one segment to a leg: the first follows the stage number, so two stages in a row never open alike; no segment twice in a deck */
+  const names = Object.keys(SEGMENTS), picks = [names[(n * 3) % names.length]];
+  while (picks.length < route.length) { const p = names[rint(0, names.length - 1)]; if (!picks.includes(p)) picks.push(p); }
+  const lens = picks.map(() => route.length > 3 ? rint(11, 17) : route.length > 2 ? rint(12, 22) : rint(16, 26));
+
+  /* each segment is drawn facing north on a sheet of its own (z1 is the side the player comes in from), then turned to face the way its leg goes */
+  const draw = (name, len) => {
+    const H = len + 2, z0 = 1, z1 = len, m = Array.from({ length: H }, () => Array(FW).fill('#'));
+    const set = (x, z, c) => { if (x > 0 && z > 0 && x < FW - 1 && z < H - 1) m[z][x] = c; };
+    const box = (x0, a, x1, b, c = '.') => { for (let z = a; z <= b; z++) for (let x = x0; x <= x1; x++) set(x, z, c); };
+    const span = (z, half, c = '.', mid = FX) => box(mid - half, z, mid + half, z, c);
+    const pair = (dx, z, w, l) => { if (z + l >= z1 - 1 || z <= z0 + 1) return; box(FX - dx - w + 1, z, FX - dx, z + l - 1, '#'); box(FX + dx, z, FX + dx + w - 1, z + l - 1, '#'); };
     SEGMENTS[name]({ z0, z1, r, rint, set, box, span, pair, side: r() < 0.5 ? -1 : 1, space: () => box(2, z0, FW - 3, z1, '~') });
     const half = rint(1, 2);
     for (const z of [z0, z0 + 1, z1 - 1, z1]) { if (m[z][FX - half - 1] === '.') span(z, 12, '~'); span(z, half); }
-    if (i < picks.length - 1) joints.push(z0);
-    z1 = z0 - 1;
-  });
-  // the start, the guard's hall, the last door and the last room
-  box(FX - 2, BOT + 1, FX + 2, FH - 3);
-  box(FX - 4, 12, FX + 4, 18);
-  box(FX - 8, 1, FX + 8, 10);
-  set(FX, 11, 'D');
+    const cells = []; let ext = 2;
+    for (let v = 0; v < len; v++) for (let x = 1; x < FW - 1; x++) { const c = m[z1 - v][x]; if (c === '#') continue; cells.push([x - FX, v, c]); if (c === '.') ext = Math.max(ext, Math.abs(x - FX)); }
+    return { len, cells, ext };
+  };
+  const sheets = picks.map((p, i) => draw(p, lens[i]));
 
-  { /* slivers cut off by the shaping are not floor */
-    const seen = new Set(), q = [[FX, FH - 4]]; seen.add((FH - 4) * FW + FX);
-    while (q.length) { const [x, z] = q.pop(); for (const [a, b] of [[x + 1, z], [x - 1, z], [x, z + 1], [x, z - 1]]) if ((m[b][a] === '.' || m[b][a] === 'D') && !seen.has(b * FW + a)) { seen.add(b * FW + a); q.push([a, b]); } }
-    for (let z = 1; z < FH - 1; z++) for (let x = 1; x < FW - 1; x++) if (m[z][x] === '.' && !seen.has(z * FW + x)) m[z][x] = [m[z][x - 1], m[z][x + 1], m[z - 1][x], m[z + 1][x]].includes('~') ? '~' : '#';
-  }
-  /* gates bar the joints (and on longer decks the way into the guard's hall); the first gate is the one nearest the start */
-  const floor = z => [...Array(FW).keys()].filter(x => m[z][x] === '.');
-  const rows = (n === 1 ? joints.slice(0, 1) : [...joints, TOP + 1]).slice(0, 3);
-  rows.forEach((z, k) => { for (const x of floor(z)) m[z][x] = 'abc'[k]; });
-  const goals = {};
-  rows.forEach((z, k) => {
-    const from = k ? rows[k - 1] : FH - 4, type = goals['abc'[k]] = n === 1 ? 'switch' : GOAL_KINDS[(n + k * 2) % GOAL_KINDS.length];
-    // the lock's mark: on the way, in the middle of its stretch (by the gate itself for a plain switch)
-    const at = type === 'switch' ? z + 4 : (z + Math.min(from, BOT)) >> 1;
-    for (let d = 0; d < 20; d++) {
-      const row = at + (d % 2 ? (d + 1) >> 1 : -(d >> 1)); if (row <= z || row >= from) continue;
-      const xs = floor(row); if (!xs.length) continue;
-      const want = FX + (type === 'switch' ? 2 : 0), x = xs.reduce((p, q) => Math.abs(q - want) < Math.abs(p - want) ? q : p);
-      set(x, row, 'ABC'[k]); break;
+  /* lay the legs end to end on an open sheet of any size */
+  const map = new Map(), K = (x, z) => x + ',' + z, at = (x, z) => map.get(K(x, z)) || '#';
+  const put = (x, z, c) => { if (c === '.' || at(x, z) === '#') map.set(K(x, z), c); };
+  const legs = [];
+  let E = [0, 0];
+  sheets.forEach((s, i) => {
+    const d = route[i], [dx, dz] = DIR[d], [ex, ez] = E, pos = (u, v) => dz ? [ex + u, ez - v] : [ex + dx * v, ez + u];
+    for (const [u, v, c] of s.cells) { const [x, z] = pos(u, v); put(x, z, c); }
+    legs.push({ d, pos, len: s.len, cells: s.cells });
+    if (i === sheets.length - 1) return;
+    /* the turn: a short neck, then a corner open to the drop where both ways can be seen.  Its shape and size change from turn to turn. */
+    const P = pos(0, s.len - 1), next = DIR[route[i + 1]], nx = sheets[i + 1], out = nx.ext + 2, on = s.ext + 2, form = (n + i * 2) % 5, rc = form ? Math.max(2, Math.min(rint(4, 7), s.ext, nx.ext)) : 1;   // form 0 is a bare bend
+    const step = route[i + 1] === 'L' ? -1 : route[i + 1] === 'R' ? 1 : 0;   // north to north: over to one side on the way
+    const C = step ? [P[0], P[1] - rc - 3] : [P[0] + dx * out, P[1] + dz * out];
+    const bend = step ? [C[0] + step * rint(rc + 4, rc + 10), C[1]] : null;
+    E = step ? [bend[0], C[1] - rc - 3] : [C[0] + next[0] * on, C[1] + next[1] * on];
+    for (let a = -rc - 3; a <= rc + 3; a++) for (let b = -rc - 3; b <= rc + 3; b++) {
+      const x = Math.abs(a), y = Math.abs(b), box = Math.max(x, y) <= rc;
+      const floor = box && (form === 2 ? true : form === 3 ? x + y <= rc + 1 : x + y <= rc * 2 - 2) && !(form === 4 && Math.max(x, y) <= rc - 3);   // square, diamond, a walk round a well
+      put(C[0] + a, C[1] + b, floor || Math.max(x, y) <= 1 ? '.' : '~');
     }
-    for (let d = 3; d < 9; d++) { const xs = floor(z - d); if (xs.length > 4) { for (const x of [xs[0], xs[xs.length - 1]]) if (m[z - d][x] === '.') m[z - d][x] = 'm'; break; } }   // something waits beyond
+    for (const [p, q] of bend ? [[P, C], [C, bend], [bend, E]] : [[P, C], [C, E]]) for (let x = Math.min(p[0], q[0]) - 1; x <= Math.max(p[0], q[0]) + 1; x++) for (let z = Math.min(p[1], q[1]) - 1; z <= Math.max(p[1], q[1]) + 1; z++) put(x, z, '.');
   });
-  const sky = [];
-  for (let z = 1; z < FH - 1; z++) for (let x = 1; x < FW - 1; x++) if (m[z][x] === '~') sky.push(x + ',' + z);
-  const tall = rint(7, 11);
-  const high = [[1, TOP, FW - 2, FH - 2, tall], [FX - 4, 12, FX + 4, 18, Math.max(tall, 9)], [FX - 8, 1, FX + 8, 10, 9]];
+  // the start, behind the first leg
+  const first = DIR[route[0]], S = [-first[0] * 3, -first[1] * 3];
+  for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) put(S[0] + a, S[1] + b, '.');
+  put(-first[0], -first[1], '.');
+
+  /* move the drawing onto a map: the last leg's exit comes to the row below the guard's hall */
+  const last = legs[legs.length - 1], exit = last.pos(0, last.len - 1);
+  const keys = [...map.keys()].map(k => k.split(',').map(Number)), xs = keys.map(k => k[0]);
+  const ox = 3 - Math.min(...xs, exit[0] - 8), oz = TOP - exit[1];
+  const W = Math.max(...xs, exit[0] + 8) + ox + 4, FH = Math.max(...keys.map(k => k[1])) + oz + 4, door = exit[0] + ox;
+  const m = Array.from({ length: FH }, () => Array(W).fill('#'));
+  const set = (x, z, c) => { if (x > 0 && z > 0 && x < W - 1 && z < FH - 1) m[z][x] = c; };
+  for (const [x, z] of keys) set(x + ox, z + oz, at(x, z));
+  const box = (x0, z0, x1, z1, c = '.') => { for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) set(x, z, c); };
+  /* the guard's hall and the last room, each with a shape of its own */
+  box(door - 4, 12, door + 4, 18);
+  box(door - 8, 1, door + 8, 10);
+  { /* mirrored left to right; the middle, where the guard and the last boss stand, stays clear */
+    const cut = (x0, z0, x1, z1, top, foot) => { for (const [k, z, step] of [[top, z0, 1], [foot, z1, -1]]) for (let a = 0; a < k; a++) for (let b = 0; a + b < k; b++) { set(x0 + a, z + b * step, '#'); set(x1 - a, z + b * step, '#'); } };
+    cut(door - 4, 12, door + 4, 18, rint(0, 3), rint(0, 3));
+    cut(door - 8, 1, door + 8, 10, rint(0, 5), rint(0, 5));
+    const twin = (dx, z, c) => { for (const s of [-1, 1]) if (m[z][door + s * dx] === '.') set(door + s * dx, z, c); };
+    for (let k = rint(1, 3); k; k--) { const dx = rint(2, 3), z = rint(13, 16), c = r() < 0.5 ? '#' : '~'; twin(dx, z, c); if (r() < 0.5) twin(dx, z + 1, c); }
+    for (let k = rint(2, 5); k; k--) { const dx = rint(4, 6), z = rint(3, 7), c = r() < 0.5 ? '#' : '~', w = rint(0, 1), h = rint(0, 1); for (let a = 0; a <= w; a++) for (let b = 0; b <= h; b++) twin(dx + a, z + b, c); }
+  }
+  set(door, 11, 'D');
+
+  const start = [S[0] + ox, S[1] + oz];
+  { /* slivers cut off by the shaping are not floor */
+    const seen = new Set([K(...start)]), q = [start];
+    while (q.length) { const [x, z] = q.pop(); for (const [a, b] of [[x + 1, z], [x - 1, z], [x, z + 1], [x, z - 1]]) if ((m[b][a] === '.' || m[b][a] === 'D') && !seen.has(K(a, b))) { seen.add(K(a, b)); q.push([a, b]); } }
+    for (let z = 1; z < FH - 1; z++) for (let x = 1; x < W - 1; x++) if (m[z][x] === '.' && !seen.has(K(x, z))) m[z][x] = [m[z][x - 1], m[z][x + 1], m[z - 1][x], m[z + 1][x]].includes('~') ? '~' : '#';
+  }
+  /* the way, row by row in the order it is walked: rows[i] is the floor across one step of one leg */
+  const rows = [], enter = [];
+  legs.forEach((l, i) => {
+    enter.push(rows.length);
+    for (let v = 0; v < l.len; v++) rows.push({ leg: i, v, d: l.d, cells: l.cells.filter(c => c[1] === v && c[2] === '.').map(c => [...l.pos(c[0], v), c[0]]).map(([x, z, u]) => [x + ox, z + oz, u]).filter(([x, z]) => m[z][x] === '.') });
+  });
+  /* gates bar the legs just past each turn (and on longer decks the way into the guard's hall); the first gate is the one nearest the start */
+  const stops = [...enter.slice(1).map(i => i + 1), rows.length - 2].slice(0, n === 1 ? 1 : 3);
+  stops.forEach((i, k) => { for (const [x, z] of rows[i].cells) m[z][x] = 'abc'[k]; });
+  const goals = {};
+  const near = (row, u) => row.cells.filter(([x, z]) => m[z][x] === '.').sort((p, q) => Math.abs(p[2] - u) - Math.abs(q[2] - u))[0];
+  stops.forEach((i, k) => {
+    const from = k ? stops[k - 1] : 0, type = goals['abc'[k]] = n === 1 ? 'switch' : GOAL_KINDS[(n + k * 2) % GOAL_KINDS.length];
+    // the lock's mark: on the way, in the middle of its stretch (by the gate itself for a plain switch)
+    const want = type === 'switch' ? i - 4 : (i + from) >> 1;
+    for (let d = 0; d < 30; d++) {
+      const j = want + (d % 2 ? (d + 1) >> 1 : -(d >> 1)); if (j <= from || j >= i) continue;
+      const c = near(rows[j], type === 'switch' ? 2 : 0); if (!c) continue;
+      set(c[0], c[1], 'ABC'[k]); break;
+    }
+    for (let j = i + 3; j < Math.min(i + 9, rows.length); j++) { const f = rows[j].cells.filter(([x, z]) => m[z][x] === '.'); if (f.length > 4) { for (const [x, z] of [f[0], f[f.length - 1]]) m[z][x] = 'm'; break; } }   // something waits beyond
+  });
+  /* where the great structures stand: across the way, turned with it */
   const style = { hue: (n * 3) % HUES.length, piece: PIECES[(n * 2) % PIECES.length], pitch: rint(4, 7), girth: rint(8, 14) / 10 };
-  return { layout: { style, type: 'ascii', route: true, forward: true, braid: 0.9, kind: picks.join(' > '), face: 0, goals, high, sky, cores: [], rows: m.map(v => v.join('')) }, size: { w: FW, h: FH },
-    rects: { react: { x0: FX - 8, z0: 1, x1: FX + 8, z1: 10 }, hall: { x0: FX - 4, z0: 12, x1: FX + 4, z1: 18 }, spawn: { x0: FX - 2, z0: FH - 5, x1: FX + 2, z1: FH - 3 } } };
+  const marks = [];
+  legs.forEach((l, i) => {
+    for (let v = 3; v < l.len - 2; v += style.pitch) {
+      const row = rows[enter[i] + v], us = row.cells.map(c => c[2]).sort((a, b) => a - b); if (!us.length) continue;
+      let best = [us[0], us[0]], a = us[0];
+      us.forEach((u, k) => { if (k && u !== us[k - 1] + 1) a = u; if (u - a > best[1] - best[0]) best = [a, u]; });
+      const [x, z] = l.pos((best[0] + best[1]) / 2, v);
+      marks.push([x + ox, z + oz, best[1] - best[0] + 1, north(l.d) ? 0 : 1]);
+    }
+  });
+  const tall = rint(7, 11);
+  const high = [[1, TOP, W - 2, FH - 2, tall], [door - 4, 12, door + 4, 18, Math.max(tall, 9)], [door - 8, 1, door + 8, 10, 9]];
+  /* THE LIFT (prototype, stage 2): the way is cut just short of the first gate and the two halves are pulled apart with solid rock
+     between them.  A car stands on each side; riding moves you from the lower car to the upper one, so there is no walking back. */
+  let lift = null, H = FH;
+  if (n === 2) {
+    const gate = m.findIndex(row => row.includes('a')), cut = gate - 1, x = [...m[cut]].map((c, i) => c === '.' ? i : -1).filter(i => i >= 0), cx = x[x.length >> 1];
+    const car = () => { const row = Array(W).fill('#'); for (let d = -1; d <= 1; d++) row[cx + d] = '.'; return row; }, rock = () => Array(W).fill('#');
+    m.splice(cut, 0, car(), car(), rock(), rock(), rock(), rock(), car(), car());
+    H += 8; lift = { x: cx, high: cut, low: cut + 6, dz: 6 };
+    for (const k of marks) if (k[1] >= cut) k[1] += 8;
+    start[1] += 8; high[0][3] += 8;
+    high.push([1, TOP, W - 2, cut + 1, tall + 4]);   // the deck above is a taller one
+  }
+  const sky = [];
+  for (let z = 1; z < H - 1; z++) for (let x = 1; x < W - 1; x++) if (m[z][x] === '~') sky.push(x + ',' + z);
+  return { layout: { style, marks, type: 'ascii', route: true, forward: true, braid: 0.9, kind: route.join('') + ' ' + picks.join(' > '), face: FACE[route[0]], goals, high, sky, cores: [], lift, rows: m.map(v => v.join('')) }, size: { w: W, h: H },
+    rects: { react: { x0: door - 8, z0: 1, x1: door + 8, z1: 10 }, hall: { x0: door - 4, z0: 12, x1: door + 4, z1: 18 }, spawn: { x0: start[0] - 2, z0: start[1] - 2, x1: start[0] + 2, z1: start[1] + 2 } } };
 }
 
 /* MAPS MADE IN THE EDITOR (/admin/editor.html).

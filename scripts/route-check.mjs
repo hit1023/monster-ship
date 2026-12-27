@@ -17,7 +17,9 @@ for (const [n, R] of decks) {
     for (let i = 0; i < q.length; i++) {
       const [x, z] = q[i];
       if (goal(x, z)) { const path = []; for (let c = q[i]; c; c = prev.get(c.join())) path.push(c); return path; }
-      for (const [a, b] of [[x + 1, z], [x - 1, z], [x, z + 1], [x, z - 1]]) if (!solid(at(a, b)) && !prev.has([a, b].join())) { prev.set([a, b].join(), q[i]); q.push([a, b]); }
+      const next = [[x + 1, z], [x - 1, z], [x, z + 1], [x, z - 1]], L = R.layout.lift;   // a lift joins its two cars
+      if (L && Math.abs(x - L.x) <= 1) { if (z === L.low || z === L.low + 1) next.push([x, z - L.dz]); }
+      for (const [a, b] of next) if (!solid(at(a, b)) && !prev.has([a, b].join())) { prev.set([a, b].join(), q[i]); q.push([a, b]); }
     }
     return null;
   };
@@ -40,6 +42,17 @@ for (const [n, R] of decks) {
   rows.forEach((r, z) => [...r].forEach((c, x) => { if (c === 'm' && !find([(spawn.x0 + spawn.x1) >> 1, (spawn.z0 + spawn.z1) >> 1], (i, j) => i === x && j === z)) fail(`den ${x},${z} is walled off`); }));
   if (process.argv.includes('-v') || n <= 50) console.log(`route ${n}: ${w}x${h}, ${switches.length} switch(es), ${R.layout.kind}, walk ${steps} cells`);
   if (process.argv.includes('-v')) console.log(rows.map((r, z) => [...r].map((c, x) => c === '.' ? '.' : c === '#' ? ' ' : c).join('')).join('\n'));
+}
+{ /* all the stages of the game must be different places */
+  const seen = { map: new Map(), route: new Map(), 'end rooms': new Map() };
+  const same = (kind, key, n) => { if (seen[kind].has(key)) { console.error(`FAIL stage ${n}: same ${kind} as stage ${seen[kind].get(key)}`); bad++; } else seen[kind].set(key, n); };
+  for (let n = 1; n <= 50; n++) {
+    const d = stageDef(n), rows = d.layout.rows; if (!rows) continue;
+    same('map', rows.join(), n);
+    if (!d.layout.forward) continue;
+    same('route', d.layout.kind.split(' ')[0], n);
+    const c = rows[11].indexOf('D'); same('end rooms', rows.slice(1, 19).map(r => r.slice(c - 8, c + 9)).join(), n);
+  }
 }
 console.log(`${decks.length} decks walked, ${new Set(decks.map(([, d]) => d.layout.rows.join())).size} different maps`);
 console.log(bad ? `${bad} problem(s)` : 'route decks: every gate, den and last room can be reached in order'); process.exit(bad ? 1 : 0);
