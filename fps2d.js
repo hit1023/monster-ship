@@ -27,7 +27,7 @@ const FOG = { r: 10, g: 8, b: 14 };
 const setStage = n => {
   if (CUSTOM) n = Math.max(1, CUSTOM.level | 0 || 1); STAGE = n; SM = 1 + 0.18 * (n - 1); SD = CUSTOM ? customDef(CUSTOM) : stageDef(n); BRAID = SD.layout.braid || 0.9;
   { const sm = typeof document !== 'undefined' && document.getElementById('startMsg'); if (sm && sm.textContent.indexOf('Failed') < 0) sm.textContent = SD.bossless ? 'The ship is overrun. Find the last door. A BRUTE guards it and the door stays shut until it falls. Medkits sit in dead ends. Head shots hurt more.' : 'The ship is overrun. Find the BRUTE in the central hall, unlock the reactor, and kill ' + bossDef().name + '. Medkits sit in dead ends. Head shots hurt more.'; }
-  Object.assign(HALL, SD.rects.hall); Object.assign(REACT, SD.rects.react); Object.assign(SPAWN, SD.rects.spawn); DOOR.cz = REACT.z1 + 1; MW = SD.size.w; MH = SD.size.h; CX = (SPAWN.x0 + SPAWN.x1) >> 1; SZ = (SPAWN.z0 + SPAWN.z1) >> 1; HLZ = (HALL.z0 + HALL.z1) >> 1; DOOR.cx = CX;
+  Object.assign(HALL, SD.rects.hall); Object.assign(REACT, SD.rects.react); Object.assign(SPAWN, SD.rects.spawn); DOOR.cz = REACT.z1 + 1; DOOR.cx = SD.layout.rows && SD.layout.rows[DOOR.cz].indexOf('D') >= 0 ? SD.layout.rows[DOOR.cz].indexOf('D') : (REACT.x0 + REACT.x1) >> 1; MW = SD.size.w; MH = SD.size.h; CX = (SPAWN.x0 + SPAWN.x1) >> 1; SZ = (SPAWN.z0 + SPAWN.z1) >> 1; HLZ = (HALL.z0 + HALL.z1) >> 1; DOOR.cx = CX;
   const T = SD.theme; FOG.r = Math.min(80, ((T.bg >> 16) & 255) * 2.5); FOG.g = Math.min(80, ((T.bg >> 8) & 255) * 2.5); FOG.b = Math.min(80, (T.bg & 255) * 2.5);
   if (typeof retintWorld === 'function') retintWorld();
 };
@@ -73,7 +73,7 @@ function secretShot(x, z) { const k = Math.floor(z / CS) * MW + Math.floor(x / C
 function secretBlast(x, z) { for (const sc of secrets) { const c = cc(sc.cx, sc.cz); if (!sc.open && Math.hypot(c.x - x, c.z - z) < 6) openSecret(sc); } }
 function buildMaze() {
   grid.fill(1); mseed = SD.layout.seed || 1337; deadEnds.length = spawnCells.length = openCells.length = 0; secrets.length = 0; secretAt.clear();
-  if (SD.layout.type === 'ascii') { SD.layout.rows.forEach((r, z) => { for (let x = 0; x < MW; x++) grid[z * MW + x] = r[x] === '#' ? 1 : r[x] === 'D' ? 2 : 0; }); } else {
+  if (SD.layout.type === 'ascii') { SD.layout.rows.forEach((r, z) => { for (let x = 0; x < MW; x++) grid[z * MW + x] = r[x] === '#' || r[x] === '~' ? 1 : r[x] === 'D' ? 2 : 0; }); } else {
   const nnx = (MW - 1) / 2, nnz = (MH - 1) / 2, vis = new Uint8Array(nnx * nnz), open = (x, z) => { grid[z * MW + x] = 0; };
   const sx0 = nnx >> 1, stack = [[sx0, nnz - 1]]; vis[(nnz - 1) * nnx + sx0] = 1; open(2 * sx0 + 1, MH - 2);
   while (stack.length) {
@@ -535,7 +535,7 @@ function sprBrute() {
 
 /* ---- boss */
 function startMain() {
-  gStage = 'main'; grid[DOOR.cz * MW + DOOR.cx] = 2; door.open = false; toast('DOOR SEALED // NO ESCAPE', 2200); const c = cc(CX, 2); boss.x = c.x; boss.z = c.z; boss.yaw = Math.PI; boss.state = 'cine'; cineT = CINE; $('bossName').textContent = bossDef().name; $('bossBar').classList.remove('enr'); { const d = bossDef(); boss.hp = boss.max = Math.round(800 * SM * d.hp); boss.kind = d.k; }
+  gStage = 'main'; grid[DOOR.cz * MW + DOOR.cx] = 2; door.open = false; toast('DOOR SEALED // NO ESCAPE', 2200); const c = cc(DOOR.cx, 2); boss.x = c.x; boss.z = c.z; boss.yaw = Math.PI; boss.state = 'cine'; cineT = CINE; $('bossName').textContent = bossDef().name; $('bossBar').classList.remove('enr'); { const d = bossDef(); boss.hp = boss.max = Math.round(800 * SM * d.hp); boss.kind = d.k; }
   document.body.classList.add('cine'); $('cineBars').classList.add('on'); $('bcName').textContent = bossDef().name; $('bcSub').textContent = BINTRO2[bossDef().k].sub; boss.c1 = boss.c2 = false; $('bossCard').classList.add('on'); sfx.roar();
 }
 function bossHpCheck() {
@@ -744,12 +744,12 @@ function vmCanvas(id, fire) {
 let moveAmt = 0;
 function begin() {
   track('start', { mode: '2d', stage: STAGE, diff: diffKey });
-  buildMaze(); setDiff(diffKey); const s = cc(CX, SZ); P.x = s.x; P.z = s.z; P.yaw = 0; P.hp = 100; P.cd = 0; P.kick = 0; PL = PLB();
+  buildMaze(); setDiff(diffKey); const s = cc(CX, SZ); P.x = s.x; P.z = s.z; P.yaw = SD.layout.face || 0; P.hp = 100; P.cd = 0; P.kick = 0; PL = PLB();
   const f = cc(CX, SZ); bfs(CX, SZ, flow); explored.fill(0);
   Object.assign(wst, { cur: 'rifle', pend: null, owned: { rifle: true, shotgun: false, plasma: false, twin: false, rocket: false, nail: false }, mag: MAG, ammo: { bullets: 90, shells: 0, cells: 0, rockets: 0, nails: 0 }, reloadT: 0, swT: 0, fireT: 0 });
   liz = []; sks = []; pickups = []; projs = []; parts = []; barrels = [];
   score = combo = 0; comboT = 0; kills = shotsF = shotsH = 0; playTime = 0; spawnT = 6; t = 0; cineT = 0; flashA = 0; dmgA = 0; slow = 1; gStage = 'mid'; door = { open: false, t: 0 };
-  const hc = cc(CX, HLZ); Object.assign(brute, { x: hc.x, z: hc.z, yaw: 0, hp: Math.round(420 * SM), max: Math.round(420 * SM), state: 'sleep', t: 0, cd: 2, wp: 0, deadT: 0, flash: 0, charge: null });
+  const hc = cc((HALL.x0 + HALL.x1) >> 1, HLZ); Object.assign(brute, { x: hc.x, z: hc.z, yaw: 0, hp: Math.round(420 * SM), max: Math.round(420 * SM), state: 'sleep', t: 0, cd: 2, wp: 0, deadT: 0, flash: 0, charge: null });
   Object.assign(boss, { wst: null, emerge: 1, kind: 'boss', x: 0, z: 0, hp: Math.round(800 * SM), max: Math.round(800 * SM), state: 'dormant', t: 0, deadT: 0, flash: 0, p2: false, strafeT: 2, shootT: 2.5, burst: 0, chargeT: 8, charge: null, novaT: 9, nova: 0, stagger: 0, recoil: 0, roarOn: false });
   document.body.classList.remove('cine'); $('cineBars').classList.remove('on'); $('bossCard').classList.remove('on'); $('flash').style.opacity = 0;
   $('bossName').textContent = 'BRUTE'; $('bossBar').classList.remove('enr'); $('boss').style.display = 'none';

@@ -133,7 +133,7 @@
   button:hover{filter:brightness(1.18)}
   button:active{transform:translateY(3px);border-bottom-width:3px}
   #bStart,#bRestart{font-size:34px;min-width:240px}
-  #bShare{font-size:18px;background:linear-gradient(#3a3036,#1a1418);border-bottom-color:#000}
+  #bShare{font-size:22px;background:#000;border:3px solid #e8e2e4;text-shadow:none}
   .card p{text-wrap:balance}
   .note{margin:12px 0 0!important;font-size:10px!important;letter-spacing:.1em;color:#8d8189!important}
   /* intermission tally */
@@ -220,7 +220,8 @@
   @keyframes gold{0%{text-shadow:0 3px 0 #7a3a00,0 6px 0 #000,0 0 8px rgba(255,180,30,.3)}100%{text-shadow:0 3px 0 #7a3a00,0 6px 0 #000,0 0 34px rgba(255,200,40,.95)}}
   @keyframes rankFire{0%{filter:drop-shadow(0 0 6px rgba(255,120,0,.6))}100%{filter:drop-shadow(0 -6px 22px rgba(255,170,0,1))}}
   @keyframes cta{0%{filter:brightness(1);box-shadow:0 0 6px rgba(255,60,20,.4)}100%{filter:brightness(1.3);box-shadow:0 0 34px rgba(255,100,30,.95)}}
-  #bRestart{display:block;margin:0 auto;min-width:320px}
+  #endBtns{display:flex;justify-content:center;align-items:stretch;flex-wrap:wrap;gap:12px}
+  #bRestart{min-width:240px}
   #endWho{display:flex;justify-content:center;align-items:stretch;gap:0;flex-wrap:wrap;margin:14px 0 0}
   #endWho span{display:none;font:400 24px/1.3 var(--slab);letter-spacing:.18em;color:#ffcf4a;text-shadow:0 3px 0 #000}
   #endWho input{font:400 22px/1.2 var(--slab);letter-spacing:.14em;text-align:center;width:230px;background:#000;color:#ffcf4a;border:3px solid #5c160e;border-right:0;padding:7px 10px;outline:none;text-transform:none}
@@ -228,16 +229,18 @@
   #endWho button{font-size:20px;padding:6px 22px;border-bottom-width:0}
   #endWho em{flex-basis:100%;font-style:normal;font-size:11px;color:#9c8c92;margin-top:6px}
   #endWho.in span{display:block} #endWho.in input,#endWho.in button,#endWho.in em{display:none}
-  #bShare{display:block;margin:12px auto 0}
   #bCard{display:block;margin:8px auto 0;font-size:14px;padding:5px 18px 4px}
   /* LEVEL N / CLEAR as large as the card allows */
   #end .big small{display:block;font-size:.82em;line-height:1.05;letter-spacing:.08em}
   #end .big em{display:block;font-style:normal;font-size:.42em;letter-spacing:.3em}
   #end:not(.dead) .big{font-size:clamp(56px,11vw,100px);line-height:.98}
   @media (max-width:980px){ .garg{width:118px;top:-26px} .garg.l{left:-16px} .garg.r{right:-16px} #end.dead .garg{top:-26px} }
-  @media (max-height:860px){ #bRestart{min-width:260px} #endWho{margin-top:8px} #endWho input{font-size:18px;padding:4px 8px} #endWho span{font-size:19px} #bShare{margin-top:8px} }
-  @media (max-height:860px){ #end:not(.dead) .big{font-size:clamp(52px,9vw,82px);line-height:.95} #end .rank{font-size:56px;line-height:1} #bCard{margin-top:6px} }
+  @media (max-height:1000px){ #bRestart{min-width:220px} #bShare{font-size:19px} #endWho{margin-top:8px} #endWho input{font-size:18px;padding:4px 8px} #endWho span{font-size:19px} }
+  @media (max-height:1000px){ #end:not(.dead) .big{font-size:clamp(52px,9vw,82px);line-height:.95} #end .rank{font-size:56px;line-height:1} #bCard{margin-top:6px} }
   @media (max-height:720px){ #end .card{padding:8px 26px 10px} #end:not(.dead) .big{font-size:58px} #end .sub{display:none} .tl span{font-size:17px} .tl b{font-size:23px} .tl.score b{font-size:32px} #end .rank{font-size:40px} .tl-best{font-size:15px;min-height:18px} #bRestart{font-size:20px;padding:8px 20px} #endWho em{display:none} #bShare{font-size:14px;padding:5px 16px} #bCard{font-size:12px} }
+  /* arriving from NEXT LEVEL: just the level name and one button */
+  #start.next .card>:not(h1):not(#startMsg):not(#bStart){display:none}
+  #start.next{cursor:pointer}
   /* nothing moves until the game has loaded: animating while it builds the ship slows the start badly on weak machines */
   body:not(.fxon) .ov,body:not(.fxon) .ov *,body:not(.fxon) .ov::before{animation:none!important}
 </style>
@@ -303,18 +306,21 @@
     <div class="card">
       <div class="big" id="endTitle">TARGET ELIMINATED</div>
       <p id="endMsg"></p>
-      <button id="bRestart">RESTART</button>
+      <div id="endBtns">
+        <button id="bRestart">RESTART</button>
+        <button id="bShare" style="display:none">SHARE ON X</button>
+      </div>
       <div id="endWho">
         <span id="endName"></span>
         <input id="handle" maxlength="12" placeholder="USER NAME" autocomplete="off" spellcheck="false"><button id="bName2">ENTRY</button>
         <em id="endNameMsg"></em>
       </div>
-      <button id="bShare" style="display:none">SHARE ON X</button>
       <button id="bCard" style="display:none">SAVE CLEAR IMAGE</button>
     </div>
   </div>
 </div>
 
+<script>try { if (sessionStorage.getItem('c3d.next')) document.getElementById('start').classList.add('next'); } catch (e) {}</script>
 <script type="importmap">
 { "imports": {
   "three": "./node_modules/three/build/three.module.js",

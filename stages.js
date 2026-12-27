@@ -131,293 +131,161 @@ function deckDef(n) {
   if (boss === 1 || boss === 8) idx = STAGES.findIndex(s => s.id === 'hull');   // the worm needs the open yard whatever lap it comes on
   const base = STAGES[idx], lap = Math.floor((n - 1) / STAGES.length);
   const react = base.react === 'wide' ? WIDE_REACT : SMALL_REACT;
-  // the worm, the LEVIATHAN and the hull yard need open ground; every other deck is a route
-  const road = boss === 1 || boss === 8 || base.id === 'hull' ? null : ROUTES[n] || deckFor(n, boss >= 0);
+  // the worm and the LEVIATHAN need open ground; every other deck runs one way
+  const road = boss === 1 || boss === 8 ? null : forwardDeck(n);
   const layout = base.layout.type === 'maze' ? { ...base.layout, seed: base.layout.seed + lap * 7919, braid: Math.max(0.5, base.layout.braid - lap * 0.05) } : base.layout;
   const m = base.size, mid = ((base.mid || 0) + lap) % 5;
   return { ...base, n, mid, boss: boss < 0 ? 0 : boss, bossless: boss < 0, twin: boss < 0 && n % 10 === 0, layout, size: m ? { w: m.w, h: m.h } : { w: N, h: N }, rects: m ? { hall: { ...m.hall }, react: { ...m.react }, spawn: { ...m.spawn } } : { hall: { ...HALL }, react: { ...react }, spawn: { ...SPAWN } },
     ...(road ? { layout: road.layout, size: { ...road.size }, rects: { hall: { ...road.rects.hall }, react: { ...road.rects.react }, spawn: { ...road.rects.spawn } } } : {}) };
 }
 
-/* ROUTE DECKS (stages 1-3 are drawn by hand, the later ones by deckFor): not a maze. One road that uses every floor cell: where the way is shut, a side road leads to a switch, and the switch opens the shut door
-   and a new way back, so the player returns over fresh floor and goes on.  Extra marks in the rows: 'a' 'b' 'c' shut gates, 'A' 'B' 'C' the switch that opens them,
-   'm' a creature waiting behind a gate, 'x' a cracked panel and 'h' the hidden floor behind it (the optional secret).  The start and the last door share one column. */
-function route(w, h, rects, draw) {
-  const m = Array.from({ length: h }, () => Array(w).fill('#'));
-  const room = r => carve(m, r.x0, r.z0, r.x1, r.z1);
-  const line = (...p) => { for (let i = 1; i < p.length; i++) { const [a, b] = p[i - 1], [c, d] = p[i]; carve(m, Math.min(a, c), Math.min(b, d), Math.max(a, c), Math.max(b, d)); } line.last = p[p.length - 1][0]; };
-  const mark = (c, ...cells) => { for (const [x, z] of cells) m[z][x] = c; };
-  room(rects.hall); room(rects.react); room(rects.spawn);
-  const oval = (x0, z0, x1, z1) => {   // a chamber with the corners cut off
-    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, rx = (x1 - x0) / 2 + 0.5, rz = (z1 - z0) / 2 + 0.5;
-    for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) if (((x - cx) / rx) ** 2 + ((z - cz) / rz) ** 2 <= 1.15) m[z][x] = '.';
-  };
-  draw({ room, line, mark, oval, at: (x, z) => (m[z] && m[z][x]) || '#', box: (x0, z0, x1, z1) => carve(m, x0, z0, x1, z1) });
-  mark('D', [(rects.spawn.x0 + rects.spawn.x1) >> 1, rects.react.z1 + 1]);
-  return { layout: { type: 'ascii', route: true, braid: 0.9, rows: m.map(r => r.join('')) }, size: { w, h }, rects };
-}
-/* Every later deck is built from its stage number: a spine from the start to the guard, shut by one gate per section.  Each section is a loop off one side:
-   out from the spine along the bottom, through the section to a switch near the top, and home over the top and down; the switch opens the shut gate on the way home,
-   the gate on the spine and a den of creatures.  What lies between the way out and the switch is one of SHAPES, never the same one twice in a deck,
-   and the spine widens into a hall here and there, so neither the plan nor the first view is the same from one stage to the next.
-   SHAPES get: s (side), X(d) = column d cells off the spine, zt / zb (top and bottom row), mid (the way-home column), D (the last column before the hull)
-   and dig tools; they return the column of the switch (on row zt). */
-export const SHAPES = {
-  /* a plain ring with a step in it and a chamber or two */
-  ring({ X, zt, zb, mid, D, r, rint, line, room }) {
-    const far = rint(mid + 5, D - 2), jz = rint(zt + 3, zb - 4), kink = rint(2, far - mid - 3);
-    if (r() < 0.6) line([X(mid), zb], [X(mid + kink), zb], [X(mid + kink), zb - 2], [X(far), zb - 2], [X(far), zt]);
-    else line([X(mid), zb], [X(far), zb], [X(far), jz], [X(far - 2), jz], [X(far - 2), zt]);
-    const fx = Math.abs(line.last - X(0));
-    room(fx, zt + 1, rint(2, 3), 2);
-    if (r() < 0.55) room(far, zb - 3, 2, 2);
-    return fx;
+/* FORWARD DECKS: every deck runs one way, from the start at the bottom to the last door at the top.  No turning back and no side errands: what opens a door
+   lies on the way.  The doors are barred gates, so what comes next can be seen through them, and the last door carries a beacon.
+   A deck is not one of a few fixed maps: it strings together two to four SEGMENTS, each drawn with its own size, side and dressing, so the combinations do not run out.
+   '~' is open space: it cannot be walked but can be seen (and shot) across. */
+export const GOAL_KINDS = ['switch', 'relays', 'purge', 'cells', 'hold'];
+const FW = 29, FX = 14, TOP = 19;   // width, centre column, first row of the first segment below the guard's hall
+/* each draws rows z0..z1 and returns nothing; z1 is the side the player comes in from.  The two rows at either end are left to the joint. */
+/* what tells one stage from the next at a glance: ONE colour for the whole deck and ONE kind of great structure standing over the way.
+   The two cycle out of step with each other, so neighbouring stages never share either. */
+export const HUES = [['RED', 0xff3020], ['CYAN', 0x20e0e0], ['AMBER', 0xffb400], ['VIOLET', 0xb050ff], ['GREEN', 0x30e070], ['BLUE', 0x2080ff], ['MAGENTA', 0xff3090], ['WHITE', 0xe8ecff]];
+export const PIECES = ['arches', 'rings', 'spires', 'cargo', 'beams', 'pipes', 'wheels', 'crystals', 'gantries'];
+export const SEGMENTS = {
+  avenue({ z0, z1, rint, span, pair }) {   // a broad way with things standing either side of the line of sight
+    const half = rint(5, 11), cut = rint(0, 3);
+    for (let z = z0; z <= z1; z++) { const d = Math.min(z - z0, z1 - z); span(z, Math.min(half, 2 + d * (cut + 1))); }
+    for (let z = z0 + 3; z < z1 - 3; z += rint(4, 6)) pair(rint(2, Math.max(2, half - 3)), z, rint(1, 2), rint(1, 2));
   },
-  /* a broad horseshoe round the sealed reactor block */
-  core({ X, zt, zb, mid, D, line, rect, solid }) {
-    const E = Math.min(D, mid + 11);
-    line([X(mid), zb], [X(mid + 1), zb]);
-    rect(mid + 2, zt, E, zb);
-    solid(mid + 1, zt + 3, E - 4, zb - 3);
-    return mid + 3;
+  colonnade({ z0, z1, rint, span, set }) {   // rows of posts running away into the distance
+    const half = rint(6, 10), step = rint(3, 4), gap = rint(3, 4);
+    for (let z = z0 + 1; z < z1; z++) span(z, half);
+    for (let z = z0 + 3; z < z1 - 2; z += step) for (let d = 2; d < half; d += gap) { set(FX - d, z, '#'); set(FX + d, z, '#'); }
   },
-  /* an observation dome: a wide oval under glass, nothing overhead but space */
-  dome({ X, zt, zb, mid, D, line, oval, sky, solid }) {
-    const E = Math.min(D, mid + 9), c = (mid + 2 + E) >> 1, m = (zt + zb) >> 1;
-    line([X(mid), zb], [X(c), zb]);
-    oval(mid + 2, zt, E, zb); sky(mid + 2, zt, E, zb);
-    solid(c - 1, m, c - 1, m);
-    return c + 1;
+  platforms({ z0, z1, r, rint, span, space, box }) {   // diamonds, decks or crosses hung on a narrow span
+    space(); const style = rint(0, 2), len = rint(6, 9);
+    for (let q = z0; q <= z1; q++) span(q, 1);   // the spine the platforms hang on
+    for (let z = z0 + 1; z < z1 - 1; z += len + rint(1, 3)) {
+      const end = Math.min(z1 - 2, z + len), c = (z + end) / 2, half = rint(4, 10);
+      for (let q = z; q <= end; q++) { const t = 1 - Math.abs(q - c) / ((end - z) / 2 + 1); span(q, style === 0 ? Math.round(1 + half * t) : style === 1 ? half : Math.abs(q - c) < 1.6 ? half : 2); }
+      if (end - z >= 6 && r() < 0.6) box(FX - 1, z + 3, FX + 1, end - 3, '~');
+    }
   },
-  /* three cabins in a zigzag */
-  cabins({ X, zt, zb, mid, D, line, rect }) {
-    const m = (zt + zb) >> 1, E = Math.min(D, mid + 11);
-    rect(mid + 2, zb - 2, mid + 5, zb); rect(E - 3, m - 1, E, m + 1); rect(mid + 2, zt, mid + 5, zt + 2);
-    line([X(mid), zb], [X(mid + 2), zb]);
-    line([X(mid + 5), zb - 1], [X(E - 2), zb - 1], [X(E - 2), m]);
-    line([X(E - 2), m], [X(mid + 4), m], [X(mid + 4), zt + 2]);
-    return mid + 3;
+  well({ z0, z1, rint, span, space }) {   // pass a great well on either side, both lead on
+    space(); const outer = rint(8, 12), hole = rint(3, outer - 4), sharp = rint(3, 8) / 10, len = z1 - z0 - 2, c = len / 2;
+    const bulge = i => Math.min(1, Math.max(0, Math.min(i, len - i)) / Math.max(1, c * sharp)), edge = i => Math.round(2 + (outer - 2) * bulge(i));
+    for (let i = 0; i <= len; i++) {
+      span(z0 + 1 + i, edge(i));
+      const h = Math.min(Math.round((hole + 1) * bulge(i)) - 1, edge(i - 1) - 2, edge(i + 1) - 2);   // the way round stays joined row to row
+      if (h >= 0 && i > 1 && i < len - 1) span(z0 + 1 + i, h, '~');
+    }
   },
-  /* a broad gallery out along the hull, windows all the way */
-  gallery({ X, zt, zb, mid, D, line, rect, solid }) {
-    line([X(mid), zb], [X(mid + 1), zb]);
-    rect(mid + 1, zb - 1, D, zb); rect(D - 1, zt, D, zb); rect(mid + 2, zt, D, zt + 1);
-    for (let d = mid + 4; d < D - 2; d += 4) solid(d, zb - 1, d, zb - 1);
-    return mid + 3;
+  lanes({ z0, z1, rint, span, space, box }) {   // two walkways side by side, joined here and there
+    space(); const off = rint(4, 8), w = rint(1, 2);
+    for (const z of [z0 + 1, z1 - 3]) box(FX - off - w, z, FX + off + w, z + 2);
+    for (const s of [-1, 1]) box(FX + s * off - w, z0 + 1, FX + s * off + w, z1 - 1);
+    for (let z = z0 + rint(6, 8); z < z1 - 6; z += rint(5, 8)) box(FX - off, z, FX + off, z + rint(0, 1));
   },
-  /* a cross-shaped arena: arms to be ambushed from */
-  cross({ X, zt, zb, mid, D, line, rect, solid }) {
-    const E = Math.min(D, mid + 8), c = (mid + 2 + E) >> 1, m = (zt + zb) >> 1;
-    line([X(mid), zb], [X(c), zb]);
-    rect(c - 1, zt, c + 1, zb); rect(mid + 2, m - 2, E, m + 2);
-    solid(c, m, c, m);
-    return c;
+  echelon({ z0, z1, r, rint, side, box, space }) {   // rooms stepping left and right, always onward
+    space(); const off = rint(4, 8), count = Math.max(1, Math.round((z1 - z0) / rint(7, 9))), gap = (z1 - z0) / count, rw = rint(3, 5), round = r() < 0.5;
+    const pts = [[FX, z1]];
+    for (let i = 0; i < count; i++) pts.push([FX + side * (i % 2 ? -off : off), Math.round(z1 - gap * (i + 0.5))]);
+    pts.push([FX, z0]);
+    for (let i = 1; i < pts.length; i++) {
+      const [ax, az] = pts[i - 1], [bx, bz] = pts[i], steps = Math.max(Math.abs(bx - ax), Math.abs(bz - az), 1);
+      for (let k = 0; k <= steps; k++) { const x = Math.round(ax + (bx - ax) * k / steps), z = Math.round(az + (bz - az) * k / steps); box(x - 1, Math.max(z0, z - 1), x + 1, Math.min(z1, z + 1)); }
+    }
+    for (let i = 1; i <= count; i++) {
+      const [x, z] = pts[i], rh = Math.min(3, Math.floor(gap / 2));
+      for (let dz = -rh; dz <= rh; dz++) if (z + dz > z0 && z + dz < z1) { const cut = round && Math.abs(dz) === rh ? 2 : 0; box(x - rw + cut, z + dz, x + rw - cut, z + dz); }
+      box(x, z, x, z, '#');
+    }
+  },
+  sweep({ z0, z1, rint, side, box, space }) {   // one wide road swinging out and back
+    space(); const off = rint(4, 8), w = rint(2, 4), bends = z1 - z0 > 16 ? rint(1, 2) : 1;
+    let last = FX;
+    for (let z = z1; z >= z0; z--) {
+      const t = Math.min(1, Math.max(0, (z1 - 2 - z) / (z1 - z0 - 4))), x = FX + side * Math.round(off * Math.sin(Math.PI * t * bends)), half = w + (Math.abs(t * bends % 1 - 0.5) < 0.12 ? 2 : 0);
+      box(Math.min(x, last) - half, z, Math.max(x, last) + half, z); last = x;   // reaching back to the row below keeps the road whole
+    }
+  },
+  serpent({ z0, z1, rint, side, box, space }) {   // a snake of a road: long bends across open space, every step of it new ground
+    space(); const off = rint(6, 10), pitch = rint(5, 7), w = rint(1, 2);
+    let x = FX, z = z1, s = side;
+    const go = (nx, nz) => { box(Math.min(x, nx) - w, Math.max(z0, Math.min(z, nz) - 1), Math.max(x, nx) + w, Math.min(z1, Math.max(z, nz) + 1)); x = nx; z = nz; };
+    go(x, z1 - 3);
+    while (z - pitch > z0 + 2) { go(FX + s * off, z); go(x, z - pitch); s = -s; }
+    go(FX, z); go(x, z0);
+  },
+  flare({ z0, z1, r, rint, span, pair }) {   // opens wider the further you go, or closes in toward the next door
+    const wide = rint(8, 12), open = r() < 0.65, steps = rint(3, 5);
+    for (let z = z0; z <= z1; z++) { const t = (z1 - z) / (z1 - z0), u = Math.floor((open ? t : 1 - t) * steps) / steps; span(z, Math.round(2 + (wide - 2) * u)); }
+    for (let z = z1 - 5; z > z0 + 3; z -= rint(4, 6)) pair(rint(2, 4), z, 1, rint(1, 3));
+  },
+  chambers({ z0, z1, r, rint, span, pair }) {   // one room after another through wide arches
+    const len = rint(6, 8);
+    for (let z = z1; z >= z0; z--) { const i = (z1 - z) % (len + 2), k = Math.floor((z1 - z) / (len + 2)); span(z, i < len ? 7 + ((k * 3) % 5) : rint(2, 3)); if (i === 2 && z - 3 > z0) pair(3 + (k % 3), z - 2, r() < 0.5 ? 1 : 2, 2); }
   },
 };
-/* DECK KINDS.  Four plans besides the spine: rooms fought one after another, a hub with wings, one huge room, a ring round the reactor.
-   All use the same marks as route(), so gates, switches and colours work the same.  layout.high = [x0, z0, x1, z1, height] for tall rooms (ship decks),
-   layout.cores = solid blocks in a tall room that are lit up as landmarks. */
-function frame(big) {
-  const W = 35, cx = 17, rw = big ? 9 : 4, rh = big ? 7 : 4, hallZ = rh + 2, Y = hallZ + 7;
-  const rects = (sz) => ({ react: { x0: cx - rw, z0: 1, x1: cx + rw, z1: rh }, hall: { x0: cx - 4, z0: hallZ, x1: cx + 4, z1: hallZ + 4 }, spawn: { x0: cx - 2, z0: sz, x1: cx + 2, z1: sz + 2 } });
-  const high = [[cx - rw, 1, cx + rw, rh, big ? 9 : 6], [cx - 4, hallZ, cx + 4, hallZ + 4, 6]];
-  return { W, cx, rh, hallZ, Y, rects, high };
-}
-function kit(n, d) {   // shared tools; X() mirrors the deck left-right on odd stages
-  const flip = n % 2 === 1, X = x => flip ? 34 - x : x, span = (a, b) => [Math.min(X(a), X(b)), Math.max(X(a), X(b))];
-  const box = (x0, z0, x1, z1) => { const [a, b] = span(x0, x1); d.box(a, z0, b, z1); };
-  const oval = (x0, z0, x1, z1) => { const [a, b] = span(x0, x1); d.oval(a, z0, b, z1); };
-  const line = (...p) => d.line(...p.map(([x, z]) => [X(x), z]));
-  const mark = (c, ...cells) => d.mark(c, ...cells.map(([x, z]) => [X(x), z]));
-  const solid = (x0, z0, x1, z1) => { for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) mark('#', [x, z]); };
-  return { X, span, box, oval, line, mark, solid };
-}
-/* cover inside a big room: pillars, bars or an X of blocks, one pattern per room */
-function cover(k, kind, x0, z0, x1, z1) {
-  const mx = (x0 + x1) >> 1, mz = (z0 + z1) >> 1;
-  if (kind % 3 === 0) for (let z = z0 + 2; z <= z1 - 2; z += 4) for (let x = x0 + 2; x <= x1 - 2; x += 4) k.solid(x, z, x, z);
-  else if (kind % 3 === 1) { k.solid(x0 + 2, mz, mx - 2, mz); k.solid(mx + 2, mz, x1 - 2, mz); }
-  else for (const [x, z] of [[mx - 3, mz - 2], [mx + 3, mz - 2], [mx - 3, mz + 2], [mx + 3, mz + 2]]) k.solid(x, z, x, z);
-}
-const DECKS = {
-  /* three great rooms fought one after another, joined by short passages */
-  halls(n, big) {
-    const { W, cx, hallZ, Y, rects, high } = frame(big), R = rects(Y + 27), skies = new Set();
-    let flip;
-    const deck = route(W, Y + 32, R, d => {
-      const k = kit(n, d); flip = k;
-      k.box(20, Y, 32, Y + 10); k.box(2, Y + 5, 14, Y + 15); k.box(6, Y + 20, 28, Y + 30);
-      k.line([cx, hallZ + 5], [cx, Y + 1], [20, Y + 1]);
-      k.line([14, Y + 7], [20, Y + 7]); k.line([10, Y + 20], [10, Y + 15]);
-      k.line([28, Y + 24], [30, Y + 24]); k.box(30, Y + 22, 33, Y + 26);
-      cover(k, n, 20, Y, 32, Y + 10); cover(k, n + 1, 2, Y + 5, 14, Y + 15); cover(k, n + 2, 6, Y + 20, 28, Y + 26);
-      k.box(33, Y + 4, 33, Y + 5); k.mark('m', [33, Y + 4], [33, Y + 5]);
-      k.box(1, Y + 9, 1, Y + 10); k.mark('m', [1, Y + 9], [1, Y + 10]);
-      k.mark('a', [10, Y + 18]); k.mark('b', [16, Y + 7]); k.mark('c', [cx, Y - 1]);
-      k.mark('A', [32, Y + 23]); k.mark('B', [3, Y + 14]); k.mark('C', [31, Y + 1]);
-    });
-    const tall = (x0, z0, x1, z1, h) => { const [a, b] = flip.span(x0, x1); high.push([a, z0, b, z1, h]); };
-    tall(20, Y, 32, Y + 10, 8); tall(2, Y + 5, 14, Y + 15, 10); tall(6, Y + 20, 28, Y + 30, 7);
-    return Object.assign(deck, { extra: { high, sky: [...skies] } });
-  },
-  /* a great round hub with a landmark in the middle and two wings off it */
-  hub(n, big) {
-    const { W, cx, hallZ, Y, rects, high } = frame(big), R = rects(Y + 26), skies = [];
-    const deck = route(W, Y + 32, R, d => {
-      const k = kit(n, d);
-      k.oval(cx - 10, Y + 2, cx + 10, Y + 22);
-      k.line([cx, hallZ + 5], [cx, Y + 3]); k.box(cx - 1, Y + 21, cx + 1, Y + 26);
-      k.line([cx - 9, Y + 12], [5, Y + 12]); k.line([cx + 9, Y + 12], [29, Y + 12]);
-      k.box(1, Y + 2, 5, Y + 19); k.box(29, Y + 6, 33, Y + 18); k.oval(25, Y + 22, 33, Y + 30); k.line([31, Y + 18], [31, Y + 23]);
-      for (let z = Y + 6; z <= Y + 16; z += 5) k.solid(3, z, 3, z);
-      k.solid(cx - 1, Y + 11, cx + 1, Y + 13);
-      for (const [x, z] of [[cx - 5, Y + 7], [cx + 5, Y + 7], [cx - 5, Y + 17], [cx + 5, Y + 17]]) k.solid(x, z, x, z);
-      k.box(cx - 3, Y + 27, cx - 3, Y + 27);
-      k.mark('a', [28, Y + 12]); k.mark('b', [cx, Y]);
-      k.mark('A', [2, Y + 3]); k.mark('B', [29, Y + 26]);
-      k.box(6, Y + 18, 7, Y + 18); k.mark('m', [6, Y + 18], [7, Y + 18]);
-    });
-    high.push([cx - 10, Y + 2, cx + 10, Y + 22, 11]);
-    if (n % 2 === 0) for (let z = Y + 6; z <= Y + 18; z++) for (let x = cx - 6; x <= cx + 6; x++) skies.push(x + ',' + z);
-    return Object.assign(deck, { extra: { high, sky: skies, cores: [[cx - 1, Y + 11, cx + 1, Y + 13]] } });
-  },
-  /* one huge room: cover everywhere, a tower in the middle and a walled vault that holds the second switch */
-  arena(n, big) {
-    const { W, cx, hallZ, Y, rects, high } = frame(big), R = rects(Y + 24);
-    let kk;
-    const deck = route(W, Y + 29, R, d => {
-      const k = kk = kit(n, d);
-      k.box(1, Y, 33, Y + 27);
-      k.line([cx, hallZ + 5], [cx, Y]);
-      for (const [x, z] of [[5, 6], [10, 3], [8, 14], [4, 21], [11, 19], [24, 3], [29, 6], [22, 20], [28, 22]]) k.solid(x, Y + z, x + 1, Y + z + 1);
-      k.solid(cx - 2, Y + 11, cx + 2, Y + 14);
-      k.solid(cx - 7, Y + 8, cx - 4, Y + 8); k.solid(cx + 4, Y + 17, cx + 7, Y + 17);
-      k.solid(24, Y + 9, 31, Y + 17); k.box(25, Y + 10, 30, Y + 16); k.box(24, Y + 13, 24, Y + 13);
-      k.mark('a', [24, Y + 13]); k.mark('b', [cx, Y - 1]);
-      k.mark('A', [2, Y + 2]); k.mark('B', [29, Y + 13]);
-      k.mark('m', [1, Y + 26], [2, Y + 26], [32, Y + 2], [33, Y + 2]);
-    });
-    high.push([1, Y, 33, Y + 27, 11]);
-    return Object.assign(deck, { extra: { high, cores: [[cx - 2, Y + 11, cx + 2, Y + 14]] } });
-  },
-  /* a broad ring round the sealed reactor, with its chamber at the heart */
-  ring(n, big) {
-    const { W, cx, hallZ, Y, rects, high } = frame(big), R = rects(Y + 28);
-    const deck = route(W, Y + 33, R, d => {
-      const k = kit(n, d);
-      k.box(2, Y, 32, Y + 24); k.solid(7, Y + 5, 27, Y + 19);
-      k.box(11, Y + 8, 23, Y + 16);
-      k.line([cx, hallZ + 5], [cx, Y]); k.box(cx - 2, Y + 25, cx + 2, Y + 28); k.line([cx, Y + 28], [cx, Y + 24]); k.line([cx, Y + 19], [cx, Y + 16]);
-      for (let z = Y + 6; z <= Y + 18; z += 4) { k.solid(4, z, 4, z); k.solid(30, z + (n % 3), 30, z + (n % 3)); }
-      for (let x = 9; x <= 25; x += 5) { k.solid(x, Y + 2, x, Y + 2); k.solid(x, Y + 22, x, Y + 22); }
-      k.solid(cx - 1, Y + 11, cx + 1, Y + 13);
-      k.box(1, Y + 11, 1, Y + 12); k.mark('m', [1, Y + 11], [1, Y + 12]);
-      k.box(33, Y + 7, 33, Y + 8); k.mark('m', [33, Y + 7], [33, Y + 8]);
-      k.mark('a', [cx, Y + 18]); k.mark('b', [cx, Y - 1]);
-      k.mark('A', [3, Y + 1]); k.mark('B', [cx + 5, Y + 9]);
-    });
-    high.push([2, Y, 32, Y + 4, 5], [2, Y + 20, 32, Y + 24, 5], [2, Y + 5, 6, Y + 19, 5], [28, Y + 5, 32, Y + 19, 5], [11, Y + 8, 23, Y + 16, 11]);
-    return Object.assign(deck, { extra: { high, cores: [[cx - 1, Y + 11, cx + 1, Y + 13]] } });
-  },
-};
-export const DECK_ORDER = ['halls', 'hub', 'arena', 'ring', 'spine'];   // stages 4, 5, 6, 7, 8, then around again
-export function deckFor(n, big) {
-  const kind = DECK_ORDER[((n - 4) % DECK_ORDER.length + DECK_ORDER.length) % DECK_ORDER.length];
-  if (kind === 'spine') { const d = spineDeck(n, big); Object.assign(d.layout, { kind, lifts: true }); return d; }
-  const d = DECKS[kind](n, big), extra = d.extra; delete d.extra;
-  Object.assign(d.layout, extra, { kind });
-  return d;
-}
-function spineDeck(n, big) {
-  let seed = (n * 92821 + 7) % 2147483647; const r = () => (seed = seed * 48271 % 2147483647) / 2147483647, rint = (a, b) => a + Math.floor(r() * (b - a + 1));
-  const sections = n < 10 ? 2 : n < 22 ? 2 + (n % 3 === 1 ? 1 : 0) : 3;
-  const W = 33 + 2 * rint(0, 2), cx = (W - 1) / 2, rw = big ? 9 : 4, rh = big ? 7 : 4;
-  const hallZ = rh + 2, tops = []; let z = hallZ + 5;
-  const sizes = Array.from({ length: sections }, () => rint(12, 14));
-  for (let i = sections - 1; i >= 0; i--) { tops[i] = z; z += sizes[i]; }
-  const sz = z + 1, H = sz + 4;
-  const rects = { react: { x0: cx - rw, z0: 1, x1: cx + rw, z1: rh }, hall: { x0: cx - 4, z0: hallZ, x1: cx + 4, z1: hallZ + 4 }, spawn: { x0: cx - 2, z0: sz, x1: cx + 2, z1: sz + 2 } };
-  const first = r() < 0.5 ? -1 : 1;
-  // the shapes come off one shuffled ring, so a deck never repeats one and neighbouring stages start on different ones
-  const names = Object.keys(SHAPES), turn = (n * 5) % names.length, order = names.map((_, i) => names[(i + turn) % names.length]);
-  const skies = new Set();
-  const deck = route(W, H, rects, ({ line, box, mark, oval, at }) => {
-    const rings = [];
-    line([cx, sz], [cx, hallZ + 5]);
-    for (let i = 0; i < sections; i++) {
-      const s = i % 2 ? -first : first, X = d => cx + s * d;               // d = distance from the spine, on this section's side
-      const zt = tops[i] + 2, zb = tops[i] + sizes[i] - 1, key = 'abc'[i];   // top and bottom row of the section
-      const mid = rint(5, 6), D = cx - 1;
-      const span = (d0, d1) => [Math.min(X(d0), X(d1)), Math.max(X(d0), X(d1))];
-      const rect = (d0, z0, d1, z1) => { const [a, b] = span(d0, d1); box(a, z0, b, z1); };
-      const tools = { X, zt, zb, mid, D, r, rint, line, rect,
-        oval: (d0, z0, d1, z1) => { const [a, b] = span(d0, d1); oval(a, z0, b, z1); },
-        solid: (d0, z0, d1, z1) => { const [a, b] = span(d0, d1); for (let zz = z0; zz <= z1; zz++) for (let x = a; x <= b; x++) mark('#', [x, zz]); },
-        sky: (d0, z0, d1, z1) => { const [a, b] = span(d0, d1); for (let zz = z0; zz <= z1; zz++) for (let x = a; x <= b; x++) skies.add(x + ',' + zz); },
-        room: (d, zz, rx, rz) => { const a = X(d), x0 = Math.max(1, a - rx), x1 = Math.min(W - 2, a + rx); if (r() < 0.6) oval(x0, zz - rz, x1, zz + rz); else box(x0, zz - rz + 1, x1, zz + rz - 1); } };
-      const fx = SHAPES[order[i % order.length]](tools);
-      line([X(fx), zt], [X(mid), zt], [X(mid), zb], [cx, zb]);                             // home over the top, down, and back to the spine
-      // the spine opens into a hall where this section joins it: the first view of a stage changes with it
-      const lobby = (n + i * 2) % 4;
-      if (lobby === 1) box(cx - 3, zb - 1, cx + 3, zb + 1);
-      else if (lobby === 2) { box(cx - 3, zb - 1, cx + 3, zb + 1); box(cx - 2, zb - 2, cx + 2, zb + 2); }
-      else if (lobby === 3) { box(cx - 3, zb - 1, cx + 3, zb + 1); for (let zz = zb - 1; zz <= zb + 1; zz++) for (let x = cx - 3; x <= cx + 3; x++) skies.add(x + ',' + zz); }
-      mark(key, [cx, zb - 3], [X(mid), zb - 2]);                                          // the shut spine, and the shut way home
-      mark(key.toUpperCase(), [X(fx), zt]);
-      rings.push({ X, z0: zt + 1, z1: zb - 2, mid });
-      if (i < 2 || r() < 0.7) { box(Math.min(X(-1), X(-3)), zb - 5, Math.max(X(-1), X(-3)), zb - 5); mark(key, [X(-1), zb - 5]); mark('m', [X(-2), zb - 5], [X(-3), zb - 5]); }
-    }
-    let hidden = 0;   // up to two cracked panels per deck, each with a small hidden room behind it (optional: found by looking, worth points)
-    for (const g of rings) {
-      if (hidden >= 2) break;
-      const spots = [];
-      for (let d = g.mid + 2; d <= cx - 3; d++) for (let zz = g.z0; zz <= g.z1; zz++) {
-        const shut = [-1, 0, 1].every(j => [d + 1, d + 2, d + 3].every(e => at(g.X(e), zz + j) === '#'));
-        if (at(g.X(d), zz) === '.' && shut) spots.push([d, zz]);
-      }
-      if (!spots.length) continue;
-      const [d, zz] = spots[rint(0, spots.length - 1)];
-      mark('x', [g.X(d + 1), zz]); mark('h', [g.X(d + 2), zz - 1], [g.X(d + 2), zz], [g.X(d + 2), zz + 1]); hidden++;
-    }
-    mark('#', [cx - 2, hallZ + 1], [cx + 2, hallZ + 1], [cx - 2, hallZ + 3], [cx + 2, hallZ + 3]);   // cover in the guard room
-    if (big) mark('#', [cx - 5, 3], [cx + 5, 3], [cx - 5, 5], [cx + 5, 5]);
+export function forwardDeck(n) {
+  let seed = (n * 7919 + 13) % 2147483647; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647, rint = (a, b) => a + Math.floor(r() * (b - a + 1));
+  for (let i = 0; i < 4; i++) r();   // neighbouring seeds start alike: warm up
+  /* which segments: the first follows the stage number, so two stages in a row never open alike; no segment twice in a deck */
+  const names = Object.keys(SEGMENTS), count = n === 1 ? 2 : rint(2, 3) + (n > 20 && r() < 0.4 ? 1 : 0), picks = [names[(n * 3) % names.length]];
+  while (picks.length < count) { const p = names[rint(0, names.length - 1)]; if (!picks.includes(p)) picks.push(p); }
+  const lens = picks.map(() => count > 3 ? rint(11, 14) : count > 2 ? rint(12, 17) : rint(16, 22));
+  const body = lens.reduce((a, b) => a + b, 0), BOT = TOP + body - 1, FH = BOT + 6;
+  const m = Array.from({ length: FH }, () => Array(FW).fill('#'));
+  const set = (x, z, c) => { if (x > 0 && z > 0 && x < FW - 1 && z < FH - 1) m[z][x] = c; };
+  const box = (x0, z0, x1, z1, c = '.') => { for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) set(x, z, c); };
+  const span = (z, half, c = '.', mid = FX) => box(mid - half, z, mid + half, z, c);
+  /* the player comes in at the bottom, so the segments are laid from the bottom up; joints are the necks between them */
+  const joints = [];
+  let z1 = BOT;
+  picks.forEach((name, i) => {
+    const z0 = z1 - lens[i] + 1;
+    const pair = (dx, z, w, len) => { if (z + len >= z1 - 1 || z <= z0 + 1) return; box(FX - dx - w + 1, z, FX - dx, z + len - 1, '#'); box(FX + dx, z, FX + dx + w - 1, z + len - 1, '#'); };
+    SEGMENTS[name]({ z0, z1, r, rint, set, box, span, pair, side: r() < 0.5 ? -1 : 1, space: () => box(2, z0, FW - 3, z1, '~') });
+    const half = rint(1, 2);
+    for (const z of [z0, z0 + 1, z1 - 1, z1]) { if (m[z][FX - half - 1] === '.') span(z, 12, '~'); span(z, half); }
+    if (i < picks.length - 1) joints.push(z0);
+    z1 = z0 - 1;
   });
-  deck.layout.sky = [...skies];
-  deck.layout.high = [[cx - rw, 1, cx + rw, rh, big ? 9 : 6], [cx - 4, hallZ, cx + 4, hallZ + 4, 6]];
-  return deck;
+  // the start, the guard's hall, the last door and the last room
+  box(FX - 2, BOT + 1, FX + 2, FH - 3);
+  box(FX - 4, 12, FX + 4, 18);
+  box(FX - 8, 1, FX + 8, 10);
+  set(FX, 11, 'D');
+
+  { /* slivers cut off by the shaping are not floor */
+    const seen = new Set(), q = [[FX, FH - 4]]; seen.add((FH - 4) * FW + FX);
+    while (q.length) { const [x, z] = q.pop(); for (const [a, b] of [[x + 1, z], [x - 1, z], [x, z + 1], [x, z - 1]]) if ((m[b][a] === '.' || m[b][a] === 'D') && !seen.has(b * FW + a)) { seen.add(b * FW + a); q.push([a, b]); } }
+    for (let z = 1; z < FH - 1; z++) for (let x = 1; x < FW - 1; x++) if (m[z][x] === '.' && !seen.has(z * FW + x)) m[z][x] = [m[z][x - 1], m[z][x + 1], m[z - 1][x], m[z + 1][x]].includes('~') ? '~' : '#';
+  }
+  /* gates bar the joints (and on longer decks the way into the guard's hall); the first gate is the one nearest the start */
+  const floor = z => [...Array(FW).keys()].filter(x => m[z][x] === '.');
+  const rows = (n === 1 ? joints.slice(0, 1) : [...joints, TOP + 1]).slice(0, 3);
+  rows.forEach((z, k) => { for (const x of floor(z)) m[z][x] = 'abc'[k]; });
+  const goals = {};
+  rows.forEach((z, k) => {
+    const from = k ? rows[k - 1] : FH - 4, type = goals['abc'[k]] = n === 1 ? 'switch' : GOAL_KINDS[(n + k * 2) % GOAL_KINDS.length];
+    // the lock's mark: on the way, in the middle of its stretch (by the gate itself for a plain switch)
+    const at = type === 'switch' ? z + 4 : (z + Math.min(from, BOT)) >> 1;
+    for (let d = 0; d < 20; d++) {
+      const row = at + (d % 2 ? (d + 1) >> 1 : -(d >> 1)); if (row <= z || row >= from) continue;
+      const xs = floor(row); if (!xs.length) continue;
+      const want = FX + (type === 'switch' ? 2 : 0), x = xs.reduce((p, q) => Math.abs(q - want) < Math.abs(p - want) ? q : p);
+      set(x, row, 'ABC'[k]); break;
+    }
+    for (let d = 3; d < 9; d++) { const xs = floor(z - d); if (xs.length > 4) { for (const x of [xs[0], xs[xs.length - 1]]) if (m[z - d][x] === '.') m[z - d][x] = 'm'; break; } }   // something waits beyond
+  });
+  const sky = [];
+  for (let z = 1; z < FH - 1; z++) for (let x = 1; x < FW - 1; x++) if (m[z][x] === '~') sky.push(x + ',' + z);
+  const tall = rint(7, 11);
+  const high = [[1, TOP, FW - 2, FH - 2, tall], [FX - 4, 12, FX + 4, 18, Math.max(tall, 9)], [FX - 8, 1, FX + 8, 10, 9]];
+  const style = { hue: (n * 3) % HUES.length, piece: PIECES[(n * 2) % PIECES.length], pitch: rint(4, 7), girth: rint(8, 14) / 10 };
+  return { layout: { style, type: 'ascii', route: true, forward: true, braid: 0.9, kind: picks.join(' > '), face: 0, goals, high, sky, cores: [], rows: m.map(v => v.join('')) }, size: { w: FW, h: FH },
+    rects: { react: { x0: FX - 8, z0: 1, x1: FX + 8, z1: 10 }, hall: { x0: FX - 4, z0: 12, x1: FX + 4, z1: 18 }, spawn: { x0: FX - 2, z0: FH - 5, x1: FX + 2, z1: FH - 3 } } };
 }
-const withLifts = d => { d.layout.lifts = true; return d; };
-export const ROUTES = {
-  /* 1: one big loop. West, under the start, up the east side to the switch; then straight back and north through the opened door. */
-  1: route(25, 31, { react: { x0: 8, z0: 1, x1: 16, z1: 4 }, hall: { x0: 9, z0: 6, x1: 15, z1: 10 }, spawn: { x0: 10, z0: 20, x1: 14, z1: 22 } }, ({ line, box, mark, oval }) => {
-    line([12, 20], [12, 11]);                                   // start -> crossroads (12,17) -> north to the guard
-    line([12, 17], [8, 17], [8, 16], [5, 16], [5, 18], [3, 18], [3, 24], [4, 24], [4, 25], [6, 25], [6, 26], [18, 26], [18, 25], [20, 25], [20, 23], [21, 23], [21, 11]);   // the loop
-    line([21, 17], [17, 17], [17, 18], [15, 18], [15, 17], [13, 17]);                                   // the short way back
-    oval(1, 19, 7, 23); oval(8, 24, 16, 28); oval(17, 8, 23, 13);
-    line([11, 13], [9, 13]); mark('a', [12, 15], [13, 17], [11, 13]); mark('A', [20, 8]); mark('m', [10, 13], [9, 13]);
-    mark('#', [10, 7], [14, 7], [10, 9], [14, 9], [19, 10]);   // pillars to fight from behind
-    mark('x', [8, 21]); mark('h', [9, 20], [9, 21], [9, 22], [10, 21]); mark('.', [6, 21], [7, 21]);
-  }),
-  /* 2: two wings. The door ahead is shut: go out to the east for its switch, come back through it; then the same to the west. */
-  2: withLifts(route(29, 33, { react: { x0: 10, z0: 1, x1: 18, z1: 4 }, hall: { x0: 11, z0: 6, x1: 17, z1: 10 }, spawn: { x0: 12, z0: 27, x1: 16, z1: 29 } }, ({ line, box, mark, oval }) => {
-    line([14, 27], [14, 11]);
-    line([14, 24], [22, 24], [22, 23], [24, 23], [24, 21], [25, 21], [25, 19]); oval(22, 14, 27, 19); oval(16, 22, 19, 26);
-    line([14, 17], [10, 17], [10, 18], [6, 18], [6, 17], [4, 17], [4, 14], [3, 14], [3, 11]); oval(1, 7, 6, 11); oval(8, 16, 12, 19);
-    box(20, 21, 21, 22); mark('a', [14, 21], [20, 23]); mark('A', [26, 16]); mark('m', [20, 21], [21, 21]);
-    box(12, 15, 13, 15); mark('b', [14, 14], [12, 16]); mark('B', [2, 8]); mark('m', [12, 15], [13, 15]);
-    mark('#', [12, 7], [16, 7], [12, 9], [16, 9], [24, 16], [4, 9]);
-  })),
-  /* 3: a loop to the west that comes home from below, then a wing to the east, and the first great beast behind the door */
-  3: route(33, 37, { react: { x0: 9, z0: 1, x1: 23, z1: 7 }, hall: { x0: 13, z0: 9, x1: 19, z1: 13 }, spawn: { x0: 14, z0: 24, x1: 18, z1: 26 } }, ({ line, box, mark, oval }) => {
-    line([16, 24], [16, 14]);
-    line([16, 22], [24, 22], [24, 23], [26, 23], [26, 25], [27, 25], [27, 30], [26, 30], [26, 31], [24, 31], [24, 32], [8, 32], [8, 31], [6, 31], [6, 30], [5, 30], [5, 16]);
-    line([5, 22], [9, 22], [9, 23], [13, 23], [13, 22], [15, 22]); oval(2, 11, 8, 16); oval(23, 25, 29, 29); oval(12, 29, 20, 34);
-    line([16, 18], [21, 18], [21, 19], [25, 19], [25, 18], [27, 18], [27, 15], [28, 15], [28, 12]); oval(25, 7, 31, 12);
-    mark('a', [16, 20], [15, 22]); mark('A', [3, 13]);
-    mark('b', [16, 15], [20, 17]); mark('B', [29, 9]); box(19, 16, 20, 16); mark('m', [19, 16], [20, 16]);
-    mark('#', [14, 10], [18, 10], [14, 12], [18, 12], [12, 3], [20, 3], [12, 6], [20, 6], [6, 13]);   // the guard room, the beast's hold, the west chamber
-  }),
-};
 
 /* MAPS MADE IN THE EDITOR (/admin/editor.html).
    A map is data like any other stage: ascii rows, the three key rooms, and a look / mid-boss / boss that may be "auto" (theme -1, mid -1, boss -2: whatever the stage number would have had).

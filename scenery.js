@@ -200,6 +200,7 @@ export function dressSet(kind, { scene, camera, MW, MH, CS, WH, G, fixtures, ope
     sky.onBeforeRender = () => sky.matrixWorld.makeTranslation(camera.position.x, camera.position.y, camera.position.z); sky.matrixWorldAutoUpdate = false;
     const under = new THREE.Mesh(new THREE.PlaneGeometry(MW * CS + 60, MH * CS + 60), std({ color: 0x241710, roughness: 1 }));
     under.rotation.x = -Math.PI / 2; under.position.set(MW * CS / 2, -0.03, MH * CS / 2); scene.add(under);
+    for (let z = 0; z < MH; z++) for (let x = 0; x < MW; x++) if (G(x, z) === 3) under.position.y = -7.5;   // a deck with open space: the earth lies below the pit
     const moon = new THREE.DirectionalLight(0x9ab0ff, 1.5); moon.position.set(-18, 30, -10); scene.add(moon);
     const dusk = new THREE.DirectionalLight(new THREE.Color(0xff7a40).lerp(new THREE.Color(0xff4820), ruin / 2), 1.1 + ruin * 0.6); dusk.position.set(25, 8, 16); scene.add(dusk);
   }
