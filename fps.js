@@ -1351,7 +1351,7 @@ function buildLandmarks() {
       const y = Math.min(top, 5.2);
       for (const s of [-1, 1]) slab(iron, mid + s * (half - 0.25), y / 2, z, 0.45, y, 0.45);
       slab(iron, mid, y, z, half * 2, 0.24, 1.7 * girth); slab(iron, mid, y + 0.9, z, half * 2, 0.1, 0.1);
-      for (let x = xa + 0.8, k = 0; x < xb; x += 1.2, k++) slab(iron, x, y + 0.45, z, 0.07, 1.25, 0.07, 0, k % 2 ? 0.8 : -0.8);
+      for (let x = mid - half + 0.8, k = 0; x < mid + half; x += 1.2, k++) slab(iron, x, y + 0.45, z, 0.07, 1.25, 0.07, 0, k % 2 ? 0.8 : -0.8);
       for (const s of [-1, 1]) slab(lit, mid, y - 0.13, z + s * 0.6 * girth, half * 2 - 0.5, 0.05, 0.14);
     }
   }
