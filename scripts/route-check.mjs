@@ -18,7 +18,7 @@ for (const [n, R] of decks) {
       const [x, z] = q[i];
       if (goal(x, z)) { const path = []; for (let c = q[i]; c; c = prev.get(c.join())) path.push(c); return path; }
       const next = [[x + 1, z], [x - 1, z], [x, z + 1], [x, z - 1]], L = R.layout.lift;   // a lift joins its two cars
-      if (L && Math.abs(x - L.x) <= 1) { if (z === L.low || z === L.low + 1) next.push([x, z - L.dz]); }
+      if (L && x === L.x) { if (z === L.low || z === L.low + 1) next.push([x, z - L.dz]); }
       for (const [a, b] of next) if (!solid(at(a, b)) && !prev.has([a, b].join())) { prev.set([a, b].join(), q[i]); q.push([a, b]); }
     }
     return null;

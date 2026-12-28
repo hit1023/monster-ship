@@ -58,7 +58,12 @@ const A = [[700, 900, 8, 1], [1200, 1100, 8, 0.7], [2600, 2400, 10, 0.3]], O = [
 
 export const sfx = {
   shot(v = 1) { try { nz(0.012, 9000, 4000, 0.5 * v, { type: 'highpass' }); nz(0.12, 5000, 700, 0.5 * v, { rev: 0.5 }); osc(260, 55, 0.12, 0.5 * v, 'triangle'); osc(90, 40, 0.18, 0.4 * v, 'sine'); } catch (e) {} },
-  shotgun(v = 1) { try { nz(0.015, 9000, 3000, 0.7 * v, { type: 'highpass' }); nz(0.7, 4200, 180, 0.9 * v, { rev: 0.9 }); osc(130, 28, 0.55, 0.9 * v, 'sine'); osc(240, 50, 0.3, 0.4 * v, 'sawtooth', { lp: 900 }); nz(0.25, 1800, 300, 0.4 * v, { at: 0.05, type: 'bandpass' }); } catch (e) {} },
+  // the shotgun is the loudest thing in the hand: a hard crack, a chest punch that goes right down, and a long roar off the walls
+  shotgun(v = 1) { try {
+    nz(0.03, 11000, 5000, 1.3 * v, { type: 'highpass', atk: 0.001 }); nz(0.16, 2600, 500, 1.5 * v, { type: 'bandpass', q: 0.6, atk: 0.001 });
+    osc(190, 38, 0.22, 1.5 * v, 'square', { dist: 4, lp: 900, atk: 0.001 }); osc(95, 24, 0.75, 1.6 * v, 'sine', { atk: 0.002 });
+    nz(0.9, 3200, 90, 1.2 * v, { rev: 1.1 }); nz(0.5, 700, 60, 0.9 * v, { at: 0.04, rev: 0.6 }); osc(58, 26, 0.9, 0.7 * v, 'sine', { at: 0.05 });
+  } catch (e) {} },
   plasma(v = 1) { try { osc(1800, 140, 0.3, 0.3 * v, 'sawtooth', { dist: 3, rev: 0.6 }); osc(900, 60, 0.35, 0.35 * v, 'square', { vib: 55, vibd: 120, lp: 3000 }); osc(70, 40, 0.3, 0.5 * v, 'sine'); nz(0.2, 7000, 800, 0.2 * v, { type: 'bandpass', q: 2 }); } catch (e) {} },
   boom(big = 1) { try { const b = typeof big === 'number' ? big : 1; nz(0.02, 8000, 2000, 0.8, { type: 'highpass' }); osc(90, 18, 1.5 * b, 1.0, 'sine', { rev: 0.5 }); osc(180, 30, 0.9 * b, 0.6, 'sawtooth', { dist: 2, lp: 700 }); nz(1.6 * b, 3000, 70, 1.0, { rev: 1.0 }); for (let i = 0; i < 9; i++) nz(0.12, 3000 - i * 200, 400, 0.22, { at: 0.12 + i * 0.09 + Math.random() * 0.06, type: 'bandpass', q: 1.5, rev: 0.4 }); } catch (e) {} },
   hit(head) { try { nz(0.05, head ? 5000 : 3000, 800, 0.25, { type: 'bandpass', q: 2 }); osc(head ? 1500 : 700, head ? 600 : 200, 0.08, head ? 0.18 : 0.2, 'triangle'); osc(120, 60, 0.08, 0.3, 'sine'); } catch (e) {} },

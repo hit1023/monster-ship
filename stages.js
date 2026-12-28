@@ -160,7 +160,7 @@ function deckDef(n) {
   } else road = forwardDeck(n);
   const layout = base.layout.type === 'maze' ? { ...base.layout, seed: base.layout.seed + lap * 7919, braid: Math.max(0.5, base.layout.braid - lap * 0.05) } : base.layout;
   const m = base.size, mid = ((base.mid || 0) + lap) % 5;
-  return { ...base, n, mid, boss: boss < 0 ? 0 : boss, bossless: boss < 0, twin: boss < 0 && n % 10 === 0, layout, size: m ? { w: m.w, h: m.h } : { w: N, h: N }, rects: m ? { hall: { ...m.hall }, react: { ...m.react }, spawn: { ...m.spawn } } : { hall: { ...HALL }, react: { ...react }, spawn: { ...SPAWN } },
+  return { ...base, n, mid, boss: boss < 0 ? 0 : boss, bossless: boss < 0, twin: boss < 0 && (n % 10 === 0 || n % 12 === 7), layout, size: m ? { w: m.w, h: m.h } : { w: N, h: N }, rects: m ? { hall: { ...m.hall }, react: { ...m.react }, spawn: { ...m.spawn } } : { hall: { ...HALL }, react: { ...react }, spawn: { ...SPAWN } },
     layout: road.layout, size: { ...road.size }, rects: { hall: { ...road.rects.hall }, react: { ...road.rects.react }, spawn: { ...road.rects.spawn } } };
 }
 
@@ -169,6 +169,8 @@ function deckDef(n) {
    A deck is not one of a few fixed maps: it strings together two to four SEGMENTS, each drawn with its own size, side and dressing, so the combinations do not run out.
    '~' is open space: it cannot be walked but can be seen (and shot) across. */
 export const GOAL_KINDS = ['switch', 'relays', 'purge', 'cells', 'hold'];
+/* two set-piece fights, on the last lock of a deck: AMBUSH (every gate opens at once) and BLACKOUT (the dark, and everything in it) */
+export const battleFor = n => n % 3 === 0 || n % 5 === 0 ? null : n % 12 === 4 ? 'ambush' : n % 12 === 8 ? 'blackout' : null;
 const FW = 29, FX = 14, TOP = 19;   // width, centre column, first row of the first segment below the guard's hall
 /* each draws rows z0..z1 and returns nothing; z1 is the side the player comes in from.  The two rows at either end are left to the joint. */
 /* what tells one stage from the next at a glance: ONE colour for the whole deck and ONE kind of great structure standing over the way.
@@ -374,7 +376,7 @@ export function forwardDeck(n) {
   const goals = {};
   const near = (row, u) => row.cells.filter(([x, z]) => m[z][x] === '.').sort((p, q) => Math.abs(p[2] - u) - Math.abs(q[2] - u))[0];
   stops.forEach((i, k) => {
-    const from = k ? stops[k - 1] : 0, type = goals['abc'[k]] = n === 1 ? 'switch' : GOAL_KINDS[(n + k * 2) % GOAL_KINDS.length];
+    const from = k ? stops[k - 1] : 0, special = k === stops.length - 1 ? battleFor(n) : null, type = goals['abc'[k]] = n === 1 ? 'switch' : special || GOAL_KINDS[(n + k * 2) % GOAL_KINDS.length];
     // the lock's mark: on the way, in the middle of its stretch (by the gate itself for a plain switch)
     const want = type === 'switch' ? i - 4 : (i + from) >> 1;
     for (let d = 0; d < 30; d++) {
@@ -403,7 +405,7 @@ export function forwardDeck(n) {
   let lift = null, H = FH;
   if (n === 2) {
     const gate = m.findIndex(row => row.includes('a')), cut = gate - 1, x = [...m[cut]].map((c, i) => c === '.' ? i : -1).filter(i => i >= 0), cx = x[x.length >> 1];
-    const car = () => { const row = Array(W).fill('#'); for (let d = -1; d <= 1; d++) row[cx + d] = '.'; return row; }, rock = () => Array(W).fill('#');
+    const car = () => { const row = Array(W).fill('#'); row[cx] = '.'; return row; }, rock = () => Array(W).fill('#');
     m.splice(cut, 0, car(), car(), rock(), rock(), rock(), rock(), car(), car());
     H += 8; lift = { x: cx, high: cut, low: cut + 6, dz: 6 };
     for (const k of marks) if (k[1] >= cut) k[1] += 8;
