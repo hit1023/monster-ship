@@ -5241,8 +5241,37 @@ async function showBest(loud) {
 }
 function setDiff(k) { diffKey = k; localStorage.setItem('c3d.diff', k); document.querySelectorAll('#diff button').forEach(b => b.classList.toggle('on', b.dataset.d === k)); showBest(false); }
 document.querySelectorAll('#diff button').forEach(b => b.onclick = () => { ac(); setDiff(b.dataset.d); showBest(true); }); setDiff(diffKey);
-$('bStart').onclick = begin; $('bRestart').onclick = () => { if (finalWin) { runCredits({ stage: STAGE, rank: shareInfo && shareInfo.rank, score: shareInfo && shareInfo.total, time: shareInfo && shareInfo.time }); return; } if (endWin) { if (!CUSTOM) localStorage.setItem('c3d.stage', STAGE + 1); try { sessionStorage.setItem('c3d.next', '1'); } catch (e) {} location.reload(); } else { state = 'over'; begin(); } };
-if (STAGE > 1 && !CUSTOM) { const dv = $('diff'); if (dv) { dv.style.display = 'none'; const np = document.createElement('p'); np.style.cssText = 'color:#8a8f9c;font-size:12px;letter-spacing:.2em;margin:6px 0'; np.textContent = 'DIFFICULTY // ' + diffKey.toUpperCase(); dv.parentNode.insertBefore(np, dv); } $('startTitle').textContent = 'STAGE ' + STAGE + ' // ' + SD.title; $('startMsg').textContent = 'Deeper in the derelict. The layout has changed and the enemies are tougher. Your weapons and ammo carry over.'; const a = document.createElement('p'); a.innerHTML = '<a href="#" id="resetStage" style="color:var(--dim);font-size:10px;letter-spacing:.2em">// NEW GAME (LEVEL 1)</a>'; $('bStart').textContent = 'CONTINUE'; $('bStart').after(a); $('resetStage').onclick = async e => { e.preventDefault(); localStorage.removeItem('c3d.stage'); localStorage.removeItem('c3d.carry'); await net.pushSave(); location.reload(); }; }
+$('bRestart').onclick = () => { if (finalWin) { runCredits({ stage: STAGE, rank: shareInfo && shareInfo.rank, score: shareInfo && shareInfo.total, time: shareInfo && shareInfo.time }); return; } if (endWin) { if (!CUSTOM) localStorage.setItem('c3d.stage', STAGE + 1); try { sessionStorage.setItem('c3d.next', '1'); } catch (e) {} location.reload(); } else { state = 'over'; begin(); } };
+/* The title menu. A user name is needed before a game starts. NEW GAME begins at level 1; LOAD GAME picks up this
+   browser's save (or the further one kept on the server under the name). */
+async function haveName() {
+  if (CUSTOM || BOT || net.player()) return true;
+  if (!$('pname').value.trim()) { $('pmsg').textContent = 'ゲームを始めるには USER NAME を入れてください'; $('pname').focus(); sfx.tallyEnd(); return false; }
+  const err = await doRegister();
+  return !!net.player() || err === 'サーバーにつながりません';   // a server that is down must not lock the game
+}
+async function play() { if (await haveName()) begin(); }
+const savedDiff = diffKey;
+$('bStart').onclick = play;
+if (STAGE > 1 && !CUSTOM) {
+  const dv = $('diff'), np = document.createElement('p');
+  np.style.cssText = 'color:#8a8f9c;font-size:12px;letter-spacing:.2em;margin:6px 0'; np.textContent = 'DIFFICULTY // ' + diffKey.toUpperCase();
+  if (dv) { dv.style.display = 'none'; dv.parentNode.insertBefore(np, dv); }
+  $('startTitle').textContent = 'STAGE ' + STAGE + ' // ' + SD.title; $('startMsg').textContent = 'Deeper in the derelict. The layout has changed and the enemies are tougher. Your weapons and ammo carry over.';
+  $('bStart').textContent = 'LOAD GAME'; $('bLoad').style.display = 'none'; $('bNew').style.display = '';
+  $('bStart').onclick = () => { if (diffKey !== savedDiff) setDiff(savedDiff); play(); };
+  let armed = false;
+  $('bNew').onclick = async () => {
+    if (!(await haveName())) return;
+    if (!armed) {   // the first press only opens the choice: starting over throws the save away
+      armed = true; if (dv) dv.style.display = ''; np.textContent = 'NEW GAME はレベル' + STAGE + 'の進行を消します。難易度を選んで、もう一度押してください';
+      $('bNew').textContent = 'ERASE AND START'; return;
+    }
+    localStorage.removeItem('c3d.stage'); localStorage.removeItem('c3d.carry'); await net.pushSave();
+    try { sessionStorage.setItem('c3d.next', '1'); } catch (e) {}
+    location.reload();
+  };
+}
 /* Arriving from NEXT LEVEL: the next deck is built by a reload, and the browser gives the mouse only to a click or key,
    so that one press is all that is asked for (anywhere on the screen). */
 if ($('start').classList.contains('next')) {
@@ -5258,10 +5287,11 @@ function showName() {
   else $('endNameMsg').textContent = '名前を登録するとランキングに載ります';
 }
 async function doRegister() {
-  const name = $('pname').value.trim(); if (!name || $('bName').disabled) return;
+  const name = $('pname').value.trim(); if (!name || $('bName').disabled) return 'busy';
   $('bName').disabled = true; $('pmsg').textContent = '...';
   const err = await net.register(name); $('bName').disabled = false;
   if (err) { $('pmsg').textContent = err; sfx.tallyEnd(); } else { showName(); sfx.slam(0.6); }
+  return err;
 }
 $('bName').onclick = () => { ac(); doRegister(); };
 async function endRegister() {   // the same registration, offered right after a clear (the run just finished goes on the board)
@@ -7598,7 +7628,7 @@ function step() {
   timeU.value = t;
   const playing = !movie && state === 'play' && (BOT || locked || softLock || now - beginT < 700);
   if (state === 'play' && !playing && !movie) {            // paused (pointer lock released)
-    $('startTitle').textContent = 'PAUSED'; $('startMsg').textContent = 'Click to resume.'; $('bStart').textContent = 'RESUME'; show('start', true); mouseDown = false; railT = 0;
+    $('startTitle').textContent = 'PAUSED'; $('startMsg').textContent = 'Click to resume.'; $('bStart').textContent = 'RESUME'; $('bNew').style.display = $('bLoad').style.display = 'none'; show('start', true); mouseDown = false; railT = 0;
   }
   if (playing && $('start').classList.contains('show')) show('start', false);   // the mouse arrived late (first frames are slow): drop the PAUSED screen
   const sim = playing || state === 'over';
@@ -7968,5 +7998,5 @@ if (/credits/.test(location.hash) && !CUSTOM) runCredits({});
 if (!BOT) for (const n of [ROBO && 'scrap', MID_MOVIE[MK], BOSS_MOVIE[BK], TWIN && 'fog', ...(ROBO ? [] : CRAWL_MOVIES), ...(ROBO ? [] : Object.entries(ODD_MOVIE).filter(([k]) => STAGE >= ODD_FROM[k]).map(([, n]) => n))]) if (n && !movieSeen(n)) loadMovie(n);
 setTimeout(() => document.body.classList.add('fxon'), 500);   // the flashy screens start moving once everything is built
 
-installClipper();
-if (window.__fps) window.__fps.clip = { startClip, clipBlob, stopClip };
+installClipper(() => ({ state, win: endWin, kills, hp: player.hp, barrels: barrels.filter(b => !b.alive).length, big: [brute.dead, boss.dead, fog.dead && fog.active] }));
+if (window.__fps) window.__fps.clip = { startClip, clipBlob, stopClip, installClipper };

@@ -239,7 +239,10 @@
   @media (max-height:1000px){ #end:not(.dead) .big{font-size:clamp(52px,9vw,82px);line-height:.95} #end .rank{font-size:56px;line-height:1} #bCard{margin-top:6px} }
   @media (max-height:720px){ #end .card{padding:8px 26px 10px} #end:not(.dead) .big{font-size:58px} #end .sub{display:none} .tl span{font-size:17px} .tl b{font-size:23px} .tl.score b{font-size:32px} #end .rank{font-size:40px} .tl-best{font-size:15px;min-height:18px} #bRestart{font-size:20px;padding:8px 20px} #endWho em{display:none} #bShare{font-size:14px;padding:5px 16px} #bCard{font-size:12px} }
   /* arriving from NEXT LEVEL: just the level name and one button */
-  #start.next .card>:not(h1):not(#startMsg):not(#bStart){display:none}
+  #menu{display:flex;justify-content:center;align-items:stretch;flex-wrap:wrap;gap:12px}
+  #menu button{font-size:28px;min-width:200px}
+  #bLoad:disabled{opacity:.35;cursor:default}
+  #start.next .card>:not(h1):not(#startMsg):not(#menu),#start.next #bNew,#start.next #bLoad{display:none!important}
   #start.next{cursor:pointer}
   /* nothing moves until the game has loaded: animating while it builds the ship slows the start badly on weak machines */
   body:not(.fxon) .ov,body:not(.fxon) .ov *,body:not(.fxon) .ov::before{animation:none!important}
@@ -290,10 +293,10 @@
       <kbd>R</kbd><span>reload</span>
       <kbd>ESC</kbd><span>pause</span>
     </div>
-    <div id="who"><input id="pname" maxlength="12" placeholder="USER NAME" autocomplete="off" spellcheck="false"><button id="bName">REGISTER</button><span id="pmsg">名前を登録するとランキングに載り、進行が保存されます</span></div>
+    <div id="who"><input id="pname" maxlength="12" placeholder="USER NAME" autocomplete="off" spellcheck="false"><button id="bName">REGISTER</button><span id="pmsg">ゲームを始めるには USER NAME が必要です。ランキングに載り、進行が保存されます</span></div>
     <div id="diff"><button data-d="easy">EASY</button><button data-d="normal">NORMAL</button><button data-d="hard">HARD</button></div>
     <div id="bestTxt"></div>
-    <button id="bStart">START</button>
+    <div id="menu"><button id="bNew" style="display:none">NEW GAME</button><button id="bStart">NEW GAME</button><button id="bLoad" disabled>LOAD GAME</button></div>
     <p class="note">ANONYMOUS PLAY STATS ARE SENT. A REGISTERED USER NAME AND SCORE ARE SHOWN IN THE PUBLIC RANKING.</p>
   </div>
 </div>

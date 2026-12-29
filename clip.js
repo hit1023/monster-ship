@@ -152,13 +152,16 @@ function prune(r) {
   if (r.video.length) { let n = 0; while (n < r.audio.length && r.audio[n].ts < r.video[0].ts) n++; if (n) r.audio.splice(0, n); }
 }
 
-export function clipBlob() {
+// the last 30 s, or the stretch between two moments (microseconds on the page clock); it starts on the key frame before
+export function clipBlob(start, stop) {
   const r = rec; if (!r || !r.vCfg || !r.video.length) return null;
-  const end = Math.max(r.video[r.video.length - 1].ts + 16667, r.audio.length ? r.audio[r.audio.length - 1].ts : 0);
+  let end = Math.max(r.video[r.video.length - 1].ts + 16667, r.audio.length ? r.audio[r.audio.length - 1].ts : 0);
+  if (stop) end = Math.min(end, stop);
+  start = start || end - KEEP;
   let from = 0;
-  for (let i = 0; i < r.video.length; i++) if (r.video[i].key && r.video[i].ts <= end - KEEP) from = i;
+  for (let i = 0; i < r.video.length; i++) if (r.video[i].key && r.video[i].ts <= start) from = i;
   while (from < r.video.length && !r.video[from].key) from++;
-  const video = r.video.slice(from); if (!video.length) return null;
+  const video = r.video.slice(from).filter(c => c.ts < end); if (!video.length) return null;
   const t0 = video[0].ts, at = ts => Math.round((ts - t0) * 0.09);   // 90 kHz
   const tracks = [{
     kind: 'video', scale: 90000, ...r.vCfg,
@@ -166,7 +169,7 @@ export function clipBlob() {
     durs: video.map((c, i) => Math.max(1, at(i + 1 < video.length ? video[i + 1].ts : end) - at(c.ts))),
     keys: video.flatMap((c, i) => c.key ? [i + 1] : [])
   }];
-  const audio = r.audio.filter(c => c.ts >= t0);
+  const audio = r.audio.filter(c => c.ts >= t0 && c.ts < end);
   if (r.aCfg && audio.length) tracks.push({ kind: 'audio', scale: r.aCfg.rate, ...r.aCfg, samples: audio.map(c => c.data), durs: audio.map(() => 1024) });
   return mp4(tracks);
 }
@@ -180,8 +183,35 @@ export function stopClip() {
   r.onStop?.();
 }
 
+/* ---------- best shot ---------- */
+// The liveliest few seconds of a deck, chosen by these points: a kill 10, a drum going off 15, a boss 80, and a kill made
+// on 25 health or less 15 more. The best 8 s total wins, and the clip around it (about 11 s) is kept until the deck ends.
+export function bestShot() {
+  let last = null, events = [], best = 0, peak = 0, blob = null;
+  const reset = () => { events = []; best = 0; peak = 0; blob = null; };
+  const cut = () => { if (!peak) return; blob = clipBlob((peak - 8500) * 1000, (peak + 2500) * 1000) || blob; peak = 0; };
+  return {
+    reset, cut,
+    get blob() { return blob; },
+    get score() { return best; },
+    sample(s, now = performance.now()) {
+      if (last && (s.kills < last.kills || (last.state === 'over' && s.state === 'play'))) { reset(); last = null; }   // a new try
+      if (last) {
+        const kills = s.kills - last.kills;
+        const points = kills * (s.hp > 0 && s.hp <= 25 ? 25 : 10) + Math.max(0, s.barrels - last.barrels) * 15 + s.big.filter((d, i) => d && !last.big[i]).length * 80;
+        if (points > 0 && recording()) events.push({ t: now, points });
+      }
+      last = s;
+      events = events.filter(e => now - e.t <= 8000);
+      const sum = events.reduce((n, e) => n + e.points, 0);
+      if (sum > best && sum >= 40) { best = sum; peak = now; }
+      if (peak && now - peak >= 2500) cut();       // 2.5 s later, so the aftermath is in it
+    }
+  };
+}
+
 /* ---------- keys and on-screen marks ---------- */
-export function installClipper() {
+export function installClipper(probe) {
   if (!canClip()) return;                          // Chrome and Edge on a computer
   const mark = document.createElement('div'), note = document.createElement('div');
   mark.style.cssText = 'position:fixed;left:50%;top:6px;transform:translateX(-50%);z-index:10;display:none;pointer-events:none;font:700 11px/1 monospace;letter-spacing:.12em;color:#ff5a4a;text-shadow:0 0 4px #000;opacity:.75';
@@ -190,10 +220,25 @@ export function installClipper() {
   document.body.append(mark, note);
   let hide = 0;
   const say = text => { note.textContent = text; note.style.display = 'block'; clearTimeout(hide); hide = setTimeout(() => note.style.display = 'none', 2600); };
+  const download = (blob, tag) => {
+    const a = document.createElement('a'), d = new Date(), p = n => String(n).padStart(2, '0');
+    a.href = URL.createObjectURL(blob);
+    a.download = `monster-ship-${tag}${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.mp4`;
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    say('CLIP SAVED TO DOWNLOADS');
+  };
+  const shot = bestShot();
+  document.getElementById('bCard')?.insertAdjacentHTML('afterend', '<button id="bShot" style="display:none;margin:8px auto 0;font-size:16px;padding:6px 20px 5px">SAVE BEST SHOT</button>');
+  const button = document.getElementById('bShot');
+  if (button) button.onclick = () => { if (shot.blob) download(shot.blob, 'best-'); };
+  if (probe) setInterval(() => {
+    const s = probe(); shot.sample(s);
+    if (button) button.style.display = s.state === 'over' && s.win && shot.blob ? 'block' : 'none';
+  }, 200);
   let busy = false;
   async function toggle() {
     if (busy) return;
-    if (recording()) { stopClip(); say('RECORDING OFF'); return; }
+    if (recording()) { shot.cut(); stopClip(); say('RECORDING OFF'); return; }
     busy = true;
     try {
       const r = await startClip({ onStop: () => mark.style.display = 'none' });
@@ -205,16 +250,13 @@ export function installClipper() {
   function save() {
     if (!recording()) { say('PRESS V TO START RECORDING FIRST'); return; }
     const blob = clipBlob(); if (!blob) { say('NOTHING TO SAVE YET'); return; }
-    const a = document.createElement('a'), d = new Date(), p = n => String(n).padStart(2, '0');
-    a.href = URL.createObjectURL(blob);
-    a.download = `monster-ship-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.mp4`;
-    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-    say('CLIP SAVED TO DOWNLOADS');
+    download(blob, '');
   }
   addEventListener('keydown', e => {
     if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.target instanceof HTMLInputElement) return;
     if (e.code === 'KeyV') toggle(); else if (e.code === 'KeyC') save();
   });
+  installClipper.shot = shot;
   const keys = document.querySelector('#start .keys');
   keys?.insertAdjacentHTML('beforeend', '<kbd>V</kbd><span>record</span><kbd>C</kbd><span>save clip</span>');
 }

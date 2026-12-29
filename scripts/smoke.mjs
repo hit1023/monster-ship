@@ -17,7 +17,7 @@ async function run(name, fn) {
 }
 for (const stage of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 15, 18, 21, 24, 33, 36, 50]) {   // 5 machine deck, 15 WAR MACHINE, 36 WARDEN, 18 CHOIR, 21 HELLCAT, 24 worm on a later lap, 50 deep run
   await run('3D stage ' + stage, async (page) => {
-    await page.addInitScript((n) => localStorage.setItem('c3d.stage', String(n)), stage);
+    await page.addInitScript((n) => { localStorage.setItem('c3d.stage', String(n)); localStorage.setItem('c3d.player', JSON.stringify({ name: 'ci', token: 'ci' })); }, stage);   // the title asks for a name
     await page.goto(BASE + '/fps.html'); await page.waitForFunction(() => window.__fps, null, { timeout: 30000 });
     await page.click('#bStart'); await sleep(900); await page.keyboard.press('Space'); await sleep(300);   // skips the machine deck movie
     await page.evaluate(() => { const F = window.__fps; F.player.hp = 99999; F.brute.asleep = false; });
