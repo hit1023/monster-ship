@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { track } from './telemetry.js';
+import { installClipper, startClip, clipBlob, stopClip } from './clip.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -7966,3 +7967,6 @@ window.__bot = { step, think: botThink, goal: botGoal, S: botS, cfg: botCfg, get
 if (/credits/.test(location.hash) && !CUSTOM) runCredits({});
 if (!BOT) for (const n of [ROBO && 'scrap', MID_MOVIE[MK], BOSS_MOVIE[BK], TWIN && 'fog', ...(ROBO ? [] : CRAWL_MOVIES), ...(ROBO ? [] : Object.entries(ODD_MOVIE).filter(([k]) => STAGE >= ODD_FROM[k]).map(([, n]) => n))]) if (n && !movieSeen(n)) loadMovie(n);
 setTimeout(() => document.body.classList.add('fxon'), 500);   // the flashy screens start moving once everything is built
+
+installClipper();
+if (window.__fps) window.__fps.clip = { startClip, clipBlob, stopClip };
