@@ -2370,9 +2370,10 @@ function makeHuman(kind) {
   return { g, body, head, jaw, arms, legs, eyes, lean, tail: [t1, t2], sac };
 }
 let _hid = 0;
+const GRUNT_SM = Math.min(3, 1 + 0.08 * (STAGE - 1));   // the small fry toughen much more slowly than the bosses (SM), and stop at 3x
 function spawnInfected(kind, c) {
   const k = HK[kind], h = makeHuman(kind);
-  const hp = Math.round(k.hp * SM * (kind === 'walker' ? Math.min(1, 0.4 + 0.6 * (STAGE - 1) / 19) : 1));   // the big spider is soft on the first decks, full strength from stage 20
+  const hp = Math.round(k.hp * GRUNT_SM * (kind === 'walker' ? Math.min(1, 0.4 + 0.6 * (STAGE - 1) / 19) : 1));   // the big spider is soft on the first decks, full strength from stage 20
   const e = { kind, hp, max: hp, speed: k.speed, dmg: k.dmg, see: k.see, reach: k.reach, sc: k.sc, ...h, pos: V3(c.x, 0, c.z), yaw: Math.random() * 6.28, state: 'patrol', ph: Math.random() * 6, atk: 0, atkCd: 0.5, spitT: 1.5 + Math.random(), dead: false, dyT: 0, flash: 0, mv: 0, tc: null, pc: null, senseT: Math.random() * 0.2, lose: 0, id: _hid++, thud: false };
   e.g.position.copy(e.pos); scene.add(e.g); infected.push(e); return e;
 }
@@ -2738,7 +2739,7 @@ function buildBrood() {
 /* ---- MK-II, from the reference sheets: the late decks field WIDOW MK-II and HELL HOUND MK-II instead of the old spider and hound ---- */
 const LATE = STAGE >= 25 && !ROBO;
 const HORDE = STAGE < 8 ? 1 : STAGE % 6 === 0 ? 1.8 : STAGE % 6 === 3 ? 1.3 : 1;   // a crowd every few decks, not on every one
-const AGILE = 1 + 0.3 * Math.max(0, Math.min(1, (STAGE - 15) / 10));   // everything small on the later decks moves and strikes faster
+const AGILE = 1 + 0.15 * Math.max(0, Math.min(1, (STAGE - 15) / 10));   // everything small on the later decks moves and strikes faster
 function hideTex(base, dots) {
   const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'); x.fillStyle = base; x.fillRect(0, 0, 256, 256);
   for (let i = 0; i < 1400; i++) { x.fillStyle = dots[i % dots.length]; x.beginPath(); x.ellipse(hash(i) * 256, hash(i + 9000) * 256, 1 + hash(i + 7) * 5, 1 + hash(i + 3) * 3, hash(i + 5) * 3, 0, 7); x.fill(); }
