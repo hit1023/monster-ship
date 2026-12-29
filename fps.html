@@ -323,6 +323,13 @@
   </div>
 </div>
 
+<div id="pconly" role="alert" style="display:none;position:fixed;inset:0;z-index:999;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center;color:#f2e8de;background:linear-gradient(rgba(14,8,6,.82),rgba(14,8,6,.94)),url(ogp.jpg) center/cover #0e0806;font-family:system-ui,sans-serif">
+  <div style="font:900 34px/1.1 Impact,'Arial Black',sans-serif;letter-spacing:.04em;color:#ff7a2a">MONSTER SHIP</div>
+  <div style="font-size:26px;font-weight:800">PC専用です</div>
+  <div style="font-size:14px;line-height:1.9">キーボードとマウスで遊ぶゲームです。<br>PC のブラウザで開いてください。</div>
+  <div style="font:13px monospace;color:#ffd257;user-select:all">creature.s-quad.com</div>
+  <a href="index.html" style="margin-top:8px;color:#f2e8de;border:1px solid #ff7a2a;border-radius:10px;padding:10px 22px;text-decoration:none;font-size:14px">ゲームの紹介を見る</a>
+</div>
 <script>try { if (sessionStorage.getItem('c3d.next')) document.getElementById('start').classList.add('next'); } catch (e) {}</script>
 <script type="importmap">
 { "imports": {
@@ -330,6 +337,13 @@
   "three/addons/": "./node_modules/three/examples/jsm/"
 } }
 </script>
-<script type="module" src="./fps.js"></script>
+<script>
+// Keyboard and mouse only: on a phone or tablet say so, and do not download the game at all.
+if (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)) {
+  document.getElementById('pconly').style.display = 'flex';
+} else {
+  const s = document.createElement('script'); s.type = 'module'; s.src = './fps.js'; document.body.appendChild(s);
+}
+</script>
 </body>
 </html>
