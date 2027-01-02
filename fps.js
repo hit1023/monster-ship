@@ -4567,7 +4567,7 @@ function fireRail(k = 1) {
   for (const q of barrels) if (q.alive && hits(V3(q.x, 0.7, q.z), 0.5)) explodeBarrel(q);
   if (gStage === 'mid' && !brute.dead && any(bruteSpheres())) { mark(V3(brute.pos.x, 1.2, brute.pos.z)); damageBrute(dmg, false); }
   if (gStage === 'mid' && any(fogSpheres())) { mark(V3(fog.pos.x, 1, fog.pos.z)); damageFog(dmg); }
-  if (gStage === 'main' && !boss.dormant && !boss.dead && cineT <= 0 && any(bossSpheres())) { mark(V3(boss.pos.x, 1.3, boss.pos.z)); damageBoss(dmg, false); }
+  if (gStage === 'main' && !boss.dormant && !boss.dead && cineT <= 0 && any(bossSpheres())) { mark(V3(boss.pos.x, 1.3 + (isDragon ? dg.alt || 0 : 0), boss.pos.z)); damageBoss(dmg, false); }
   if (n) { shotsH++; hitmarker(true); sfx.hit(true); }
   secretShot(end, d); if (k >= 0.9) secretShot(end, d);
   /* the light: a white core inside two blue sheaths, rings racing down it, a blast where it meets the wall */
@@ -4665,7 +4665,7 @@ function splashAt(pos, R, dmg, bossK = 1) {
   for (const h of [...huggers]) { const d = Math.hypot(h.pos.x - pos.x, h.h + 0.2 - pos.y, h.pos.z - pos.z); if (d < R + 0.4) { h.hp -= dmg * fall(d, 0.4); h.flash = 1; if (h.hp <= 0) killHugger(h, false); } }
   if (gStage === 'mid' && !brute.dead) { const d = Math.hypot(brute.pos.x - pos.x, 1.0 - pos.y, brute.pos.z - pos.z); if (d < R + 1.4) damageBrute(dmg * bossK * fall(d, 1.4), false); }
   if (gStage === 'mid' && fog.active && !fog.dead) { const d = Math.hypot(fog.pos.x - pos.x, 0.9 - pos.y, fog.pos.z - pos.z); if (d < R + 1.2) damageFog(dmg * bossK * fall(d, 1.2)); }
-  if (gStage === 'main' && !boss.dormant && !boss.dead) { const d = Math.hypot(boss.pos.x - pos.x, 1.3 - pos.y, boss.pos.z - pos.z); if (d < R + 1.4) damageBoss(dmg * bossK * fall(d, 1.4), false); }
+  if (gStage === 'main' && !boss.dormant && !boss.dead) { const d = Math.hypot(boss.pos.x - pos.x, 1.3 + (isDragon ? dg.alt || 0 : 0) - pos.y, boss.pos.z - pos.z); if (d < R + 1.4) damageBoss(dmg * bossK * fall(d, 1.4), false); }
 }
 function removeProp(x, z) { const k = Math.floor(z / CS) * MW + Math.floor(x / CS), a = props.get(k); if (a) { const i = a.findIndex(q => q.x === x && q.z === z); if (i >= 0) a.splice(i, 1); } }
 function bigBlast(pos) {
@@ -5913,7 +5913,7 @@ const dgGlobGeo = new THREE.SphereGeometry(0.14, 8, 6), dgGlobM = new THREE.Mesh
 const dgPoolGeo = new THREE.CircleGeometry(1, 24), dgBall = new THREE.SphereGeometry(0.34, 12, 10);
 function dragonClear() { for (const p of dg.pools) scene.remove(p.m); dg.pools.length = 0; dg.ring.visible = false; }
 function dragonInit() {
-  dragonClear(); dg.g.visible = true; Object.assign(dg, { st: 'stalk', t: 0, cd: 2.2, side: 1, sideT: 2, spin: 0, spd: 0, jawO: 0, last: '' });
+  dragonClear(); dg.g.visible = true; Object.assign(dg, { st: 'stalk', t: 0, cd: 1.6, side: 1, sideT: 2, spin: 0, spd: 0, jawO: 0, last: '', alt: 0, air: 0, combo: 1, flew: false, volley: 0, shotT: 0 });
   const c = cellCenter(RX, 4); boss.pos.set(c.x, 0, c.z + 2); boss.yaw = 0; boss.p2 = false; boss.fin = false; boss.boomT = 0;
 }
 function dragonSpheres() {
@@ -5950,6 +5950,7 @@ function updateDragon(dt) {
   if (b.dead) {
     b.deathT = Math.min(1, b.deathT + dt / 4.2); b.moving = false; D.spd = 0; D.ring.visible = false;
     if (b.deathT < 0.85) { b.boomT -= dt; if (b.boomT <= 0) { b.boomT = 0.22; spark(V3(b.pos.x + (Math.random() - 0.5) * 2.4, 0.4 + Math.random() * 1.6, b.pos.z + (Math.random() - 0.5) * 2.4), 0.7 + Math.random() * 0.8, Math.random() < 0.6 ? 0xb8d830 : 0xffd080); } }
+    D.alt = Math.max(0, D.alt - dt * 5);
     if (!b.thud && b.deathT > 0.55) { b.thud = true; sfx.thud(); camShake = 1; }
     if (b.deathT >= 1) { b.deadTime += dt; if (!b.fin) { b.fin = true; flashA = 0.6; flashRGB = '220,240,150'; sfx.boom(1.2); dragonClear(); } }
     return;
@@ -5961,20 +5962,52 @@ function updateDragon(dt) {
   const move = (vx, vz, sp) => { const l = Math.hypot(vx, vz) || 1; b.pos.x += vx / l * sp * dt; b.pos.z += vz / l * sp * dt; D.spd = sp; };
   const turn = (to, k) => { b.yaw = lerpAngle(b.yaw, to, 1 - Math.exp(-dt * k)); };
   D.ring.visible = false; D.spd = 0;
+  if (D.st === 'fly' || D.st === 'divewind') D.alt = lerp(D.alt, 4.4 + Math.sin(D.t * 2.4) * 0.35, 1 - Math.exp(-dt * 2.6));
   if (D.st === 'stalk') {
     turn(want, 3.2); D.cd -= dt; D.sideT -= dt; if (D.sideT <= 0) { D.side = -D.side; D.sideT = 1.6 + Math.random() * 2; }
     const w = dist > 11 ? 1 : dist < 6.5 ? -0.7 : 0, ax = dx / dist, az = dz / dist;
     move(ax * w - az * D.side * 0.55, az * w + ax * D.side * 0.55, b.p2 ? 3.8 : 3.0);
-    if (D.cd <= 0) {
+    if (D.cd <= 0 && D.combo >= (b.p2 ? 1 : 2)) {
+      set('takeoff'); sfx.roar(true);
+      if (!D.flew) { D.flew = true; toast('IT TAKES TO THE AIR // LOOK UP', 2000); }
+      for (let i = 0; i < 12; i++) { const a = i / 12 * 6.28, x = player.pos.x + Math.cos(a) * 3, z = player.pos.z + Math.sin(a) * 3; if (!solidAt(x, z)) { makeLoot('pack', x, z, true); break; } }   // ammo for the long fight
+    } else if (D.cd <= 0) {
+      D.combo++;
       let pick = dist < 5.5 ? 'tail' : b.p2 && D.last !== 'lob' && Math.random() < 0.4 ? 'lob' : dist > 13 || D.last === 'breath' ? 'lunge' : 'breath';
       D.last = pick; set(pick === 'tail' ? 'tailwind' : pick === 'lunge' ? 'crouch' : pick === 'breath' ? 'inhale' : 'lobwind'); if (pick !== 'breath') sfx.roar(false); else sfx.charge();
+    }
+  } else if (D.st === 'takeoff') {   // a crouch, then it beats itself off the floor
+    turn(want, 4); if (D.t > 0.7) { set('fly'); D.shotT = 0.9; D.volley = 0; sfx.roar(true); camShake = Math.max(camShake, 0.7); }
+  } else if (D.st === 'fly') {       // circles overhead and rains acid; you have to aim up
+    turn(want, 6); const ax = dx / dist, az = dz / dist, w = clamp((dist - 8.5) / 3, -1, 1), ox = b.pos.x, oz = b.pos.z;
+    move(ax * w - az * D.side, az * w + ax * D.side, b.p2 ? 8.5 : 6.5); resolve(b.pos, 1.5);
+    if (Math.hypot(b.pos.x - ox, b.pos.z - oz) < (b.p2 ? 8.5 : 6.5) * dt * 0.4) D.side = -D.side;   // turned back by the wall
+    D.shotT -= dt;
+    if (D.shotT <= 0) {
+      D.shotT = b.p2 ? 0.85 : 1.25; D.volley++; sfx.spit && sfx.spit(0.9);
+      if (D.volley % 3 === 0) { for (let i = 0; i < 3; i++) { const a = Math.random() * 6.28, r = i ? 2 + Math.random() * 2 : 0; dgLob(player.pos.x + Math.cos(a) * r, player.pos.z + Math.sin(a) * r); } }
+      else { const o = dgMouth(V3()), n = b.p2 ? 3 : 2; for (let i = -n; i <= n; i++) { const v = V3(player.pos.x - o.x, 0, player.pos.z - o.z), h = v.length() || 1, a = Math.atan2(v.x, v.z) + i * 0.13;
+        dgSpit(V3(Math.sin(a) * h, 1.1 - o.y, Math.cos(a) * h).normalize(), 13, 8, 3, 1.4); } }
+    }
+    if (D.t > (b.p2 ? 7.5 : 6)) { set('divewind'); sfx.roar(true); }
+  } else if (D.st === 'divewind') {  // hangs, marks the spot, then drops on it
+    turn(want, 8); D.dir.set(player.pos.x, 0, player.pos.z);
+    D.ring.visible = true; D.ring.position.set(D.dir.x, 0.05, D.dir.z); D.ring.scale.setScalar(3.4); dgRingM.opacity = 0.4 + 0.4 * Math.sin(D.t * 26);
+    if (D.t > (b.p2 ? 0.6 : 0.85)) { set('dive'); D.from = b.pos.clone(); D.top = D.alt; sfx.charge(); }
+  } else if (D.st === 'dive') {
+    const k = Math.min(1, D.t / 0.6); b.pos.lerpVectors(D.from, D.dir, k); D.alt = D.top * (1 - k * k); D.spd = 6;
+    D.ring.visible = true; D.ring.position.set(D.dir.x, 0.05, D.dir.z); D.ring.scale.setScalar(3.4); dgRingM.opacity = 0.8;
+    if (k >= 1) {
+      D.alt = 0; D.combo = 0; set('recover'); camShake = 1.3; sfx.thud(); sfx.boom(1); spark(V3(b.pos.x, 0.3, b.pos.z), 3, 0xb8d830);
+      const hx = player.pos.x - b.pos.x, hz = player.pos.z - b.pos.z, h = Math.hypot(hx, hz) || 1e-3;
+      if (h < 3.6) { hurtPlayer(34, b.pos.x, b.pos.z); player.pos.x += hx / h * 2.5; player.pos.z += hz / h * 2.5; resolve(player.pos, 0.35); }
     }
   } else if (D.st === 'inhale') {
     turn(want, 4); if (D.t > (b.p2 ? 0.7 : 0.95)) { set('breath'); D.emitT = 0; sfx.roar(true); }
   } else if (D.st === 'breath') {
     turn(want, 1.15); D.emitT -= dt; camShake = Math.max(camShake, 0.2);
     if (D.emitT <= 0) { D.emitT = 0.085; const sweep = Math.sin(D.t * 4.2) * 0.3, o = dgMouth(V3()), tg = V3(player.pos.x - o.x, 1.15 - o.y, player.pos.z - o.z).normalize(), a = b.yaw + sweep + (Math.random() - 0.5) * 0.12, flat = Math.hypot(tg.x, tg.z);
-      dgSpit(V3(Math.sin(a) * flat, tg.y + (Math.random() - 0.5) * 0.08, Math.cos(a) * flat), 15, 5, 1.3, 0.8 + Math.random() * 0.8); if (Math.random() < 0.3) sfx.spit && sfx.spit(0.3); }
+      dgSpit(V3(Math.sin(a) * flat, tg.y + (Math.random() - 0.5) * 0.08, Math.cos(a) * flat), 15, 7, 1.3, 0.8 + Math.random() * 0.8); if (Math.random() < 0.3) sfx.spit && sfx.spit(0.3); }
     if (D.t > 1.5) { set('stalk'); D.cd = b.p2 ? 1.1 : 1.9; }
   } else if (D.st === 'crouch') {
     turn(want, 6); D.dir.set(dx / dist, 0, dz / dist);
@@ -5982,7 +6015,7 @@ function updateDragon(dt) {
     if (D.t > 0.75) { set('lunge'); sfx.charge(); }
   } else if (D.st === 'lunge') {
     move(D.dir.x, D.dir.z, 12.5);
-    if (!D.hitDone && dist < 2.9) { D.hitDone = true; hurtPlayer(26, b.pos.x, b.pos.z); player.pos.x += D.dir.x * 2; player.pos.z += D.dir.z * 2; resolve(player.pos, 0.35); camShake = 1; sfx.boss(); }
+    if (!D.hitDone && dist < 2.9) { D.hitDone = true; hurtPlayer(34, b.pos.x, b.pos.z); player.pos.x += D.dir.x * 2; player.pos.z += D.dir.z * 2; resolve(player.pos, 0.35); camShake = 1; sfx.boss(); }
     if (D.t > 0.85 || solidAt(b.pos.x + D.dir.x * 2.4, b.pos.z + D.dir.z * 2.4)) { set('recover'); camShake = Math.max(camShake, 0.6); sfx.thud(); }
   } else if (D.st === 'recover') {
     turn(want, 1.2); if (D.t > (b.p2 ? 0.7 : 1.15)) { set('stalk'); D.cd = b.p2 ? 0.9 : 1.6; }
@@ -5991,21 +6024,21 @@ function updateDragon(dt) {
     if (D.t > 0.8) { set('tail'); sfx.boom(0.6); }
   } else if (D.st === 'tail') {
     b.yaw += dt * 11.5; camShake = Math.max(camShake, 0.3);
-    if (!D.hitDone && D.t > 0.18 && dist < 5.4) { D.hitDone = true; hurtPlayer(20, b.pos.x, b.pos.z); player.pos.x += dx / dist * 3; player.pos.z += dz / dist * 3; resolve(player.pos, 0.35); camShake = 1; }
+    if (!D.hitDone && D.t > 0.18 && dist < 5.4) { D.hitDone = true; hurtPlayer(28, b.pos.x, b.pos.z); player.pos.x += dx / dist * 3; player.pos.z += dz / dist * 3; resolve(player.pos, 0.35); camShake = 1; }
     if (D.t > 0.55) { set('recover'); }
   } else if (D.st === 'lobwind') {
     turn(want, 5); if (D.t > 0.7) { for (let i = 0; i < 5; i++) { const a = i / 5 * 6.28 + Math.random(), r = i ? 2.4 + Math.random() * 2 : 0; dgLob(player.pos.x + Math.cos(a) * r, player.pos.z + Math.sin(a) * r); } set('recover'); sfx.spit && sfx.spit(1); }
   }
   resolve(b.pos, 1.5); b.moving = D.spd > 0.2;
-  if (dist < 2.2 && D.st !== 'lunge') { player.pos.x = b.pos.x + dx / dist * 2.2; player.pos.z = b.pos.z + dz / dist * 2.2; resolve(player.pos, 0.35); }
+  if (dist < 2.2 && D.st !== 'lunge' && D.alt < 1.2) { player.pos.x = b.pos.x + dx / dist * 2.2; player.pos.z = b.pos.z + dz / dist * 2.2; resolve(player.pos, 0.35); }
 }
 const _da = V3(), _db = V3(), _dc = V3(), _dt = V3();
 function poseDragon(dt, t) {
   dg.g.visible = !boss.dormant; if (boss.dormant) return;
   const b = boss, D = dg, ease = 1 - Math.exp(-dt * 8), dead = b.dead ? Math.min(1, b.deathT * 1.5) : 0;
-  D.g.position.set(b.pos.x, 0, b.pos.z); D.g.rotation.set(0, b.yaw, 0, 'YXZ'); D.g.updateMatrixWorld(true);
+  D.air = lerp(D.air || 0, clamp((D.alt || 0) / 2, 0, 1) * (1 - dead), ease); D.g.position.set(b.pos.x, D.alt || 0, b.pos.z); D.g.rotation.set(0, b.yaw, 0, 'YXZ'); D.g.updateMatrixWorld(true);
   D.walk += dt * (D.spd * 1.5); const mv = Math.min(1, D.spd / 3);
-  const st = b.dead || cineT > 0 ? '' : D.st, low = st === 'crouch' || st === 'lobwind' ? 1 : 0;
+  const st = b.dead || cineT > 0 ? '' : D.st, low = st === 'crouch' || st === 'lobwind' || st === 'takeoff' ? 1 : 0;
   D.low = lerp(D.low || 0, low, ease); D.rear = lerp(D.rear || 0, st === 'inhale' || st === 'lobwind' ? 1 : 0, ease);
   D.fwd = lerp(D.fwd || 0, st === 'breath' || st === 'lunge' ? 1 : 0, ease);
   const by = Math.sin(t * 1.7) * 0.025 + Math.abs(Math.sin(D.walk)) * 0.07 * mv - D.low * 0.24 - dead * 0.55;
@@ -6016,13 +6049,13 @@ function poseDragon(dt, t) {
   _dc.set(Math.sin(t * 0.9) * 0.16 * (1 - D.fwd), 1.7 + by + D.rear * 0.55 + roar * 0.45 - D.fwd * 0.3 - dead * 1.05, 2.45 - D.rear * 0.55 + D.fwd * 0.35);
   _db.copy(_da).lerp(_dc, 0.5); _db.y += 0.36 - D.fwd * 0.24 - dead * 0.2;
   D.neck1.set(_da, _db); D.neck2.set(_db, _dc); D.neckK.position.copy(_db);
-  D.head.position.copy(_dc); D.head.rotation.set(0.14 - D.rear * 0.45 - roar * 0.5 + D.fwd * 0.12 + dead * 0.5, Math.sin(t * 0.7) * 0.12 * (1 - D.fwd), Math.sin(t * 1.3) * 0.04 + dead * 0.6);
+  D.head.position.copy(_dc); D.head.rotation.set(0.14 + D.air * 0.35 - D.rear * 0.45 - roar * 0.5 + D.fwd * 0.12 + dead * 0.5, Math.sin(t * 0.7) * 0.12 * (1 - D.fwd), Math.sin(t * 1.3) * 0.04 + dead * 0.6);
   const open = dead ? 0.35 : st === 'breath' ? 0.75 : st === 'lunge' ? 0.85 : roar ? 0.7 + Math.sin(t * 30) * 0.05 : st === 'inhale' ? 0.3 : 0.16 + Math.sin(t * 2.3) * 0.05;
   D.jawO = lerp(D.jawO, open, ease); D.jaw.rotation.x = D.jawO;
   /* legs */
   for (const l of D.legs) {
     const lp = D.walk + l.gait * Math.PI;
-    _dt.copy(l.base); _dt.z += Math.cos(lp) * 0.45 * mv; _dt.y += Math.max(0, -Math.sin(lp)) * 0.3 * mv;
+    _dt.copy(l.base); _dt.z += Math.cos(lp) * 0.45 * mv; _dt.y += Math.max(0, -Math.sin(lp)) * 0.3 * mv; _dt.y += D.air * 0.45; _dt.z -= D.air * 0.5; _dt.x *= 1 - D.air * 0.25;
     l.foot.position.copy(_dt); l.foot.rotation.y = l.s * (l.z > 0 ? 0.25 : 0.45);
     _da.copy(l.a); _da.y += by; _dt.y += 0.14;
     ik2(_da, _dt, 0.78, 0.76, l.pole, l.el, l.end);
@@ -6040,7 +6073,7 @@ function poseDragon(dt, t) {
   D.barb.position.set(px, py, pz); D.barb.rotation.y = Math.sin(t * 1.8 - 7) * 0.5;
   /* wings: slow restless beat, flared when rearing or roaring, limp when dead */
   const flare = st === 'inhale' || st === 'lobwind' || roar ? 1 : st === 'lunge' ? 0.6 : 0; D.flare = lerp(D.flare || 0, flare, 1 - Math.exp(-dt * 4));
-  for (const w of D.wings) { const beat = Math.sin(t * 1.3 + (w.s > 0 ? 0 : 0.9)) * 0.05; w.w.position.y = 1.6 + by; w.w.rotation.set(dead * 0.25 * -1, w.s * (-0.12 + D.flare * 0.14), w.s * (-0.2 + beat + D.flare * 0.16 - D.low * 0.12 - dead * 0.6)); }
+  for (const w of D.wings) { const beat = Math.sin(t * 1.3 + (w.s > 0 ? 0 : 0.9)) * 0.05; w.w.position.y = 1.6 + by; w.w.scale.setScalar(1 + D.air * 0.5); w.w.rotation.set(dead * 0.25 * -1, w.s * (-0.12 + D.flare * 0.14 + D.air * 0.1), w.s * (lerp(-0.2 + beat + D.flare * 0.16 - D.low * 0.12, Math.sin(t * 7.5) * 0.6, D.air) - dead * 0.6)); }
   D.sacs.forEach((s, i) => s.scale.setScalar(1 + Math.sin(t * 2.1 + i * 2) * 0.07 + b.hit * 0.08 + D.rear * 0.12));
   for (const d of D.drips) d.g.scale.y = 0.75 + 0.3 * Math.abs(Math.sin(t * 0.8 + d.ph));
   D.g.updateMatrixWorld(true);
@@ -6634,7 +6667,7 @@ const BINTRO = { titan: { name: 'WAR MACHINE', sub: '// IT WAS BUILT OUT OF THE 
 const BIDX = SD.boss;
 const BNAME = { creature: 'CREATURE-01', worm: 'DUNE WORM', many: 'MANY-ARM', widow: 'WIDOW', choir: 'CHOIR', warden: 'WARDEN', hellcat: 'HELLCAT', dragon: 'SPACE DRAGON', levi: 'LEVIATHAN', baron: 'GRAVE BARON', titan: 'WAR MACHINE' }[['creature', 'worm', 'many', 'widow', 'choir', 'warden', 'hellcat', 'dragon', 'levi', 'baron', 'titan'][SD.boss]];
 const BK = ['creature', 'worm', 'many', 'widow', 'choir', 'warden', 'hellcat', 'dragon', 'levi', 'baron', 'titan'][SD.boss], isBaron = BK === 'baron', isTitan = BK === 'titan', isLevi = BK === 'levi', isDragon = BK === 'dragon', isWarden = BK === 'warden', isWorm = BK === 'worm', isMany = BK === 'many', isWidow = BK === 'widow', isChoir = BK === 'choir', isHellcat = BK === 'hellcat';
-boss.max = boss.hp = Math.round(800 * SM * (isWorm ? 1.7 : isMany ? 2.0 : isWidow ? 2.2 : isChoir ? 2.0 : isWarden ? 0.85 : isHellcat ? 1.8 : isDragon ? 1.5 : isLevi ? 1.6 : isBaron ? 1.6 : isTitan ? 1.7 : 1));   // the stage 2/3 bosses are huge and were dying too fast
+boss.max = boss.hp = Math.round(800 * SM * (isWorm ? 1.7 : isMany ? 2.0 : isWidow ? 2.2 : isChoir ? 2.0 : isWarden ? 0.85 : isHellcat ? 1.8 : isDragon ? 2.4 : isLevi ? 1.6 : isBaron ? 1.6 : isTitan ? 1.7 : 1));   // the stage 2/3 bosses are huge and were dying too fast
 const tn = { m: isTitan ? titanBuild() : null, st: 'walk', t: 0, cd: 2, walk: 0, spd: 0, kick: 9, shots: 0, done: false };
 if (tn.m) { scene.add(tn.m.g); tn.m.g.visible = false; const L = new THREE.PointLight(0xff4020, 3, 9, 1.6); L.position.set(0, 2.2, 1.9); tn.m.g.add(L); }
 const WN = 18, WSC = 0.55;   // WSC: the worm was too big and reached too far for the closed arena, so its whole body is scaled down
